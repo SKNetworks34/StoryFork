@@ -2,9 +2,12 @@ package ai.storyfork.content.worldclient
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.relativeTo
 import kotlin.io.path.walk
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -74,9 +77,9 @@ class WorldPortBoundaryTest {
     fun `rule A — outside world must not import studio services or world repositories`() {
         val found = mutableSetOf<Pair<String, String>>()
         for (path in kotlinFiles(content).filter { !it.startsWith(world) }) {
-            val file = path.relativeTo(main).toString()
+            val file = relativePath(path, main)
             for (imp in imports(path)) {
-                if (imp in forbiddenA || imp.startsWith(repoA)) found += file to imp
+                if (matchesA(imp, forbiddenA, repoA)) found += file to imp
             }
         }
         assertBoundary(found, allowA, "A")
@@ -85,20 +88,37 @@ class WorldPortBoundaryTest {
     @Test
     fun `rule B — inside world must not import content work ports (except Local adapters)`() {
         val found = mutableSetOf<Pair<String, String>>()
-        for (path in kotlinFiles(world).filter { !isLocalClient(it) }) {
-            val file = path.relativeTo(main).toString()
+        for (path in kotlinFiles(world).filter { !isLocalClient(it, world) }) {
+            val file = relativePath(path, main)
             for (imp in imports(path)) {
-                if (matchesB(imp)) found += file to imp
+                if (matchesForbidden(imp, forbiddenB)) found += file to imp
             }
         }
         assertBoundary(found, allowB, "B")
     }
 
-    private fun matchesB(imp: String): Boolean {
-        if (imp in forbiddenB) return true
-        if (!imp.endsWith(".*")) return false
-        val pkg = imp.removeSuffix(".*")
-        return forbiddenB.any { it.substringBeforeLast('.') == pkg }
+    @Test
+    fun `matchesA catches package wildcard of forbidden services`() {
+        assertTrue(matchesA("ai.storyfork.content.world.service.*", forbiddenA, repoA))
+        assertTrue(matchesA("ai.storyfork.content.world.service.WorldStudioService", forbiddenA, repoA))
+        assertTrue(matchesA("ai.storyfork.content.world.repository.SettingDocumentRepository", forbiddenA, repoA))
+        assertTrue(matchesA("ai.storyfork.content.world.repository.*", forbiddenA, repoA))
+        assertFalse(matchesA("ai.storyfork.content.world.service.dto.CreateWorldRequest", forbiddenA, repoA))
+    }
+
+    @Test
+    fun `parseImportLine strips alias and keeps target FQN`() {
+        assertEquals("ai.storyfork.content.world.service.WorldStudioService", parseImportLine("import ai.storyfork.content.world.service.WorldStudioService as Studio"))
+        assertEquals("ai.storyfork.content.work.repository.*", parseImportLine("import ai.storyfork.content.work.repository.*"))
+        assertEquals(null, parseImportLine("class Foo"))
+    }
+
+    @Test
+    fun `relativePath uses forward slashes`() {
+        val file = main.resolve("ai/storyfork/content/world/client/LocalWorkLinkClient.kt")
+        assertEquals("ai/storyfork/content/world/client/LocalWorkLinkClient.kt", relativePath(file, main))
+        assertTrue(isLocalClient(file, world))
+        assertFalse(isLocalClient(main.resolve("ai/storyfork/content/world/service/WorldService.kt"), world))
     }
 
     private fun assertBoundary(found: Set<Pair<String, String>>, allow: Set<Pair<String, String>>, rule: String) {
@@ -121,19 +141,40 @@ class WorldPortBoundaryTest {
         )
     }
 
-    private fun isLocalClient(path: Path): Boolean {
-        val rel = path.relativeTo(world).toString()
-        return rel.startsWith("client/") &&
-            path.fileName.toString().startsWith("Local") &&
-            path.fileName.toString().endsWith(".kt")
-    }
-
     private fun kotlinFiles(root: Path): Sequence<Path> =
         root.walk().filter { it.isRegularFile() && it.fileName.toString().endsWith(".kt") }
 
     private fun imports(path: Path): List<String> =
-        Files.readAllLines(path).mapNotNull { line ->
-            val t = line.trim()
-            if (t.startsWith("import ")) t.removePrefix("import ").trim() else null
+        Files.readAllLines(path).mapNotNull { parseImportLine(it) }
+
+    companion object {
+        /** FQN 또는 금지 타입이 속한 패키지 wildcard(`pkg.*`). */
+        internal fun matchesForbidden(imp: String, forbidden: List<String>): Boolean {
+            if (imp in forbidden) return true
+            if (!imp.endsWith(".*")) return false
+            val pkg = imp.removeSuffix(".*")
+            return forbidden.any { it.substringBeforeLast('.') == pkg }
         }
+
+        internal fun matchesA(imp: String, forbiddenA: List<String>, repoA: String): Boolean =
+            matchesForbidden(imp, forbiddenA) || imp.startsWith(repoA)
+
+        internal fun parseImportLine(line: String): String? {
+            val t = line.trim()
+            if (!t.startsWith("import ")) return null
+            val rest = t.removePrefix("import ").trim()
+            val alias = rest.indexOf(" as ")
+            return if (alias < 0) rest else rest.substring(0, alias).trim()
+        }
+
+        internal fun relativePath(path: Path, base: Path): String =
+            path.relativeTo(base).invariantSeparatorsPathString
+
+        internal fun isLocalClient(path: Path, world: Path): Boolean {
+            val rel = path.relativeTo(world).invariantSeparatorsPathString
+            return rel.startsWith("client/") &&
+                path.fileName.toString().startsWith("Local") &&
+                path.fileName.toString().endsWith(".kt")
+        }
+    }
 }
