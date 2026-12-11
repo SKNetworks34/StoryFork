@@ -4,9 +4,14 @@ import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
+import ai.storyfork.content.world.service.dto.PublicationRequest
+import ai.storyfork.content.world.service.dto.PublicationResponse
+import ai.storyfork.content.world.service.dto.SaveWorldRequest
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
+import ai.storyfork.content.world.service.dto.WorldRevisionResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
+import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import java.util.Optional
@@ -76,5 +81,30 @@ class LocalWorldStudioClientTest {
         `when`(covers.read(world, subject, null)).thenReturn(cover)
         assertSame(cover, client.read(world, subject))
         verify(covers).read(world, subject, null)
+    }
+
+    @Test
+    fun `MCP WorldStudio methods delegate with the same arguments`() {
+        val rows = listOf(mock(WorldStudioSummaryResponse::class.java))
+        val saved = mock(WorldRevisionResponse::class.java)
+        val publication = mock(PublicationResponse::class.java)
+        val summaries = listOf(summary)
+        val save = SaveWorldRequest(1, "key")
+        val pub = PublicationRequest("public", "genre-01")
+        `when`(studio.list(subject)).thenReturn(rows)
+        `when`(studio.save(world, subject, save)).thenReturn(saved)
+        `when`(studio.publication(world, subject, pub)).thenReturn(publication)
+        `when`(studio.revisionSummaries(world, subject)).thenReturn(summaries)
+        `when`(studio.revision(world, subject, revision)).thenReturn(saved)
+        assertSame(rows, client.list(subject))
+        assertSame(saved, client.save(world, subject, save))
+        assertSame(publication, client.publication(world, subject, pub))
+        assertSame(summaries, client.revisionSummaries(world, subject))
+        assertSame(saved, client.revision(world, subject, revision))
+        verify(studio).list(subject)
+        verify(studio).save(world, subject, save)
+        verify(studio).publication(world, subject, pub)
+        verify(studio).revisionSummaries(world, subject)
+        verify(studio).revision(world, subject, revision)
     }
 }

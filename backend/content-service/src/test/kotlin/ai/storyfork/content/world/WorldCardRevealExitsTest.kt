@@ -32,7 +32,6 @@ import ai.storyfork.content.world.service.InitialWorldApplicationService
 import ai.storyfork.content.search.service.SearchCandidates
 import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.RelationshipPayload
 import ai.storyfork.content.world.service.dto.RelationshipStateResult
 import ai.storyfork.content.world.studio.entity.*
@@ -92,7 +91,7 @@ class WorldCardRevealExitsTest {
     private val workWorlds = WorkWorldService(access, works, publication, mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), references, mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
     private val specs = SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(
         WorkMcpTools(mock(WorkService::class.java), workWorlds, mock(WorkNoticeService::class.java), mock(ForkService::class.java), mock(ContextService::class.java), mock(ProposalService::class.java), mock(McpChangeNotice::class.java)),
-        WorldStudioMcpTools(mock(WorldStudioService::class.java), workWorlds, publicWorlds, mock(InitialWorldAnalysisService::class.java), mock(InitialWorldApplicationService::class.java), mock(McpChangeNotice::class.java)),
+        WorldStudioMcpTools(mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), workWorlds, ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), mock(InitialWorldAnalysisService::class.java), mock(InitialWorldApplicationService::class.java), mock(McpChangeNotice::class.java)),
     ))
 
     @AfterEach fun clear() = SecurityContextHolder.clearContext()
