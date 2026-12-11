@@ -81,11 +81,11 @@
 <tr><td>크레딧 소멸 내역 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/260">PR #260</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/283">PR #283</a> <small>(같은 내역 API · 계정 결제 내역 화면)</small></td></tr>
 <tr><td>실패 작업 정산 복구</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/313">PR #313</a> <small>(오래된 예약을 차감 없이 해제하는 정리 작업 · 기본 꺼짐, AI 작업 최대 실행 시간 확정 후 켬)</small></td></tr>
 <tr><td>AI 요청 속도 제한</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/300">PR #300</a> <small>(메모리 토큰 버킷 서비스와 Content용 내부 API(<code>POST /internal/v1/ai-rate-limit/acquire</code>) · 호출하는 AI 기능 없음, 한도 값 임시)</small></td></tr>
-<tr><td rowspan="10">결제 관리</td><td rowspan="10">33 구독·결제 관리</td><td>구독 상품 조회</td><td>❌</td><td rowspan="10">—</td></tr>
-<tr><td>구독 신청</td><td>❌</td></tr>
-<tr><td>구독 상태 조회</td><td>❌</td></tr>
-<tr><td>구독 변경</td><td>❌</td></tr>
-<tr><td>구독 해지</td><td>❌</td></tr>
+<tr><td rowspan="10">결제 관리</td><td rowspan="10">33 구독·결제 관리</td><td>구독 상품 조회</td><td>✅ <small>(Free·Pro·Max · <code>GET /api/v1/plans</code> · #31)</small></td><td rowspan="10">—</td></tr>
+<tr><td>구독 신청</td><td>✅ <small>(모의 결제 · <code>POST /api/v1/me/plan-subscriptions</code> · #31)</small></td></tr>
+<tr><td>구독 상태 조회</td><td>✅ <small>(<code>GET /api/v1/me/plan</code> · 만료→free · #31)</small></td></tr>
+<tr><td>구독 변경</td><td>✅ <small>(상위만 · 같은/하위 409 · #31)</small></td></tr>
+<tr><td>구독 해지</td><td>❌ <small>(범위 밖 · 만료 시 free)</small></td></tr>
 <tr><td>추가 크레딧 구매</td><td>✅ <small>(모의 결제 · <code>POST /api/v1/me/credit-purchases</code> · #8)</small></td></tr>
 <tr><td>결제 내역 조회</td><td>✅ <small>(<code>GET /api/v1/me/credit-purchases</code> · /me/pay · #8)</small></td></tr>
 <tr><td>결제 취소 요청</td><td>❌ <small>(범위 밖)</small></td></tr>
