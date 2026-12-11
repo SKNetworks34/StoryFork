@@ -4,9 +4,14 @@ import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
+import ai.storyfork.content.world.service.dto.PublicationRequest
+import ai.storyfork.content.world.service.dto.PublicationResponse
+import ai.storyfork.content.world.service.dto.SaveWorldRequest
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
+import ai.storyfork.content.world.service.dto.WorldRevisionResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
+import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import java.util.Optional
@@ -22,6 +27,7 @@ class LocalWorldStudioClient(
 ) : WorldStudioClient {
     override fun findById(id: UUID): Optional<StudioWorld> = studios.findById(id)
     override fun worldCounts(): List<Array<Any>> = studios.worldCounts()
+    override fun list(subject: UUID): List<WorldStudioSummaryResponse> = studio.list(subject)
     override fun create(subject: UUID, request: CreateWorldRequest): WorldDraftResponse = studio.create(subject, request)
     override fun edit(worldId: UUID, subject: UUID, request: EditWorldDraftRequest, summary: Boolean): WorldDraftResponse =
         studio.edit(worldId, subject, request, summary)
@@ -34,6 +40,14 @@ class LocalWorldStudioClient(
         allowIncomplete: Boolean,
         summary: Boolean,
     ): WorldDraftResponse = studio.draft(worldId, subject, episode, allowIncomplete, summary)
+    override fun save(worldId: UUID, subject: UUID, request: SaveWorldRequest): WorldRevisionResponse =
+        studio.save(worldId, subject, request)
+    override fun publication(worldId: UUID, subject: UUID, request: PublicationRequest): PublicationResponse =
+        studio.publication(worldId, subject, request)
+    override fun revisionSummaries(worldId: UUID, subject: UUID): List<WorldRevisionSummaryResponse> =
+        studio.revisionSummaries(worldId, subject)
+    override fun revision(worldId: UUID, subject: UUID, revisionId: UUID): WorldRevisionResponse =
+        studio.revision(worldId, subject, revisionId)
     override fun revisionSummary(worldId: UUID, subject: UUID, revisionId: UUID): WorldRevisionSummaryResponse =
         studio.revisionSummary(worldId, subject, revisionId)
     override fun read(worldId: UUID, subject: UUID, size: String?): WorldCoverImage = covers.read(worldId, subject, size)

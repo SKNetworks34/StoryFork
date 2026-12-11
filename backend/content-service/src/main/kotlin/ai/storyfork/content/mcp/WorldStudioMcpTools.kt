@@ -12,9 +12,9 @@ import ai.storyfork.content.world.service.AnalysisStorageUnconfirmed
 import ai.storyfork.content.world.service.InitialWorldAnalysisService
 import ai.storyfork.content.world.service.InitialWorldApplicationService
 import ai.storyfork.content.world.service.InitialWorldReviewConflict
-import ai.storyfork.content.world.service.PublicWorldService
-import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.*
+import ai.storyfork.content.worldclient.PublicWorldClient
+import ai.storyfork.content.worldclient.WorldStudioClient
 import io.modelcontextprotocol.common.McpTransportContext
 import java.util.UUID
 import org.springframework.ai.mcp.annotation.McpTool
@@ -25,15 +25,15 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.TransactionException
 
 /**
- * 독립 세계관(WorldStudio)·공개 세계관·분석·승인 반영 도구다. 기존 Service 함수를 그대로 호출하는 어댑터이며 새 규칙·인가를 두지 않는다.
+ * 독립 세계관(WorldStudio)·공개 세계관·분석·승인 반영 도구다. 기존 Client 포트를 그대로 호출하는 어댑터이며 새 규칙·인가를 두지 않는다.
  * 계약: docs/design/content-mcp-contract.md. 형식은 [WorkMcpTools]와 같고, WorldStudio 계열 Controller가 `@ExceptionHandler`로 바꾸는 예외는
  * 아래 [studioTool]·[analysisTool]이 같은 상태·code·detail의 도구 오류로 옮긴다. 표지 3개는 파일 처리라 계약 범위 밖이다.
  */
 @Component
 class WorldStudioMcpTools(
-    private val studio: WorldStudioService,
+    private val studio: WorldStudioClient,
     private val links: WorkWorldService,
-    private val publicWorlds: PublicWorldService,
+    private val publicWorlds: PublicWorldClient,
     private val analyses: InitialWorldAnalysisService,
     private val applications: InitialWorldApplicationService,
     private val changeNotice: McpChangeNotice,
