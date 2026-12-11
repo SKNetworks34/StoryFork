@@ -140,7 +140,7 @@ class ContentExtractionTest(unittest.TestCase):
         self.assertIn('worldStudioTransactionManager', source)
         self.assertNotIn('auth.entity', source)
         self.assertIn('.table("world_studio_schema_history")', source)
-        self.assertIn('.baselineOnMigrate(true)', source)
+        self.assertIn('.baselineOnMigrate(false)', source)
         self.assertIn('"validate"', source)
         self.assertFalse((ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/world/WorldStudioConfig.kt').exists())
 

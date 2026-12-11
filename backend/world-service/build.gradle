@@ -53,6 +53,7 @@ dependencies {
     implementation 'software.amazon.awssdk:url-connection-client:2.57.8'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'com.networknt:json-schema-validator:3.0.8'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-restclient-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
