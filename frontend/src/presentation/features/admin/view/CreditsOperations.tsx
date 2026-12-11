@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditKindLabel } from '../../../../domain/entities/creditLedger'
+import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditKindLabel, creditNeverExpires } from '../../../../domain/entities/creditLedger'
 import type { MemberItem } from '../../../../domain/entities/member'
 import { CREDIT_AMOUNT_MAX, CREDIT_REASON_MAX, CREDITS_FORBIDDEN, MEMBER_SEARCH_FORBIDDEN, type CreditChangeKind } from '../../../../domain/entities/operationsCredit'
 import { kstDateTime } from '../../../shared/format'
@@ -123,7 +123,7 @@ function MemberCredits({ vm, d, member, picks }: { vm: VM; d: Credits; member: M
                   <tr key={`${x.kind}-${x.expiresAt}-${i}`}>
                     <td>{creditKindLabel(x.kind)}</td>
                     <td>{num(x.remaining)}</td>
-                    <td className="admin-date">{kstDateTime(x.expiresAt)}</td>
+                    <td className="admin-date">{creditNeverExpires(x) ? '만료 없음' : kstDateTime(x.expiresAt)}</td>
                   </tr>
                 ))
                 : <tr><td colSpan={3} className="muted">남은 크레딧이 없어요.</td></tr>}

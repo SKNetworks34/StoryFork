@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { CreditBalance, CreditHistoryItem } from '../entities/creditLedger'
-import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditOperationLabel } from '../entities/creditLedger'
+import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditNeverExpires, creditOperationLabel } from '../entities/creditLedger'
 import type { CreditProduct, CreditPurchase } from '../entities/creditPurchase'
 import type { CreditLedgerRepository } from '../repositories/CreditLedgerRepository'
 import type { CreditPurchaseRepository } from '../repositories/CreditPurchaseRepository'
@@ -104,6 +104,12 @@ describe('크레딧 표시 이름', () => {
     expect(creditHistorySourceLine({ type: 'expire', kind: 'operator', amount: 1, occurredAt: at })).toBeNull()
     expect(creditHistorySourceLine({ type: 'revoke', kind: 'reward', amount: 5, occurredAt: at })).toBeNull()
     expect(creditHistoryTitle({ type: 'grant', kind: 'purchase', amount: 100, occurredAt: at })).toBe('지급 · 구매')
+  })
+
+  it('구매 크레딧은 만료 없음으로 본다', () => {
+    expect(creditNeverExpires({ kind: 'purchase', remaining: 100, expiresAt: '9999-12-31T15:00:00Z' })).toBe(true)
+    expect(creditNeverExpires({ kind: 'reward', remaining: 10, expiresAt: '2026-12-01T00:00:00+09:00' })).toBe(false)
+    expect(creditNeverExpires({ kind: 'reward', remaining: 10, expiresAt: '9999-12-31T15:00:00Z' })).toBe(false)
   })
 })
 

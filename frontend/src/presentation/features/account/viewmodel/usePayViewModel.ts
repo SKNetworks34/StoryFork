@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 
 import { appContainer } from '../../../../app/appContainer'
-import type { CreditProduct, CreditPurchase } from '../../../../domain/entities/creditPurchase'
-import type { MemberPlan, PlanCatalogItem, PlanCode } from '../../../../domain/entities/plan'
+import type { CreditProduct } from '../../../../domain/entities/creditPurchase'
+import type { PlanCatalogItem, PlanCode } from '../../../../domain/entities/plan'
 import type { CreditPurchaseUseCase } from '../../../../domain/usecases/CreditPurchaseUseCase'
 import type { PlanUseCase } from '../../../../domain/usecases/PlanUseCase'
 import { useAsyncData } from '../../../shared/useAsyncData'
@@ -100,11 +100,4 @@ export function usePayViewModel(
       }
     },
   }
-}
-
-export type PayPurchaseState = {
-  products: CreditProduct[]
-  purchases: CreditPurchase[]
-  planCatalog: PlanCatalogItem[]
-  memberPlan: MemberPlan | null | undefined
 }

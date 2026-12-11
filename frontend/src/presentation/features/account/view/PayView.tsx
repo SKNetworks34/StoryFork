@@ -1,4 +1,4 @@
-import { creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel } from '../../../../domain/entities/creditLedger'
+import { creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditNeverExpires } from '../../../../domain/entities/creditLedger'
 import type { PlanCatalogItem } from '../../../../domain/entities/plan'
 import { openPolicy } from '../../../shared/events'
 import { kstDateTime } from '../../../shared/format'
@@ -12,7 +12,7 @@ const num = (n: number) => n.toLocaleString('ko-KR')
 export function PayView({ vm }: { vm: VM }) {
   const { data, isLoading, isError, retry } = vm.credit
   const pay = usePayViewModel()
-  const first = data?.balance.items.find((x) => !x.expiresAt.startsWith('9999'))
+  const first = data?.balance.items.find((x) => !creditNeverExpires(x))
   // 같은 달 지급분은 소멸 시각이 같으므로, 가장 빠른 시각에 소멸하는 모든 지급분을 합칩니다(만료 없는 구매분은 제외).
   const expiring = first ? data?.balance.items.filter((x) => x.expiresAt === first.expiresAt) ?? [] : []
   const next = first && { expiresAt: first.expiresAt, kinds: expiring.map((x) => creditKindLabel(x.kind)).join('·'), remaining: expiring.reduce((sum, x) => sum + x.remaining, 0) }
@@ -50,7 +50,7 @@ export function PayView({ vm }: { vm: VM }) {
       {!pay.purchasesLoading && !pay.purchasesError && (pay.purchases.length
         ? <div className="list">{pay.purchases.map((x) => (
           <div className="rp" key={x.id}>
-            <b>{x.productCode}</b>
+            <b>{purchaseTitle(x)}</b>
             <span> {num(x.priceKrw)}원 · {num(x.credits)} 크레딧</span>
             <small className="muted"> {kstDateTime(x.createdAt)}</small>
           </div>

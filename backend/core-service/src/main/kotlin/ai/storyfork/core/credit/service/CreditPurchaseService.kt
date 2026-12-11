@@ -10,6 +10,7 @@ import ai.storyfork.core.credit.service.dto.CreditPurchaseResponse
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -28,6 +29,17 @@ class CreditPurchaseService(
     @Transactional(readOnly = true)
     fun list(memberId: UUID): List<CreditPurchaseResponse> =
         orders.findByMemberIdOrderByCreatedAtDesc(memberId).map { it.toResponse() }
+
+    /**
+     * 트랜잭션 밖 진입점. 동시 orderKey UNIQUE 위반 시 한 번 더 purchase해 기존 주문을 돌려준다.
+     * ponytail: 재시도 1회만; 동시 요청이 grant까지 둘 다 들어가면 이중 지급 가능.
+     */
+    fun purchaseIdempotent(memberId: UUID, request: CreditPurchaseRequest, now: Instant = Instant.now()): CreditPurchaseResponse =
+        try {
+            purchase(memberId, request, now)
+        } catch (_: DataIntegrityViolationException) {
+            purchase(memberId, request, now)
+        }
 
     @Transactional
     fun purchase(memberId: UUID, request: CreditPurchaseRequest, now: Instant = Instant.now()): CreditPurchaseResponse {

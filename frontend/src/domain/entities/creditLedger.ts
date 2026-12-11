@@ -13,6 +13,8 @@ export type CreditOverview = { balance: CreditBalance; history: CreditHistoryIte
 const KIND_LABEL: Record<string, string> = { 'signup-trial': '가입 체험 크레딧', reward: '보상 크레딧', event: '이벤트 크레딧', operator: '운영자 지급 크레딧', purchase: '구매 크레딧' }
 /** 서버 지급 종류 코드를 화면 이름으로 바꿉니다. 모르는 코드는 숨기지 않고 그대로 보입니다. */
 export const creditKindLabel = (kind: string) => KIND_LABEL[kind] ?? kind
+/** 구매 크레딧은 만료 없음(서버 expiresAt 9999-… 표시용). */
+export const creditNeverExpires = (item: CreditBalanceItem) => item.kind === 'purchase'
 const OPERATION_LABEL: Record<string, string> = {
   'serial-run': 'AI 자율 연재 · 회차 집필',
   'serial-choice': 'AI 자율 연재 · 다음 회차 선택지',

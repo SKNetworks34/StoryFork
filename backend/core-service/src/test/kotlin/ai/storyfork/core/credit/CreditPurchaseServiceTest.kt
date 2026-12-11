@@ -20,6 +20,7 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.dao.DataIntegrityViolationException
 
 /** 모의 결제 구매: 잔액 반영·orderKey 멱등·없는 상품 거절. */
 class CreditPurchaseServiceTest {
@@ -88,5 +89,20 @@ class CreditPurchaseServiceTest {
 
         assertEquals(listOf("b", "a"), service.list(me).map { it.orderKey })
         verify(orders, times(1)).findByMemberIdOrderByCreatedAtDesc(me)
+    }
+
+    @Test
+    fun `concurrent same orderKey UNIQUE violation retries and returns the existing order once granted`() {
+        val existing = CreditOrderEntity(UUID.randomUUID(), me, "credit-100", 1000, 100, "paid", "race", now)
+        `when`(orders.findByMemberIdAndOrderKey(me, "race"))
+            .thenReturn(Optional.empty(), Optional.of(existing))
+        `when`(orders.save(ArgumentMatchers.any(CreditOrderEntity::class.java)))
+            .thenThrow(DataIntegrityViolationException("duplicate order_key"))
+
+        val result = service.purchaseIdempotent(me, CreditPurchaseRequest("credit-100", "race"), now)
+
+        assertEquals(existing.id, result.id)
+        assertEquals("race", result.orderKey)
+        verify(credits, times(1)).grant(eq(me), eq(CreditKind.PURCHASE), eq(BigDecimal("100")), eq(now))
     }
 }
