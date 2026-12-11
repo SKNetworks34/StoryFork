@@ -73,12 +73,13 @@ class WorldCardLinkExitsTest {
     private val access = mock(WorkAccessService::class.java)
     private val publication = mock(PublicationService::class.java)
     private val content = mock(WorkAccessClient::class.java)
+    private val links = mock(ai.storyfork.content.world.client.WorkLinkClient::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
     private val publicWorlds = PublicWorldService(worlds, revisions, revisionCards, cardVersions, mock(SettingCardImageRepository::class.java), states, mock(ExpandedSeedProgressRepository::class.java), graph,
-        mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), content, mock(ContentImageRepository::class.java), SearchCandidates(null), manager)
+        mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), content, links, mock(ContentImageRepository::class.java), SearchCandidates(null), manager)
     private val workWorlds = WorkWorldService(access, works, publication, mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), references, mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
     private val specs = SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(
         WorkMcpTools(mock(WorkService::class.java), workWorlds, mock(WorkNoticeService::class.java), mock(ForkService::class.java), mock(ContextService::class.java), mock(ProposalService::class.java), mock(McpChangeNotice::class.java)),
@@ -121,7 +122,7 @@ class WorldCardLinkExitsTest {
     private fun link(published: Int) {
         val result = WorkAccessResult("work", owner, "연결된 소설", "", 1, "legacy-world", "public", false, false, null)
         val episodes = PublishedEpisodeListResponse((1..published).map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문") })
-        `when`(content.linkedWorkIds(listOf(worldId))).thenReturn(mapOf(worldId to "work"))
+        `when`(links.linkedWorkIds(listOf(worldId))).thenReturn(mapOf(worldId to "work"))
         `when`(works.findById("work")).thenReturn(Optional.of(linkedWork))
         `when`(access.get("work")).thenReturn(result)
         `when`(content.get("work")).thenReturn(result)

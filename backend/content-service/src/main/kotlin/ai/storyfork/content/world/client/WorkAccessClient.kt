@@ -15,7 +15,6 @@ interface WorkAccessClient {
     fun worldStudioId(workId: String): UUID?
     /** 샘플 시더가 확인한 세계관을 작품에 연결한다(world_studio_id 기록). */
     fun recordSampleWorldLink(workId: String, worldId: UUID)
-    fun linkedWorkIds(worldIds: Collection<UUID>): Map<UUID, String>
     fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int>
     fun publishedEpisodes(id: String): PublishedEpisodeListResponse
     fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse

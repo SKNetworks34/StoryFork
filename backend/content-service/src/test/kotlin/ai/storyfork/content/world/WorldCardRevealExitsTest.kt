@@ -83,11 +83,12 @@ class WorldCardRevealExitsTest {
     private val workImages = mock(ContentImageRepository::class.java)
     private val publication = mock(PublicationService::class.java)
     private val content = mock(WorkAccessClient::class.java)
+    private val links = mock(ai.storyfork.content.world.client.WorkLinkClient::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
-    private val publicWorlds = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, content, workImages, SearchCandidates(null), manager)
+    private val publicWorlds = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, content, links, workImages, SearchCandidates(null), manager)
     private val workWorlds = WorkWorldService(access, works, publication, mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), references, mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
     private val specs = SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(
         WorkMcpTools(mock(WorkService::class.java), workWorlds, mock(WorkNoticeService::class.java), mock(ForkService::class.java), mock(ContextService::class.java), mock(ProposalService::class.java), mock(McpChangeNotice::class.java)),
@@ -153,7 +154,7 @@ class WorldCardRevealExitsTest {
     private fun link(published: Int, visibility: String = "public") {
         val result = WorkAccessResult("work", owner, "연결된 소설", "", 1, "legacy-world", visibility, false, false, null)
         val episodes = PublishedEpisodeListResponse((1..published).map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문") })
-        `when`(content.linkedWorkIds(listOf(worldId))).thenReturn(mapOf(worldId to "work"))
+        `when`(links.linkedWorkIds(listOf(worldId))).thenReturn(mapOf(worldId to "work"))
         `when`(works.findById("work")).thenReturn(Optional.of(linkedWork))
         `when`(access.get("work")).thenReturn(result)
         `when`(content.get("work")).thenReturn(result)

@@ -56,12 +56,6 @@ class LocalWorkAccessClientTest {
         verify(works).saveAndFlush(work)
     }
 
-    @Test fun `linkedWorkIds maps studio id to work id`() {
-        `when`(works.findAllByWorldStudioIdIn(listOf(world))).thenReturn(listOf(work))
-        assertEquals(mapOf(world to "work"), client.linkedWorkIds(listOf(world)))
-        verify(works).findAllByWorldStudioIdIn(listOf(world))
-    }
-
     @Test fun `lastPublishedOfPublicWorks returns a map`() {
         `when`(works.lastPublishedOfPublicWorks(listOf("work"))).thenReturn(listOf(arrayOf<Any>("work", 3)))
         assertEquals(mapOf("work" to 3), client.lastPublishedOfPublicWorks(listOf("work")))

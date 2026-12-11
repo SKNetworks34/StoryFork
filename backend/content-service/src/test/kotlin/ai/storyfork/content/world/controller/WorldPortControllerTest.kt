@@ -45,13 +45,11 @@ class WorldPortControllerTest {
 
     @Test fun `worldStudioId sample link and maps delegate`() {
         `when`(access.worldStudioId(workId)).thenReturn(world)
-        `when`(access.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to workId))
         `when`(access.lastPublishedOfPublicWorks(listOf(workId))).thenReturn(mapOf(workId to 3))
         `when`(access.existsByCodeAndActiveTrue("genre-01")).thenReturn(true)
         assertEquals(world, controller.worldStudioId(workId).worldId)
         controller.recordSampleWorldLink(workId, WorldPortController.WorldLinkBody(world))
         verify(access).recordSampleWorldLink(workId, world)
-        assertEquals(mapOf(world to workId), controller.accessLinkedWorkIds(listOf(world)))
         assertEquals(mapOf(workId to 3), controller.lastPublishedOfPublicWorks(listOf(workId)))
         assertEquals(true, controller.existsByCodeAndActiveTrue("genre-01").active)
     }

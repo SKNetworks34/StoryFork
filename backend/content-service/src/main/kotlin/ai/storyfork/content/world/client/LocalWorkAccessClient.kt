@@ -27,9 +27,6 @@ class LocalWorkAccessClient(
         row.worldStudioId = worldId
         works.saveAndFlush(row)
     }
-    override fun linkedWorkIds(worldIds: Collection<UUID>): Map<UUID, String> =
-        if (worldIds.isEmpty()) emptyMap()
-        else works.findAllByWorldStudioIdIn(worldIds).mapNotNull { work -> work.worldStudioId?.let { it to work.id } }.toMap()
     override fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int> =
         if (ids.isEmpty()) emptyMap()
         else works.lastPublishedOfPublicWorks(ids).associate { it[0] as String to (it[1] as Number).toInt() }

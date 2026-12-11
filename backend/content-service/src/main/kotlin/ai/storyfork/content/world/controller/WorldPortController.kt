@@ -55,10 +55,6 @@ class WorldPortController(
         access.recordSampleWorldLink(workId, requireNotNull(body.worldId))
     }
 
-    @GetMapping("/access/world-links")
-    fun accessLinkedWorkIds(@RequestParam worldIds: List<UUID>): Map<UUID, String> =
-        access.linkedWorkIds(worldIds)
-
     @GetMapping("/works/last-published")
     fun lastPublishedOfPublicWorks(@RequestParam ids: List<String>): Map<String, Int> =
         access.lastPublishedOfPublicWorks(ids)

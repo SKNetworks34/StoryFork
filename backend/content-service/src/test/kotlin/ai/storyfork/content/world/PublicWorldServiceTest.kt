@@ -12,6 +12,7 @@ import ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse
 import ai.storyfork.content.search.service.SearchCandidates
 import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.world.client.WorkAccessClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
@@ -50,13 +51,14 @@ class PublicWorldServiceTest {
     private val nicknames = mock(CoreNicknameService::class.java)
     private val storage = mock(AttachmentStorageClient::class.java)
     private val access = mock(WorkAccessClient::class.java)
+    private val links = mock(WorkLinkClient::class.java)
     private val workImages = mock(ContentImageRepository::class.java)
     // 색인이 없는 경로(null)가 기본이다. Mockito 기본값은 빈 Set이라 그대로 두면 "색인이 아무것도 못 찾음"으로 읽힌다.
     private val search = mock(SearchCandidates::class.java) { null }
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
-    private val service = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, access, workImages, search, manager)
+    private val service = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, access, links, workImages, search, manager)
     private val published = Instant.parse("2026-11-11T01:02:03Z")
 
     /**
@@ -549,7 +551,7 @@ class PublicWorldServiceTest {
         ), 0, 24, 30), page)
         verify(nicknames, times(1)).nicknames(listOf(x.owner.toString(), y.owner.toString()))
         // 연결이 없으면 연결 조회(findAll)만 하고 작품 접근·발행 회차는 읽지 않는다. 연결된 소설의 정보(linkedWork)는 상세에만 싣는다(#329).
-        verify(access, atLeastOnce()).linkedWorkIds(anyCollection())
+        verify(links, atLeastOnce()).linkedWorkIds(anyCollection())
         verifyNoMoreInteractions(access)
         verifyNoInteractions(workImages)
     }
@@ -602,7 +604,7 @@ class PublicWorldServiceTest {
         published: List<Int> = listOf(1, 2, 3), restrictedEpisodes: Set<Int> = emptySet(),
     ): String {
         val workId = UUID.randomUUID().toString()
-        `when`(access.linkedWorkIds(listOf(seed.id))).thenReturn(mapOf(seed.id to workId))
+        `when`(links.linkedWorkIds(listOf(seed.id))).thenReturn(mapOf(seed.id to workId))
         `when`(access.get(workId)).thenReturn(WorkAccessResult(workId, owner, "연결된 소설", "", 1, "legacy-world", visibility, false, false, null, restricted, deleted))
         `when`(workImages.countByWorkIdAndEpisodeNo(workId, 0)).thenReturn(if (cover) 1L else 0L)
         `when`(access.publishedEpisodes(workId)).thenReturn(PublishedEpisodeListResponse(published.map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문", restricted = it in restrictedEpisodes) }))
@@ -674,7 +676,7 @@ class PublicWorldServiceTest {
         assertNull(service.detail(s.id).linkedWork)
         verify(nicknames, times(1)).nicknames(listOf(s.owner.toString()))
         verifyNoMoreInteractions(nicknames)
-        verify(access, atLeastOnce()).linkedWorkIds(anyCollection())
+        verify(links, atLeastOnce()).linkedWorkIds(anyCollection())
         verifyNoMoreInteractions(access)
         verifyNoInteractions(workImages)
     }
@@ -728,7 +730,7 @@ class PublicWorldServiceTest {
         val (unlinked, published, private, nothingYet, unlinkedToo) = seeds
         // 연결된 소설 셋: 3화까지 발행한 공개 작품·공개 작품이 아닌 것·발행한 회차가 없는 공개 작품. 공개 작품만 마지막 발행 회차 쿼리에 행이 있다(발행이 없으면 0).
         val workOf = listOf(published, private, nothingYet).associateWith { "work-${it.id}" }
-        `when`(access.linkedWorkIds(seeds.map { it.id })).thenReturn(workOf.mapKeys { it.key.id }.mapValues { it.value })
+        `when`(links.linkedWorkIds(seeds.map { it.id })).thenReturn(workOf.mapKeys { it.key.id }.mapValues { it.value })
         `when`(access.lastPublishedOfPublicWorks(workOf.values.toList())).thenReturn(mapOf(workOf.getValue(published) to 3, workOf.getValue(nothingYet) to 0))
         stubPage(seeds, PageRequest.of(0, 24), 5)
         val items = service.list(null, null, null, null).items
@@ -740,7 +742,7 @@ class PublicWorldServiceTest {
         verify(graph).read(private.id, 0)
         verify(graph).read(unlinkedToo.id, null)
         // 세계관이 몇 개든 연결 작품 조회 한 번(+ 응답 직전 연결 확인 한 번)과 공개 작품의 발행 회차 조회 한 번뿐이다. 작품 접근·발행 회차(본문 포함)를 세계관마다 읽지 않는다.
-        verify(access, times(2)).linkedWorkIds(anyCollection())
+        verify(links, times(2)).linkedWorkIds(anyCollection())
         verify(access, times(1)).lastPublishedOfPublicWorks(anyCollection())
         verifyNoMoreInteractions(access)
         verifyNoInteractions(workImages)
@@ -752,13 +754,13 @@ class PublicWorldServiceTest {
     private fun linkedWhileReading(seed: Seed, published: List<Int> = listOf(1)) {
         val workId = linkWork(seed, seed.owner.toString(), published = published)
         val linked = mapOf(seed.id to workId)
-        `when`(access.linkedWorkIds(listOf(seed.id))).thenReturn(emptyMap(), linked)
+        `when`(links.linkedWorkIds(listOf(seed.id))).thenReturn(emptyMap(), linked)
     }
 
     /** [seed]가 첫 연결 확인 때 [next]의 확정 버전으로 바뀐 것처럼 만든다: 카드를 읽은 뒤 작가가 새 버전을 확정하고 연결을 푼 경우다. 새 버전은 다른 세계관 [next]의 카드 집합을 빌린다. */
     private fun revisedWhileReading(seed: Seed, next: Seed) {
         `when`(revisions.findByIdAndWorldId(next.revisionId, seed.id)).thenReturn(WorldRevision(id = next.revisionId, worldId = seed.id, revisionNo = 4, name = "새 버전", description = "새 버전 설명", sealed = true))
-        `when`(access.linkedWorkIds(listOf(seed.id))).thenAnswer { seed.world.currentRevisionId = next.revisionId; emptyMap<UUID, String>() }
+        `when`(links.linkedWorkIds(listOf(seed.id))).thenAnswer { seed.world.currentRevisionId = next.revisionId; emptyMap<UUID, String>() }
     }
 
     @Test fun `a world that got linked while it was being read is read again and filtered by the link, not shown as unlinked`() {
@@ -783,7 +785,7 @@ class PublicWorldServiceTest {
         val workId = linkWork(s, s.owner.toString())
         val linked = mapOf(s.id to workId)
         var reads = 0
-        `when`(access.linkedWorkIds(listOf(s.id))).thenAnswer { if (reads++ % 2 == 0) emptyMap<UUID, String>() else linked }
+        `when`(links.linkedWorkIds(listOf(s.id))).thenAnswer { if (reads++ % 2 == 0) emptyMap<UUID, String>() else linked }
         assertEquals(409, assertThrows(ContentFailure::class.java) { service.detail(s.id) }.status)
     }
 

@@ -182,7 +182,7 @@
 | D4 Fork detach | ①Content 확인 ②World inheritedSource ③World create+edit ④Content connect; 실패 시 World soft delete | 현행 보상과 동일, HTTP 순차 | Content 프록시 단일 엔드포인트가 내부에서 동일 순서 |
 | D5 원고 구축 | `manuscript_build_*`·적재는 World. Content `preprocessing_job`이 World build API 호출. AI 콜백 URL은 World `/internal/v1/ai/manuscript-build/**`로 이전(AI는 base path만 설정) | 스키마가 이미 worldstudio | 콜백은 Content가 받아 World에 전달(AI 완전 무변경, hop+1) |
 | D6 공개 `stable/stillCurrent` | World `PublicWorldService` 내부 재시도 유지. 연결·발행 회차는 요청마다 Content basis API | 현행 최대 3회 재읽기 | Content가 공개 응답을 조립(비권장, hop 많음) |
-| D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/events`로 outbox. 요청마다 안정 키 `idempotencyKey`(`world-restriction:<worldId>:<제한 변경 시각 ms>`)를 싣고 Content는 같은 키를 한 번만 저장한다(이미 있으면 200). 응답이 없거나 5xx면 같은 키로 재시도(최대 3회), **확정적 4xx일 때만** 제한을 되돌리고 오류를 낸다. 재시도까지 실패하면 제한은 유지하고 502를 돌려 운영자가 다시 누르게 한다(같은 키라 알림 중복 없음) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
+| D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/world-port/events`로 outbox. 요청마다 안정 키 `idempotencyKey`(`world-restriction:<worldId>:<restricted\|unrestricted>:<제한 변경 시각 ms>`)를 싣고 Content는 같은 키를 한 번만 저장한다(이미 있으면 200). 응답이 없거나 5xx면 같은 키로 재시도(최대 3회), **확정적 4xx일 때만** 제한을 되돌리고 오류를 낸다. 재시도까지 실패하면 제한은 유지하고 502를 돌려 운영자가 다시 누르게 한다(같은 키라 알림 중복 없음) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
 | D8 MCP | **`/mcp` Content 단일.** 세계관 도구만 World 내부 API 위임 | AI·DEC-49 무변경 | World 별도 `/mcp`(AI 설정·도구 목록 분기) |
 | D9 내부 인증 | 호출 서비스마다 전용 토큰(§12). Content→World: `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`(Core용 `CONTENT_CORE_AUTH_TOKEN`과 분리해 World가 Core 크레딧 자격을 갖지 않게 한다). World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
 | D10 첨부 | `setting_attachment`·CardAttachment **Content**. Nginx에서 attachments만 Content로 | 첨부는 AttachmentService 재사용 | 첨부까지 World 이관(MinIO 클라이언트 복제) |
@@ -262,11 +262,10 @@
 |---|---|---|---|---|
 | POST | `/internal/v1/world-port/works/{workId}/world-link` | query `owner` + `{worldId?}` | `WorkWorldLinkResponse` | `WorkLinkClient.link` |
 | GET | `/internal/v1/world-port/works/{workId}/world-link` | `owner` | `{worldId?}` | `linkedWorldId` |
-| GET | `/internal/v1/world-port/world-links` | `worldIds` | `Map<UUID,String>` | `linkedWorkIds` |
+| GET | `/internal/v1/world-port/world-links` | `worldIds` | `Map<UUID,String>` | `WorkLinkClient.linkedWorkIds` |
 | GET | `/internal/v1/world-port/works/{id}/access` | `memberId?`(없으면 get, 있으면 own) | `WorkAccessResult` | `WorkAccessClient.get`/`own` |
 | GET | `/internal/v1/world-port/works/{workId}/world-studio-id` | — | `{worldId?}` | `worldStudioId` |
 | POST | `/internal/v1/world-port/works/{workId}/sample-world-link` | `{worldId}` | 204 | `recordSampleWorldLink` |
-| GET | `/internal/v1/world-port/access/world-links` | `worldIds` | `Map<UUID,String>` | `linkedWorkIds` |
 | GET | `/internal/v1/world-port/works/last-published` | `ids` | `Map<String,Int>` | `lastPublishedOfPublicWorks` |
 | GET | `/internal/v1/world-port/works/{id}/published-episodes` | — | `PublishedEpisodeListResponse` | `publishedEpisodes` |
 | GET | `/internal/v1/world-port/works/{id}/episodes` | `owner`, `summary?` | `EpisodeListResponse` | `list` |
@@ -277,7 +276,7 @@
 
 ```json
 {
-  "idempotencyKey": "world-restriction:<worldId>:<ms>",
+  "idempotencyKey": "world-restriction:<worldId>:<restricted|unrestricted>:<ms>",
   "type": "content.operator.world-restricted",
   "recipientMemberId": "…",
   "resourceType": "world",
