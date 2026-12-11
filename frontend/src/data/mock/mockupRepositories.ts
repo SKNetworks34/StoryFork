@@ -7,6 +7,7 @@ import type { FeedbackReportRepository } from '../../domain/repositories/Feedbac
 import type { ManuscriptRepository } from '../../domain/repositories/ManuscriptRepository'
 import type { MediaRepository } from '../../domain/repositories/MediaRepository'
 import type { NotificationRepository } from '../../domain/repositories/NotificationRepository'
+import type { ApiKeyRepository } from '../../domain/repositories/ApiKeyRepository'
 import type { WithdrawalRepository } from '../../domain/repositories/WithdrawalRepository'
 import { InMemoryWorldStudioRepository } from '../world-studio/InMemoryWorldStudioRepository'
 
@@ -49,6 +50,13 @@ export const mockupWithdrawalRepository: WithdrawalRepository = {
   status: async () => ({ status: 'NONE' }),
   request: demoUnsupported,
   restore: demoUnsupported,
+}
+
+/** 데모는 MCP API Key를 만들지 않는다. */
+export const mockupApiKeyRepository: ApiKeyRepository = {
+  list: async () => [],
+  issue: demoUnsupported,
+  revoke: demoUnsupported,
 }
 
 /**

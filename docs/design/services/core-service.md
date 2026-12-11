@@ -47,6 +47,7 @@ flowchart LR
 | 세션 | `POST /auth/login`·`/auth/refresh`·`/auth/logout`·`/auth/logout-all`, `GET /auth/sessions`, `DELETE /auth/sessions/{id}` |
 | 프로필·복구 | `GET·PATCH /me`, `POST /me/email-change`, `POST /auth/verify-email-change`·`/auth/forgot-password`·`/auth/reset-password` |
 | 탈퇴 | `POST·GET·DELETE /me/withdrawal` |
+| API Key | `POST·GET /me/api-keys`, `DELETE /me/api-keys/{id}` (MCP 접속용, 세션 JWT만) |
 | 크레딧 | `GET /me/credits`, `GET /me/credits/history` |
 | 알림 | `GET /me/notifications`(+`/groups`·`/groups/items`·`/{id}`·`/unread-count`·`/stream`), `PATCH /me/notifications/{id}/read`, `POST /me/notifications/read-all`, `DELETE /me/notifications/{id}` |
 | 알림 설정·기기 | `GET·PUT /me/notification-preferences`, `POST /me/push-devices`, `DELETE /me/push-devices/{installationId}` |
@@ -57,7 +58,7 @@ flowchart LR
 
 | 경로 | 받는 자격 | 사용자 JWT |
 |---|---|---|
-| `POST /auth/verify` | Content 또는 운영 토큰 | 필요 |
+| `POST /auth/verify` | Content·운영·World 토큰 | 필요(JWT 또는 `sfk_` API Key) |
 | `POST /members/nicknames`, `/auth/verify-scheduled-member` | Content 또는 운영 토큰 | 불필요 |
 | `POST /credits/reservations`·`/settle`·`/release`, `/ai-rate-limit/acquire` | Content 또는 운영 토큰 | 불필요 |
 | `GET /members`·`/members/stats`, `PUT·DELETE /members/{id}/restriction`, `POST /members/admins` | 운영 토큰만 | 필요(운영자) |
@@ -76,6 +77,13 @@ flowchart LR
 - 미인증 가입 후보는 재가입 요청으로 교체하며, 가입 인증은 최신 토큰과 가입 때 정한 비밀번호를 모두 요구합니다.
 - 이미 발급된 access JWT의 즉시 폐기는 다른 서비스로 전파되지 않습니다. Content는 요청마다 `auth/verify`로 회원 상태를 확인합니다.
 - 회원 제한 결정은 운영이 하고 실제 계정·세션 제한은 Core가 적용합니다.
+
+### MCP용 API Key
+
+- 회원이 세션 JWT로 `POST /api/v1/me/api-keys`에서 발급한다. 원문 형식은 `sfk_` + base62 난수(32바이트 이상)이며 **발급 응답에만** 실리고 DB에는 SHA-256 hex(`secret_hash`)와 표시용 `prefix`(앞 8자)만 저장한다.
+- 활성 키는 회원당 5개. 초과 발급은 409 `API_KEY_LIMIT`. 폐기는 `revoked_at`을 채우며 즉시 무효다. 만료는 없다.
+- Core `/api/v1/**`는 JWT만 받는다. `sfk_` Bearer는 공개 API에서 거절된다(MCP 전용, #12가 Content `/mcp`에서 사용).
+- `POST /internal/v1/auth/verify`는 `Authorization: Bearer sfk_…`면 해시로 조회한다. 폐기·제한(탈퇴 완료·정지) 회원이면 401, 통과하면 `{ memberId, operator: false, credential: "api-key" }`와 `last_used_at` 갱신. JWT 경로는 기존과 같고 `credential: "session"`만 추가한다.
 
 ## 알림
 

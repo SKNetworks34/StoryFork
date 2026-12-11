@@ -15,11 +15,12 @@ import { InMemoryJobMonitorRepository, InMemoryLlmDatasetRepository, InMemoryLlm
 import { LlmDatasetUseCase } from '../../domain/usecases/LlmDatasetUseCase'
 import { InMemoryOperationsWorkRepository } from '../../data/mock/InMemoryOperationsWorkRepository'
 import { seedNotices } from '../../data/mock/seed'
-import { createMockupManuscriptRepository, createMockupWorldStudioRepository, createMockupWritingRepository, mockupAuthRepository, mockupFeedbackReportRepository, mockupNotificationRepository, mockupUnsupportedMedia, mockupWithdrawalRepository } from '../../data/mock/mockupRepositories'
+import { createMockupManuscriptRepository, createMockupWorldStudioRepository, createMockupWritingRepository, mockupApiKeyRepository, mockupAuthRepository, mockupFeedbackReportRepository, mockupNotificationRepository, mockupUnsupportedMedia, mockupWithdrawalRepository } from '../../data/mock/mockupRepositories'
 import { HttpEpisodeRepository } from '../../data/content/HttpEpisodeRepository'
 import { HttpMediaRepository } from '../../data/content/HttpMediaRepository'
 import { InMemoryStoryPlanRepository } from '../../data/plans/InMemoryStoryPlanRepository'
 import { CreditLedgerUseCase } from '../../domain/usecases/CreditLedgerUseCase'
+import { ApiKeyUseCase } from '../../domain/usecases/ApiKeyUseCase'
 import { WithdrawalUseCase } from '../../domain/usecases/WithdrawalUseCase'
 import { EpisodeUseCase } from '../../domain/usecases/EpisodeUseCase'
 import { AuthUseCase } from '../../domain/usecases/AuthUseCase'
@@ -91,6 +92,8 @@ export function registerMockupServices(container: AppContainer) {
     // 탈퇴 API 대신 요청 없음 상태만 보이고, 탈퇴·복구는 데모 미지원 오류로 답합니다(실제 계정을 바꾸지 않음).
     withdrawalRepository: asValue(mockupWithdrawalRepository),
     withdrawalUseCase: asValue(new WithdrawalUseCase(mockupWithdrawalRepository)),
+    apiKeyRepository: asValue(mockupApiKeyRepository),
+    apiKeyUseCase: asValue(new ApiKeyUseCase(mockupApiKeyRepository)),
     authRepository: asValue(mockupAuthRepository),
     authUseCase: asValue(new AuthUseCase(mockupAuthRepository)),
     notificationRepository: asValue(mockupNotificationRepository),

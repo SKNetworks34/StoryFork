@@ -64,12 +64,14 @@ class AuthSecurityConfig {
                     "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/forgot-password",
                     "/api/v1/auth/reset-password", "/api/v1/auth/verify-email-change").permitAll()
                     .requestMatchers("/api/v1/me", "/api/v1/me/email-change", "/api/v1/me/withdrawal").authenticated()
+                    .requestMatchers("/api/v1/me/api-keys", "/api/v1/me/api-keys/*").authenticated()
                     .requestMatchers("/api/v1/auth/sessions", "/api/v1/auth/sessions/*", "/api/v1/auth/logout-all").authenticated()
                     .requestMatchers("/api/v1/me/notifications", "/api/v1/me/notifications/**", "/api/v1/me/notification-preferences").authenticated()
                     .requestMatchers("/api/v1/me/push-devices", "/api/v1/me/push-devices/**").authenticated()
                     .requestMatchers("/api/v1/me/credits", "/api/v1/me/credits/history").authenticated()
                     .anyRequest().denyAll()
             }
+            // JWT만 받는다. sfk_ Bearer는 디코더가 거절해 /api/v1/**에서 MCP 키를 쓰지 못한다.
             .oauth2ResourceServer { it.jwt(withDefaults()) }
             .httpBasic { it.disable() }
             .formLogin { it.disable() }
