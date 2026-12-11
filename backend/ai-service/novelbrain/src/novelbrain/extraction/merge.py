@@ -43,17 +43,19 @@ def _both(quote: str, a: str, b: str) -> bool:
     return long in quote and (quote.replace(long, '') if long.find(short) >= 0 else quote).find(short) >= 0
 
 
-def _row(episode) -> tuple[int, dict]:
-    if hasattr(episode, 'model_dump'):
-        data = episode.model_dump()
-        return int(data['number']), data
-    return int(episode['number']), episode
+def _as_str(row: dict, key: str) -> str:
+    value = row.get(key)
+    return '' if value is None else str(value)
 
 
-def known_matches(episodes, identity, known: list[set[str]]) -> dict[str, KnownMatch]:
+def _as_int(row: dict, key: str) -> int:
+    value = row.get(key)
+    return 0 if value is None else int(value)
+
+
+def known_matches(episodes: list[dict], identity: dict, known: list[set[str]]) -> dict[str, KnownMatch]:
     """AI knownLinks를 요청 카드 key별 결정으로 검증한다. 구조 오류는 ValueError."""
-    rows = dict(sorted((_row(ep) for ep in episodes), key=lambda item: item[0]))
-    identity = identity.model_dump() if hasattr(identity, 'model_dump') else dict(identity)
+    rows = dict(sorted(((int(ep['number']), ep) for ep in episodes), key=lambda item: item[0]))
     mapping = {str(k): str(v) for k, v in (identity.get('mapping') or {}).items()}
     mentions = {}
     for n, row in rows.items():
@@ -62,17 +64,17 @@ def known_matches(episodes, identity, known: list[set[str]]) -> dict[str, KnownM
 
     claims = []
     for link in identity.get('knownLinks') or []:
-        left, right, basis = link['left'], link['right'], link['basis']
+        left, right, basis = _as_str(link, 'left'), _as_str(link, 'right'), _as_str(link, 'basis')
         matched = _KNOWN_REF.fullmatch(left)
         index = int(matched.group(1)) - 1 if matched else None
         if not (index is not None and 0 <= index < len(known) and right in mentions
                 and mentions[right].get('kind') == 'character' and basis in _KNOWN_BASES and right in mapping):
             raise ValueError('INVALID_KNOWN_LINK')
-        n = int(link['evidenceEpisode'])
-        quote = link.get('quote') or ''
+        n = _as_int(link, 'evidenceEpisode')
+        quote = _as_str(link, 'quote')
         source = (rows.get(n) or {}).get('source')
         grounded = (
-            source is not None and n == int(link['confirmedAt']) and n >= int(right.split(':', 1)[0])
+            source is not None and n == _as_int(link, 'confirmedAt') and n >= int(right.split(':', 1)[0])
             and quote and source.find(quote) >= 0 and source.find(quote, source.find(quote) + 1) < 0
             and any(_both(quote, mentions[right]['name'], name) for name in known[index])
         )
@@ -87,7 +89,7 @@ def known_matches(episodes, identity, known: list[set[str]]) -> dict[str, KnownM
             groups.append([f'{n}:{r["source"]}', f'{n}:{r["target"]}'])
 
     def together(key: str, index: int) -> bool:
-        own = {ref for ref, mapped in mapping.items() if mapped == key}
+        own = {ref for ref in mentions if mapping.get(ref) == key}
         def alike(ref: str) -> bool:
             m = mentions.get(ref)
             if not m or m.get('kind') != 'character':
@@ -120,9 +122,14 @@ def _names(title: str, aliases: list[str]) -> set[str]:
     return {name for raw in [title, *aliases] if (name := raw.strip())}
 
 
+def known_characters(existing: list[ExistingCard]) -> list[ExistingCard]:
+    """활성 인물 카드를 id 순으로. Kotlin ManuscriptBuildMapper.knownCharacters와 같다."""
+    return sorted((c for c in existing if c.active and c.cardType == 'character'), key=lambda c: c.id)
+
+
 def _match(existing: list[ExistingCard], cards: list[Card], known: dict[str, KnownMatch]):
     active = [c for c in existing if c.active]
-    characters = sorted((c for c in active if c.cardType == 'character'), key=lambda c: c.id)
+    characters = known_characters(existing)
 
     def candidates(card: Card, normalize) -> list[ExistingCard]:
         wanted = {normalize(n) for n in _names(card.title, card.aliases)}
@@ -137,7 +144,10 @@ def _match(existing: list[ExistingCard], cards: list[Card], known: dict[str, Kno
         if not hits:
             decision = known.get(c.key)
             if decision is not None and decision.index is not None:
-                hits = [characters[decision.index]]
+                index = decision.index
+                if index < 0 or index >= len(characters):
+                    raise ValueError('INVALID_KNOWN_INDEX')
+                hits = [characters[index]]
         found[c.key] = hits
     claimed = Counter(hits[0].id for hits in exact.values() if len(hits) == 1)
     seen = Counter(card.id for hits in found.values() for card in hits)
@@ -157,14 +167,10 @@ def _added_memories(old: ExistingCard, card: Card) -> dict[str, str] | None:
     docs = card.characterDocs
     if docs is None:
         return None
-    numbered = {int(k): v for k, v in docs.episodes.items()}
     moved: dict[str, list[str]] = {}
-    for number, text in numbered.items():
-        key = str(card.firstEpisode if number == 0 else number)
-        moved.setdefault(key, []).append(text)
-    moved = {k: '\n'.join(parts) for k, parts in moved.items()}
-    kept = old.episodes
-    return {k: v for k, v in moved.items() if k not in kept}
+    for number, text in ((int(k), v) for k, v in docs.episodes.items()):
+        moved.setdefault(str(card.firstEpisode if number == 0 else number), []).append(text)
+    return {k: '\n'.join(parts) for k, parts in moved.items() if k not in old.episodes}
 
 
 def _normalize_new(card: Card) -> Card:
@@ -180,15 +186,8 @@ def _clean_relations(relations: list[Relation]) -> list[Relation]:
     kept = []
     for r in sorted(relations, key=lambda row: row.fromEpisode):
         key = f'relation:{len(r.fromKey)}:{r.fromKey}:{len(r.toKey)}:{r.toKey}:{r.label}'
-        ended = bool(r.ended)
-        if ended:
-            ok = key in active
-            active.discard(key)
-        else:
-            ok = key not in active
-            if ok:
-                active.add(key)
-        if ok:
+        if (key in active) == bool(r.ended):
+            active ^= {key}
             kept.append(r)
     return kept
 

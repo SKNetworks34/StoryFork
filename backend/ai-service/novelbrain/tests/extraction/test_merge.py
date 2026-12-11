@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from novelbrain.extraction.merge import ExistingCard, KnownMatch, known_matches, merge_update
+from novelbrain.extraction.merge import (
+    ExistingCard, KnownMatch, known_characters, known_matches, merge_update,
+)
 from novelbrain.extraction.models import Card, CharacterDocs, LoadPayload, Relation
 
 FIXTURES = Path(__file__).parent / 'fixtures'
@@ -27,11 +29,6 @@ def character(key, title):
 
 def payload(cards, relations=()):
     return LoadPayload(cards=list(cards), relations=list(relations))
-
-
-def known_chars(cards):
-    """Kotlin knownCharacters: active character, id 순."""
-    return sorted((c for c in cards if c.active and c.cardType == 'character'), key=lambda c: c.id)
 
 
 # ── knownMatches (ManuscriptStructureVerifierTest) ──
@@ -169,6 +166,13 @@ def test_a_link_that_is_not_about_an_existing_character_and_a_new_character_is_r
     assert judge(episodes, {'mapping': {}}) == {}
 
 
+def test_a_link_with_missing_fields_is_refused_like_empty_string_and_zero():
+    """Kotlin path().asString()/asInt() missing → ""/0, then require → refuse."""
+    episodes = [update_episode(2, LONG_NAME, ONE_MENTION)]
+    with pytest.raises(ValueError):
+        judge(episodes, {'mapping': TO_CARD_A, 'knownLinks': [{}]})
+
+
 # ── match / remember / relations (ManuscriptBuildMapperTest, update=true · 재발행 제외) ──
 
 def test_an_existing_card_of_the_same_type_and_name_only_gains_the_episode_memories_it_lacks():
@@ -291,13 +295,13 @@ def test_the_known_characters_are_the_active_characters_of_the_basis_in_card_id_
     high = existing('00000000-0000-0000-0000-00000000000b', '치삼')
     low = existing('00000000-0000-0000-0000-00000000000a', '영희')
     cards = [high, existing('loc', '장터', card_type='location'), existing('gone', '옛 인물', active=False), low]
-    assert [c.id for c in known_chars(cards)] == [low.id, high.id]
+    assert [c.id for c in known_characters(cards)] == [low.id, high.id]
 
 
 def test_an_ai_match_puts_a_character_no_letters_matched_onto_the_existing_card_and_adds_only_memories():
     """Kotlin: an AI match puts a character no letters matched onto the existing card and adds only memories"""
     old = existing('hero', '치삼', episodes={'1': '첫 만남'})
-    index = known_chars([old]).index(old)
+    index = known_characters([old]).index(old)
     result = merge_update([old], payload([hero({'12': '12화'}, title='김치삼')]),
                           known={'hero': KnownMatch(index=index)})
     assert result.matched == {'hero': 'hero'}
@@ -308,10 +312,19 @@ def test_letters_come_first_and_the_ai_decision_is_read_only_for_a_request_no_le
     """Kotlin: letters come first and the AI decision is read only for a request no letters matched"""
     a = existing('hero', '치삼', episodes={'1': 'a'})
     b = existing('other', '영희', episodes={'1': 'b'})
-    other = {'hero': KnownMatch(index=known_chars([a, b]).index(b))}
+    other = {'hero': KnownMatch(index=known_characters([a, b]).index(b))}
     for title in ('치삼', '치삼이'):
         result = merge_update([a, b], payload([hero({'12': '12화'}, title=title)]), known=other)
         assert result.matched == {'hero': 'hero'}, title
+
+
+def test_an_out_of_range_or_negative_ai_index_is_refused():
+    """Kotlin characters[index] refuses negative or out-of-range index."""
+    old = existing('hero', '치삼', episodes={'1': 'a'})
+    for index in (-1, 1, 99):
+        with pytest.raises(ValueError):
+            merge_update([old], payload([hero({'12': '12화'}, title='김치삼')]),
+                         known={'hero': KnownMatch(index=index)})
 
 
 def test_an_ai_decision_that_is_not_sure_makes_a_new_card_flagged_for_review_and_no_ai_link_leaves_it_unflagged():
