@@ -53,8 +53,13 @@ class ManuscriptBuildPrepService(
         return PrepSnapshot(manifestVersions(job), job.status, expired)
     }
 
+    /** failed·만료 running만 queued로 돌린다. 이미 queued면 멱등 성공(Content 재시도 수렴). */
     @Transactional(transactionManager = "worldStudioTransactionManager")
-    fun requeue(id: String): Boolean = jobs.requeueSnapshot(UUID.fromString(id)) == 1
+    fun requeue(id: String): Boolean {
+        val uuid = UUID.fromString(id)
+        if (jobs.requeueSnapshot(uuid) == 1) return true
+        return jobs.findById(uuid).orElse(null)?.status == "queued"
+    }
 
     @Transactional(transactionManager = "worldStudioTransactionManager", readOnly = true)
     fun requestKeyExists(work: String, key: String): Boolean = jobs.requestKeyExists(work, key)

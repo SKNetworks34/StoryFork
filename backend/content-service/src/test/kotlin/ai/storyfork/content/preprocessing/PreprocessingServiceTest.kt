@@ -361,7 +361,25 @@ class PreprocessingServiceTest {
         doThrow(DataIntegrityViolationException("duplicate")).`when`(jobs).saveAndFlush(anyJob())
 
         assertEquals(409, rejected { service.retry("job") }.status)
+        verify(build).requeueSnapshot("job")
         verifyNoInteractions(ai)
+    }
+
+    @Test fun `world requeue failure leaves content failed so retry can converge`() {
+        `when`(build.frozenVersions("job", "work", "00000000-0000-0000-0000-000000000001")).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        val failed = failedJob(listOf(2))
+        `when`(jobs.lock("job")).thenReturn(failed)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        `when`(build.requeueSnapshot("job")).thenReturn(false)
+
+        assertEquals(409, rejected { service.retry("job") }.status)
+        assertEquals(FAILED, failed.status)
+        verify(jobs, never()).saveAndFlush(anyJob())
+        verifyNoInteractions(ai)
+
+        `when`(build.requeueSnapshot("job")).thenReturn(true)
+        assertEquals(QUEUED, service.retry("job").status)
+        assertEquals(listOf(PreprocessingAiRequest("job", "work", listOf(2))), aiRequests())
     }
 
     // ---- 입력 준비 실패 ----
@@ -394,6 +412,18 @@ class PreprocessingServiceTest {
 
         assertEquals(FAILED,savedJobs().last().status)
         verify(jobs,never()).delete(anyJob())
+    }
+
+    @Test fun `prepare failure still removes intake when world snapshot lookup fails`() {
+        prepareFails(ContentFailure(409, "이미 설정이 있는 세계관에는 원고로 세계관을 만들 수 없어요."))
+        `when`(build.frozenVersions(anyString() ?: "", anyString() ?: "", anyString() ?: ""))
+            .thenThrow(ContentFailure(502, "World 연동에 실패했습니다."))
+
+        assertThrows(ContentFailure::class.java) { service.start("work", ownerId) }
+
+        val intake = savedJobs().single()
+        verify(jobs).delete(intake)
+        verifyNoInteractions(ai)
     }
 
     // ---- latest: 가장 최근 업데이트 작업을 최초 구축 필드 옆에 싣는다 ----
