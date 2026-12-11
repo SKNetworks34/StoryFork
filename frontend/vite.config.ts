@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // Docker Compose에서는 브라우저가 /api를 Vite 개발 서버로 보내고,
-// Vite는 콘텐츠 경로(공개 장르 목록 포함)는 Content로, 신고·회원·관리자·작품·댓글·장르·크레딧·고객지원·공지·이벤트(관리자·공개)·대시보드·LLMOps·경고·작업 감시 운영 경로는 Operations로, 나머지(인증·CSRF·상태 확인)는 Core로 전달한다.
-// 네이티브 기본 대상은 Core localhost:8080 / Content localhost:8081 / Operations localhost:8082이다.
+// Vite는 콘텐츠 경로(작품·공개 장르 목록 등)는 Content로, 세계관·공개 세계관·공개 카드 카테고리(카드 첨부만 Content)는 World로,
+// 신고·회원·관리자·작품·댓글·장르·크레딧·고객지원·공지·이벤트(관리자·공개)·대시보드·LLMOps·경고·작업 감시 운영 경로는 Operations로, 나머지(인증·CSRF·상태 확인)는 Core로 전달한다.
+// 네이티브 기본 대상은 Core localhost:8080 / Content localhost:8081 / Operations localhost:8082 / World localhost:8083이다.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const usePolling = env.CHOKIDAR_USEPOLLING === 'true'
@@ -27,7 +28,15 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       watch: usePolling ? { usePolling: true, interval: 300 } : undefined,
       proxy: {
-        '^/api/v1/(?:(?:(?:public/)?works|(?:public/)?world-studios|public/genres|public/card-categories|image-generations|public/cover-references)(?:/|\\?|$)|me/storage-usage(?:\\?|$))': {
+        '^/api/v1/world-studios/[^/]+/cards/[^/]+/attachments(?:/|\\?|$)': {
+          target: env.VITE_CONTENT_DEV_PROXY_TARGET || 'http://localhost:8081',
+          changeOrigin: true,
+        },
+        '^/api/v1/(?:world-studios|public/world-studios|public/card-categories)(?:/|\\?|$)': {
+          target: env.VITE_WORLD_DEV_PROXY_TARGET || 'http://localhost:8083',
+          changeOrigin: true,
+        },
+        '^/api/v1/(?:(?:public/)?works|public/genres|image-generations|public/cover-references)(?:/|\\?|$)|me/storage-usage(?:\\?|$)': {
           target: env.VITE_CONTENT_DEV_PROXY_TARGET || 'http://localhost:8081',
           changeOrigin: true,
         },
