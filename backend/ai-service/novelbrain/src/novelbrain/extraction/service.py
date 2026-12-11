@@ -271,7 +271,8 @@ def resolve(extractions: dict[int, object], propose, known: list[dict] | None = 
     """같은 종류·같은 이름은 기본으로 병합하고, 모델이 알린 동명이인·별칭 링크를 근거가 맞는 것만 적용한다. key는 정렬된 회차-local ID에서 결정한다.
 
     propose(extractions_list, known_list)는 정체 링크 제안(ProposedResolution 또는 dict)을 돌려준다.
-    업데이트 작업은 known(기존 세계관 인물의 이름·별칭)도 같은 호출에 실어 새 회차의 인물과 이은 링크를 받는다(#952). 없으면 known_list는 빈 목록이다.
+    업데이트 작업은 known(기존 세계관 인물의 이름·별칭)도 같은 호출에 실어 새 회차의 인물과 이은 링크를 받는다(#952).
+    known이 없으면 propose에는 None이 아니라 _known이 만든 빈 목록([])이 넘어간다.
     """
     try:
         rows, known = _inputs(extractions), _known(known)
