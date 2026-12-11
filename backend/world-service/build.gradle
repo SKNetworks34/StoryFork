@@ -63,7 +63,6 @@ def integrationTestClasses = [
     '**/*IntegrationTest.class', '**/*PostgresTest.class',
     '**/HttpEventClientTest.class',
     '**/HttpContentPortClientTest.class',
-    '**/WorldStudioExceptionHandlerPortTest.class',
 ]
 
 tasks.withType(Test).configureEach {
