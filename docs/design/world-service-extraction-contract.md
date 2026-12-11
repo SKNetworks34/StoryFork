@@ -4,7 +4,7 @@
 
 고정 제약: 공개 API 경로·응답 유지 · 같은 PostgreSQL·`DATABASE_URL` 계열 · Flyway 이력 표로 소유 분리 · 분산 트랜잭션·새 브로커·새 production 의존성 금지 · AI 무변경 목표.
 
-상태: **확정(2026-12-11 사용자 결정)**. D1~D10 권장안 확정, 열린 질문은 §12 답대로 확정. 구현 전 문서이며 코드는 아직 Content에 있다.
+상태: **P3-2b 전환 완료(브랜치 `refactor/world-service-cutover`)**. D1~D10·§12 확정안대로 공개 라우팅·Flyway worldstudio·Content `worldclient` HTTP·운영·AI 콜백·MCP 위임이 반영됐다. 남은 이관: **P3-3**(옛 `world` leaf)·**P3-7**(Content 잔여 world 코드 정리).
 
 ---
 
@@ -117,11 +117,11 @@
 
 | 경로 | 비고 |
 |---|---|
-| `/api/v1/world-studios` · `/api/v1/world-studios/**` | 소유자 WorldStudio. **카드 첨부** `/…/cards/{cardId}/attachments`는 Content 잔류 시 **예외 라우팅** 필요(열린 질문) |
+| `/api/v1/world-studios` · `/api/v1/world-studios/**` | 소유자 WorldStudio(:8083). **카드 첨부** `…/cards/{cardId}/attachments`만 nginx 정규식으로 **Content(:8081)** 예외(D10, `frontend/nginx.conf` 등) |
 | `/api/v1/public/world-studios` · `/**` | 공개 세계관 |
 | `/api/v1/public/card-categories` · `/**` | 카드 카테고리 |
 
-운영 UI 경로 `/api/v1/operations/world-studios`·`card-categories`는 **운영(:8082) 유지**. 운영→내부는 분리 후 World ` /internal/v1/world-studios`·`card-categories`로 바꾸거나 Content가 한동안 프록시(이관 PR).
+운영 공개 API `/api/v1/operations/world-studios`·`card-categories`는 **Operations(:8082) 유지**. 백엔드는 `OPERATIONS_WORLD_BASE_URL`로 World `/internal/v1/world-studios`·`card-categories`를 직접 호출(Content 프록시 없음, §12 #10).
 
 ### Content 유지(작품 하위·오케스트레이션)
 
@@ -130,7 +130,7 @@
 | `PUT /api/v1/works/{id}/world-studio` | Content | 연결 정본 |
 | `GET /api/v1/works/{id}/inherited-world` · `POST …/detach` | Content | Fork+연결+보상 |
 | `GET /api/v1/public/works/{id}/world-cards` · `…/relationships` · `…/world-card-images/{imageId}` | Content | 작품 공개 인가 후 World 위임 |
-| `GET /api/v1/works/{id}/world` · `…/settings/**` · 체크포인트 | **열린 질문** — 권장: world-service(공개 경로 유지하되 nginx가 works 하위만 예외 location) 또는 Content 프록시 |
+| `GET /api/v1/works/{id}/world` · `…/settings/**` · 체크포인트 | **Content 유지**(nginx `/api/v1/works` 그대로). 옛 설정집 구현은 아직 Content; P3-3에서 World 이관·내부 API 프록시(§12 #3) |
 | `/mcp` | Content | AI 무변경 |
 
 파일: `frontend/nginx.conf`, `infrastructure/nginx.dev.conf`, `frontend/vite.config.ts`.
@@ -205,7 +205,7 @@
 
 Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/internal/v1/world-studios`·카드카테고리와 분리, P3-2a).
 
-포트 `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`와 1:1. HTTP는 P3-2b에서 World에 연다(Local 위임 제거). 엔티티·`Optional`·`Array<Any>` 없음.
+포트 `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`와 1:1. **P3-2b:** Content `HttpWorldStudioClient`·`HttpPublicWorldClient`·`HttpManuscriptBuildClient`가 World에 연다(`CONTENT_WORLD_SERVICE_TOKEN`). 엔티티·`Optional`·`Array<Any>` 없음.
 
 | Method | Path | 요청 | 응답 | 포트 메서드 |
 |---|---|---|---|---|
@@ -357,9 +357,9 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | PR | 내용 | 병렬 |
 |---|---|---|
 | P3-0 ✅ | 포트 메서드 DTO화·Content 회차 읽기 이전·Event 멱등·`/internal/v1/world-port/**`·계약 §9/§11 갱신 | — |
-| P3-1 | `backend/world-service` 스켈레톤·포트·Flyway worldstudio 기동·Health. Compose/nginx **아직 트래픽 없음** | — |
-| P3-2a | WorldStudio 도메인·Neo4j 코드를 world-service에 **복사**. Content는 그대로 트래픽 유지 | P3-1 후 |
-| P3-2b | 전환: Content 포트 구현 HTTP, nginx world-studios·public·card-categories(+첨부 Content 예외), AI 콜백·운영 internal·원고 구축·MCP 위임(구 P3-4·5·6). Content WorldStudio 코드·EMF 삭제. D7 경합 (a) 제한 변경 식별자 되돌림·(b) 미완료 알림 재개 포함. Flyway를 world-service로 넘김. InitialBuild 교차 서비스 IT는 Content+World 동시 기동 시스템 테스트로 복원 | P3-2a 후 |
+| P3-1 ✅ | `backend/world-service` 스켈레톤·포트·Flyway worldstudio 기동·Health | — |
+| P3-2a ✅ | WorldStudio 도메인·Neo4j 코드를 world-service에 복사 | P3-1 후 |
+| P3-2b ✅ | 전환: Content 포트 HTTP, nginx·AI 콜백·운영→World·MCP 위임·Content WorldStudio 코드·EMF 삭제·D7 CAS·미완료 알림 재개·Flyway worldstudio 이관·시스템 시나리오 복원 | P3-2a 후 |
 | P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL 이력·soft 참조(재적재 승인) | P3-2b 후 순차 권장 |
 | P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
@@ -388,4 +388,4 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 
 ## 13. 검증
 
-문서만. 단위 테스트·빌드 실행 없음.
+P3-2b 브랜치: Content·World `unitTest`, ops `ContentManagement*`·`ApplicationProperties*`, `infrastructure/ci`·`infrastructure/tests` Python unittest, `git diff --check origin/develop...HEAD`. 통합·Docker는 CI.

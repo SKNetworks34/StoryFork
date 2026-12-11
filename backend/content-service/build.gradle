@@ -72,7 +72,8 @@ def integrationTestClasses = [
     '**/*IntegrationTest.class', '**/*PostgresTest.class',
     '**/ContentMigrationTest.class', '**/ContentAuthorizationTest.class',
     '**/AttachmentConfigTest.class', '**/SettingAttachmentHttpTest.class',
-    '**/AttachmentStorageClientTest.class', '**/AttachmentMigrationLocationTest.class'
+    '**/AttachmentStorageClientTest.class', '**/AttachmentMigrationLocationTest.class',
+    '**/HttpWorldPortClientTest.class',
 ]
 
 tasks.withType(Test).configureEach {

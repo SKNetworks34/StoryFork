@@ -2,7 +2,7 @@
 
 `backend/content-service/**`에 적용한다. [루트 공통 지침](../../AGENTS.md)과 [콘텐츠 이관·서비스 연동 계약](../../docs/design/content-service-migration-contract.md)을 함께 따른다.
 
-- 작품·에피소드·원고·버전·세계관·WorldStudio·Fork·발행·콘텐츠 첨부와 콘텐츠 인가를 담당한다. 다른 서비스의 Entity·Repository·DB를 직접 쓰지 않는다.
+- 작품·에피소드·원고·버전·Fork·발행·콘텐츠 첨부·`work.world_studio_id` 연결 오케스트레이션과 콘텐츠 인가를 담당한다. WorldStudio 정본·Neo4j는 [world-service](../world-service/AGENTS.md)이고, Content는 `ai.storyfork.content.worldclient`(`HttpWorld*Client`, `WORLD_SERVICE_BASE_URL`, `CONTENT_WORLD_SERVICE_TOKEN`)로만 호출한다. 다른 서비스의 Entity·Repository·DB를 직접 쓰지 않는다.
 - Kotlin 패키지는 `ai.storyfork.content`다. 기능별 Controller → Service → Repository 구조와 JPA를 사용한다.
   공개 DTO는 `service/dto`, 외부 계약은 `client/dto`에 두고 Entity를 HTTP로 노출하지 않는다.
   그 밖의 레이어·DTO·이름 규칙은 [Core 지침](../core-service/AGENTS.md)을 이 앱의 패키지에 맞춰 적용한다.

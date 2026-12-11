@@ -1,8 +1,8 @@
-# STORYFORK 4개 백엔드 서비스 책임·실행 구조
+# STORYFORK 5개 백엔드 서비스 책임·실행 구조
 
 [메인 README](../../README.md) · [문서 목록](../README.md)
 
-DEC-41에 따라 백엔드는 Core·Content·운영·AI로 나뉜다. World(`world-service`) 분리는 DEC-65 **예정(분리 진행 중)**이다. 각 서비스는 자기 정본과 DB·Flyway 이력만 소유하고, 다른 서비스의 데이터는 내부 HTTP·RabbitMQ 사건으로만 요청한다.
+DEC-41에 따라 백엔드는 Core·Content·World·운영·AI로 나뉜다. WorldStudio 분리(P3-2b)는 반영됐고 옛 설정집(`world` leaf) 이관(P3-3)은 남아 있다([DEC-65](decisions.md)). 각 서비스는 자기 정본과 DB·Flyway 이력만 소유하고, 다른 서비스의 데이터는 내부 HTTP·RabbitMQ 사건으로만 요청한다.
 이관 세부는 [이관·서비스 연동 계약](content-service-migration-contract.md)을 따른다.
 
 ## 한눈에 보기
@@ -10,8 +10,8 @@ DEC-41에 따라 백엔드는 Core·Content·운영·AI로 나뉜다. World(`wor
 | 서비스 | 앱·포트 | 담당 업무 | 소유 정본·DB |
 |---|---|---|---|
 | Core | `backend/core-service`, Kotlin·Spring Boot, 8080 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달(SSE·Android 푸시) | 회원·인증·세션·크레딧 원장·사용자 알림. DB `storyfork_core` |
-| Content | `backend/content-service`, Kotlin·Spring Boot, 8081 | 작품·회차·원고·플롯·버전·체크포인트·Fork·발행·독서·검색·랭킹·큐레이션·댓글·작품 피드백·수정 제안·콘텐츠 파일, Content MCP(세계관 도구는 world-service 위임 **예정**) | 콘텐츠·소유권·이용 조건·발행 상태·버전·독서 기록·댓글·제보·제안 반영 결과·파일 참조·`work.world_studio_id` 연결 정본. DB `storyfork_content` |
-| World | `backend/world-service`(**예정**, 8083) | WorldStudio·옛 설정집·관계(Neo4j)·공개 세계관·카드 카테고리·원고 구축 적재 | 세계관·설정 카드·관계·세계관 Flyway 이력. 같은 DB 인스턴스, **예정(분리 진행 중)** — [계약](world-service-extraction-contract.md) |
+| Content | `backend/content-service`, Kotlin·Spring Boot, 8081 | 작품·회차·원고·플롯·버전·체크포인트·Fork·발행·독서·검색·랭킹·큐레이션·댓글·작품 피드백·수정 제안·콘텐츠 파일, Content MCP(세계관 도구는 World HTTP 위임) | 콘텐츠·소유권·이용 조건·발행 상태·버전·독서 기록·댓글·제보·제안 반영 결과·파일 참조·`work.world_studio_id` 연결 정본. DB `storyfork_content` |
+| World | `backend/world-service`, 8083 | WorldStudio·관계(Neo4j)·공개 세계관·카드 카테고리·원고 구축 적재(옛 설정집 REST는 P3-3까지 Content) | 세계관·설정 카드·관계·`world_studio_schema_history`. 같은 DB 인스턴스 — [계약](world-service-extraction-contract.md) |
 | 운영 | `backend/operations-service`, Kotlin·Spring Boot, 8082 | 고객지원·공지·이벤트·권리/유해 신고·소명·운영 판단·운영 권한·감사(관리자 활동)·작업 감시·LLMOps | 문의·답변·공지·이벤트·신고 사건·운영 판단·조치 요청/결과·감사·관측 기록. DB `storyfork_operation` |
 | AI | `backend/ai-service`, Python·FastAPI, 8000(내부 전용) | 집필·추출·시뮬레이션·검토·심의·이미지 생성·댓글 분류 등 요청된 모델 실행 | 실행 상태만(대화 체크포인트 DB `storyfork_ai`). 콘텐츠·회원·정산·운영 판단 정본은 바꾸지 않음 |
 
@@ -23,17 +23,23 @@ DEC-41에 따라 백엔드는 Core·Content·운영·AI로 나뉜다. World(`wor
 ```mermaid
 flowchart TB
     Client["Web · 모바일 WebView"] --> Nginx["단일 공개 진입점<br/>nginx · Vite 프록시"]
-    Nginx -->|"/api/v1/works · world-studios 등"| Content
+    Nginx -->|"/api/v1/works 등"| Content
+    Nginx -->|"world-studios · public/world-studios<br/>public/card-categories"| World["World"]
     Nginx -->|"/api/v1/operations/... 공개 경로"| Ops["운영"]
     Nginx -->|"나머지 /api"| Core
+    Content -->|"worldclient<br/>CONTENT_WORLD_SERVICE_TOKEN"| World
+    World -->|"world-port<br/>WORLD_SERVICE_TOKEN"| Content
     Content -->|"auth/verify · 닉네임 · 크레딧<br/>CONTENT_CORE_AUTH_TOKEN"| Core
+    World -->|"auth/verify · 닉네임"| Core
     Content -->|"생성·검토·작업 접수<br/>INTERNAL_TOKEN"| AI
     Ops -->|"회원 제한 · 크레딧<br/>OPERATIONS_SERVICE_TOKEN"| Core
     Ops -->|"콘텐츠 제한 · 조회<br/>OPERATIONS_SERVICE_TOKEN"| Content
+    Ops -->|"세계관·카드카테고리<br/>OPERATIONS_SERVICE_TOKEN"| World
     Ops -->|"평가 · 정기 작업 · 프롬프트<br/>INTERNAL_TOKEN"| AI
     Core -->|"Health"| AI
     AI -->|"/mcp, 사용자 Bearer"| Content
-    AI -->|"콜백 · 검색<br/>INTERNAL_TOKEN"| Content
+    AI -->|"원고 구축 콜백<br/>INTERNAL_TOKEN"| World
+    AI -->|"전처리 진행 등<br/>INTERNAL_TOKEN"| Content
     AI -->|"작업 결과<br/>INTERNAL_TOKEN"| Ops
     Content -. "content.* 사건" .-> MQ[("RabbitMQ<br/>storyfork.events")]
     Ops -. "operations.alert.raised" .-> MQ
@@ -48,10 +54,14 @@ flowchart TB
 |---|---|---|---|
 | Content → Core | `X-Content-Service-Token` = `CONTENT_CORE_AUTH_TOKEN` | `POST /internal/v1/auth/verify`(사용자 Bearer 함께), `/members/nicknames`, `/auth/verify-scheduled-member`, `/credits/reservations{,/settle,/release}`, `/ai-rate-limit/acquire` | 연결 1s · 읽기 3s |
 | 운영 → Core | `X-Operations-Service-Token` = `OPERATIONS_SERVICE_TOKEN` | 위 verify·닉네임과 `/internal/v1/members/**`(목록·통계·제한·관리자), `/credits/members/**`·`/credits/balances` | — |
-| 운영 → Content | `X-Operations-Service-Token` | `/internal/v1/**`(작품·회차·세계관 제한, 댓글 숨김, 장르·카드 카테고리, 제보, 통계·퍼널, 전처리 재시도 등) | — |
+| 운영 → Content | `X-Operations-Service-Token` | `/internal/v1/**`(작품·회차 제한, 댓글 숨김, 장르, 제보, 통계·퍼널, 전처리 재시도 등) | — |
+| Content → World | `X-Content-Service-Token` = `CONTENT_WORLD_SERVICE_TOKEN` | `/internal/v1/content-port/**` | 연결 1s · 읽기 3s(일부 12s·75s) |
+| World → Content | `X-World-Service-Token` = `WORLD_SERVICE_TOKEN` | `/internal/v1/world-port/**` | — |
+| 운영 → World | `X-Operations-Service-Token` | `/internal/v1/world-studios/**`, `/internal/v1/card-categories/**` | `OPERATIONS_WORLD_BASE_URL` |
 | Content → AI | `X-Internal-Token` = `INTERNAL_TOKEN` | AI `/internal/v1/**`(Health 제외 전부) | 연결 1s · 읽기 12s, 생성 75s |
 | 운영 → AI | `X-Internal-Token` | `/internal/v1/evaluations{,/leak-check}`, `/jobs`, `/optimizations`, `/prompts/default-models` | — |
-| AI → Content | `X-Internal-Token` | `/internal/v1/ai/**`(이미지·원고 구축 콜백, Q&A 검색), `/internal/v1/preprocessing-jobs/*/progress` | — |
+| AI → World | `X-Internal-Token` | `/internal/v1/ai/manuscript-build/**` | 원고 구축 콜백 |
+| AI → Content | `X-Internal-Token` | `/internal/v1/ai/**`(이미지 등), `/internal/v1/preprocessing-jobs/*/progress`, Q&A 검색 | — |
 | AI → Content MCP | `Authorization`(AI를 부른 사용자 Bearer) | `/mcp`(DEC-49, [계약](content-mcp-contract.md)) | 20s |
 | AI 워커 → 운영 | `X-Internal-Token` | `/internal/v1/jobs/**` | — |
 | Core → AI | 없음 | `GET /internal/v1/health` | 연결 1s · 읽기 12s |
@@ -63,7 +73,7 @@ nginx(`frontend/nginx.conf`)와 Vite 개발 프록시가 같은 규칙으로 보
 | 대상 | 경로 |
 |---|---|
 | Content :8081 | `/api/v1/works`, `/api/v1/public/works`, `/api/v1/image-generations`, `/api/v1/public/cover-references/`, `/api/v1/me/storage-usage`, `/api/v1/public/genres` |
-| World (**예정**) | `/api/v1/world-studios`, `/api/v1/public/world-studios`, `/api/v1/public/card-categories` — 작품 하위 세계관 경로·첨부는 [계약 §5](world-service-extraction-contract.md) |
+| World :8083 | `/api/v1/world-studios`, `/api/v1/public/world-studios`, `/api/v1/public/card-categories` — 카드 첨부만 Content, 작품 하위 옛 설정집은 Content — [계약 §5](world-service-extraction-contract.md) |
 | 운영 :8082 | `/api/v1/operations/{reports,members,admins,support,works,comments,admin/notices,public/notices,admin/events,public/events,admin/activities,dashboard,llmops,alerts,jobs,genres,credits,world-studios,card-categories,feedback-reports}` |
 | Core :8080 | 나머지 `/api`(SSE `/api/v1/me/notifications/stream` 포함) |
 
@@ -75,7 +85,7 @@ nginx(`frontend/nginx.conf`)와 Vite 개발 프록시가 같은 규칙으로 보
 
 | 수단 | 생산자 → 소비자 | 내용 |
 |---|---|---|
-| Celery `preprocessing` 큐 | AI API → `ai-worker` | 회차 원고 전처리. 결과는 Content 내부 콜백으로 기록하고 정본 적재는 Content가 한다([DEC-50](manuscript-preprocessing-contract.md)) |
+| Celery `preprocessing` 큐 | AI API → `ai-worker` | 회차 원고 전처리. 진행은 Content 콜백, 세계관 적재는 World 콜백([DEC-50](manuscript-preprocessing-contract.md)) |
 | Celery `jobs` 큐 | AI API → `ai-jobs-worker` | 회귀 평가·프롬프트 자동 개선·운영 정기 작업. 일정·실행 기록은 운영이 소유한다([계약](operations-funnel-credit-contract.md)) |
 | Celery `storyfork.images` 큐 | AI API → `image-worker` | 이미지 생성. Content 작업 기록과 함께 실행한다([계약](image-generation-contract.md)) |
 | RabbitMQ `storyfork.events` | Content·운영·Core outbox → Core | 알림 사건. Core가 수신자·설정·알림함·읽음·삭제·전달을 맡는다([사건 계약](../notification-event-contract.md)) |

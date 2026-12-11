@@ -51,7 +51,8 @@ flowchart LR
 |---|---|---|
 | `web` | nginx 정적 화면·공개 `/api` 라우팅 | 80 |
 | `core-service` | 회원·인증·세션·Health | 8080 |
-| `content-service` | 콘텐츠·첨부·WorldStudio | 8081 |
+| `content-service` | 작품·회차·첨부·연결·MCP(세계관 위임) | 8081 |
+| `world-service` | WorldStudio·공개 세계관·카드 카테고리·원고 구축 | 8083 |
 | `operations-service` | 신고·회원·관리자 등 운영 공개 API. 배포 서버에서는 호스트 포트 없이 컨테이너 네트워크에서만 노출(local은 loopback 8082) | 8082 |
 | `ai-service` | 요청된 모델 실행 | 8000 |
 | `ai-worker` | 회차 원고 전처리 Celery 워커. ai-service와 같은 이미지, 브로커는 알림 사건과 같은 RabbitMQ 컨테이너·자격 | 없음 |
@@ -66,7 +67,7 @@ flowchart LR
 | 대상 | 포트 | 변수 |
 |---|---|---|
 | web | 5173 | `WEB_PORT` |
-| Core / Content / Operations | 8080 / 8081 / 8082 | `CORE_API_PORT` / `CONTENT_SERVICE_PORT` / `OPERATIONS_SERVICE_PORT` |
+| Core / Content / World / Operations | 8080 / 8081 / 8083 / 8082 | `CORE_API_PORT` / `CONTENT_SERVICE_PORT` / `WORLD_SERVICE_PORT` / `OPERATIONS_SERVICE_PORT` |
 | PostgreSQL | 5432 | `DATABASE_PORT` |
 | Mailpit SMTP / 화면 | 1025 / 8025 | `CORE_MAILPIT_SMTP_PORT` / `CORE_MAILPIT_WEB_PORT` |
 | Neo4j Bolt | 7687 | `NEO4J_BOLT_PORT` |
@@ -78,7 +79,8 @@ flowchart LR
 ```mermaid
 flowchart LR
   B["Browser"] --> W["web nginx"]
-  W -->|"/api/v1/works·public/works<br/>world-studios·public/world-studios<br/>public/genres·public/card-categories<br/>image-generations·public/cover-references<br/>me/storage-usage"| C["Content:8081"]
+  W -->|"/api/v1/works·public/works<br/>public/genres·image-generations<br/>public/cover-references·me/storage-usage"| C["Content:8081"]
+  W -->|"world-studios·public/world-studios<br/>public/card-categories<br/>(attachments만 Content)"| WD["World:8083"]
   W -->|"/api/v1/operations/{운영 경로}"| O["Operations:8082"]
   W -->|"나머지 /api<br/>me/notifications/stream SSE 포함"| K["Core:8080"]
   C --> A["AI:8000"]
