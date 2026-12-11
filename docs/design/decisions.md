@@ -57,6 +57,7 @@
 | DEC-62 | **독자 댓글은 저장 뒤 Content 워커가 AI(이진 ONNX, p > 0.50)로 피드백 여부를 비동기 판정하고, 피드백이면 대표 항목 하나(G2: plot·logic·character·style·typo·schedule·overall_work·other)를 저장해 작가 화면에 집계한다. 결과는 작가에게 보이는 참고 정보이며 숨김·삭제 등 자동 조치를 하지 않는다. 제보·수정 제안의 유형은 계속 독자가 고른다. 모델이 없는 환경에서는 PENDING으로 저장하고 분석 워커를 켜지 않는다.** | `확정`(2026-11-30 메인테이너 결정, [PR #999](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/999)). DEC-22의 댓글 AI 분석 제외를 이 범위만 대체한다. 분류는 `app/comment_feedback/`. **#1049 (2026-12-02 사용자 결정):** 숨김·소프트 삭제 직전의 마지막 COMPLETED 결과는 댓글 원문을 복제하지 않고 기존 버전 이력에 한 번 보존한다. 작가 조회와 집계에서 제외하고 숨김 해제 시 재분석한다. 물리 삭제는 기존 FK CASCADE로 이력도 제거한다.<br><br>**PR #1117 개정:** v2는 v13의 이진 판정(p > 0.50) → A의 항목별 임계값을 넘는 모든 항목 선택 → 58B의 항목별 긍정(> 0.5)·부정(> 0.3) 독립 판정 순서로 분석한다. 혼합 댓글은 해당 항목의 긍정·부정에 각각 한 번 집계한다. 항목이 없는 피드백은 항목 미분류, 두 방향 모두 아닌 항목은 방향 미확정으로 센다. v2 스냅샷이 없는 피드백은 이전 방식으로 센다(G2 이력 보존, 과거 댓글 자동 재분석 없음). 결과는 작가를 위한 참고 정보다. 선택형 오버레이는 `COMMENT_FEEDBACK_MULTI_ENABLED=true`로 v2를 켜며 기본값 `false`는 v1이다. 모델은 고정된 Private revision `795bb53d984db50eb2f0575bedf102711b147653`에서 가져온다. V52 `comment_feedback_multi_result`에 리스당 불변 스냅샷을 저장하고, 상태가 `COMPLETED`가 아니면 포인터는 NULL이다. |
 | DEC-63 | **작가 문맥의 설정을 줄여야 할 때(작가 Q&A는 예산 안에서도) 기존 검색 결과의 원고 위치·순서는 보존하고 나머지 자리를 설정·관계의 E5 코사인 순위로 채운다. 인물 회상은 변경하지 않았고 DEC-64에서 따로 바꿨다.** | `확정`(2026-12-03 사용자 결정). 기준 회차·작가 권한은 그대로다. 고정 평가의 합본 보정 test 250(primary, 인물 통합 카드 정답 제외) Hit@8 0.696→0.760, MRR@8 0.514→0.544, 원고 Recall@8 0.396 유지; 독립 엄격 정답 확증 비교는 35승/10패, p=0.00025다. 한국어 설정 14문항은 평가 하네스(키워드·제목 arm을 합친 GBrain 융합)에서 Recall@8 1.000 유지, MRR 0.917→0.929다. 작가 Q&A는 발췌 상한(16건) 때문에 순서가 선택을 정하므로 예산 안 세계관에도 같은 E5 순서를 쓴다(2026-12-03 사용자 결정): 원고 발췌 최대 8건은 기존 순서 그대로 앞에 두고 설정·관계를 E5 순으로 채운다. 집필·원고 검수·세계관 검토는 예산 안이면 설정을 전부 넣어 순서가 결과를 바꾸지 않으므로 E5를 부르지 않는다. 운영 Q&A 경로(벡터 순위만, 키워드·제목 arm 없음)를 한국어 62문항 고정 세계관(원고 후보 없음)에 실모델 E5로 한 번 돌린 값은 setting Recall@8 1.000, MRR@8 0.893(직전 BM25 순서 0.917; 5문항이 달라져 E5가 2문항 개선·3문항 하락, 14문항에서 한 문항의 1→2위 이동이 0.04)이고 누설 0건·최대 16건이다. 같은 14문항에서 하네스 0.929와 한 문항 차이가 난다(HP 500문항에서는 키워드·제목 arm이 0건이었다). 단일 모델 정답의 사람 검수와 운영 경로 250문항 재현은 아직이다. 이미지에는 기존 E5 모델이 포함되며 네이티브는 `MANUSCRIPT_EMBEDDING_MODEL_DIR`이 필요하다. 모델·인코딩 실패는 명시적 오류다. [계약](../writing-ai-architecture/07-retrieval-contract-and-mocks.md#qa-세계관-근거-490) |
 | DEC-64 | **인물 시뮬레이션의 기억 회상(`recall`의 3단계: `character_id`가 있는 인물 턴·인물 시점 나레이션·독백)은 확장 후보(인물 자신 + asserted 한 다리 카드·관계 + 그 밖의 비인물 카드 + 입력된 원고 발췌)를 BM25와 카드·관계 E5 벡터 순위의 RRF로 줄 세운 뒤 기존 인물 시점 필터를 건다. 원고 발췌에는 벡터를 쓰지 않고 PPR도 쓰지 않는다. 전지적 나레이션(2단계)·`character_id=None`·작가 경로는 바꾸지 않는다.** | `확정`(2026-12-03 사용자 결정, DEC-63의 '인물 회상은 변경하지 않는다'를 이 범위만 대체한다). 사용자는 아래 한계를 받아들이고 먼저 반영한 뒤 개선하기로 했다: [#1102](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/1102)(원고 발췌를 인물이 등장하는 장면으로 제한해 모르는 사건 노출을 줄인다). 근거는 해리 포터 500문항 R3 평가의 '확장 풀 RRF(BM25+벡터)'다(test 250 중 인물이 아는 사건 125문항, 풀링 정답, 상위 8): MRR@8 0.292 → 0.688, Hit@8 0.736 → 0.848. 새로 상위 10에 든 미판정 문서 469건(게이트웨이 429로 판정하지 못함)을 정답·노출 모두 0으로 센 하한이라 판정 뒤 MRR·Hit은 오르기만 한다. 판정과 무관한 엄격 정답(확정)도 MRR@8 0.250 → 0.537, Hit@8 0.656 → 0.752다. 미래 문서·타인 기억 노출은 0건(250문항)이다. **한계(사전 고정한 반영 기준 중 둘을 통과하지 못했다)**: ① 인물이 모르는 사건을 서술하는 문서가 상위 8에 든 문항이 40 → 44/125로 늘었다(하한, 판정 뒤 더 늘 수 있다. 그런 문서는 장소·사건·규칙 카드와 관계가 대부분이다). ② 한국어 62문항 CI(@5)에서 known Recall이 0.958 → 0.875로 낮아졌다(본인 문서를 뺀 같은 기준 MRR은 0.896 → 0.392, setting 0.857 → 0.857, future·unwitnessed 누설은 0 그대로). CI 임계값은 새 측정값 바로 아래(known Recall@5 ≥ 0.87·MRR@5 ≥ 0.39)로 다시 잡았다. 원고 발췌는 벡터 없이 BM25 목록 하나에서만 점수를 받고 카드·관계는 두 목록에서 받아 상위 5를 카드가 먼저 채우기 때문이다(같은 풀의 BM25 단독은 known 1.000이다). **구현 규칙**: ① `gaps`는 BM25 순위에 든(질문과 낱말이 맞은) 후보 중 필터가 이유를 남기며 뺀 것만 담는다(이전: 순위 앞쪽에서 막힌 항목 전부). ② 질문에 낱말이 없으면 모델을 부르지 않고 빈 결과다(이전: 원고만 받은 순서대로). ③ `source`는 새 값을 만들지 않는다: 원고 발췌는 `manuscript`, 카드·관계는 `bm25`(벡터가 찾아도 같고 화면 라벨은 '설정 본문'이다. 프런트·시뮬레이션 응답 스키마가 `graph|manuscript|bm25`뿐이다). 정답·노출 판정은 단일 모델이고 사람 검수 전이다. E5는 작가 경로(DEC-63)와 같은 로컬 모델·입력·문서 임베딩 캐시를 쓰며 필수다: 모델·인코딩 실패는 명시적 오류이고 BM25만으로 대신하지 않는다. 이미지에는 기존 E5 모델이 있고 네이티브는 `MANUSCRIPT_EMBEDDING_MODEL_DIR`이 필요하다. 후보·순위·결과 모양은 [계약](character-simulation-contract.md#인물-회상--dec-64)이다. |
+| DEC-65 | **WorldStudio와 옛 설정집(`WorldService`·`setting_*`)을 Content에서 별도 프로세스 `world-service`로 분리한다(내부 HTTP). 같은 PostgreSQL·접속 변수, Flyway 이력으로 소유 분리. 공개 API 경로·응답 유지. AI는 Content `/mcp` 유지·위임이 목표.** | `제안`(사용자 확인 대기, 원본 #896, 2026-12-11). 권장: Nginx가 world 경로를 world-service로 직접; `work.world_studio_id` 정본은 Content; MCP는 Content 단일 창구; 내부 토큰 `CONTENT_WORLD_SERVICE_TOKEN`/`WORLD_CONTENT_SERVICE_TOKEN`. 세부는 [계약](world-service-extraction-contract.md). |
 
 ### 이전 결정을 어떻게 읽을까
 
@@ -66,6 +67,27 @@
 - 기존 문서의 `Core API`는 당분간 현재 실행 모듈·HTTP 경로를 가리킬 때만 사용합니다. 설계상 서비스 명칭은 `Core Service`입니다. DEC-16·20·21·23의 오래된 세부 흐름과 유스케이스·보조 다이어그램의 공개 구분·Gitea·버전 관련 문구는 이번 결정과 충돌하는 한 현재 MVP 기준이 아닙니다.
 
 > 2026-12-05 사용자 결정: 현재 실행 모듈·컨테이너·이미지도 `core-service`로 통일한다. 위 명칭 설명은 당시 기록이며 HTTP 경로와 Kotlin 패키지는 그대로다.
+
+
+
+## DEC-65 WorldStudio·옛 설정집을 world-service로 분리(원본 #896)
+
+**상태: 제안(사용자 확인 대기) — 2026-12-11.**
+
+Content에 있던 세계관(WorldStudio + 옛 설정집)을 별도 Kotlin/Spring Boot 프로세스 `world-service`로 옮긴다. 통신은 동기 내부 HTTP다. 분산 트랜잭션·새 메시지 브로커·새 production 의존성은 쓰지 않는다. 공개 URL·응답 JSON은 유지한다. DB는 같은 PostgreSQL·같은 `DATABASE_URL` 계열이고 소유는 Flyway 이력 표로 나눈다.
+
+### 권장안(확인 전)
+
+| 항목 | 권장 | 대안 |
+|---|---|---|
+| 공개 라우팅 | Nginx → world-service 직접 | Content 리버스 프록시 |
+| 작품↔세계관 1:1 | `work.world_studio_id` Content 잔류, World는 links API | link 복제(비권장) |
+| Tx 정합성 | 순차 HTTP + 보상 soft delete·outbox enqueue(기존 "겹치지 않음" 유지) | 단일 오케스트레이션 프록시 |
+| MCP | Content `/mcp` 유지, 세계관 도구만 World 위임(AI 무변경) | World 별도 MCP |
+| 내부 인증 | `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`, `X-World-Service-Token`=`WORLD_CONTENT_SERVICE_TOKEN`, 운영·AI 토큰 체인 재사용 | 공용 `INTERNAL_TOKEN`만 |
+| 알림 | `content_event_outbox` Content 소유, World→Content `POST /internal/v1/events` | World가 outbox 테이블 직접 기록 |
+
+상세 조사·엔드포인트·이관 PR 순서·열린 질문: [world-service-extraction-contract.md](world-service-extraction-contract.md).
 
 ## 보존할 제품 규칙
 
