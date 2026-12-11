@@ -3,7 +3,10 @@ package ai.storyfork.content.worldclient
 import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.dto.InheritedSource
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
+import ai.storyfork.content.world.service.dto.PublicWorldCardSearchResponse
+import ai.storyfork.content.world.service.dto.PublicWorldPageResponse
 import ai.storyfork.content.world.service.dto.PublicWorldRelationshipsResponse
+import ai.storyfork.content.world.service.dto.PublicWorldResponse
 import ai.storyfork.content.world.service.dto.PublicWorldSearchEntry
 import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
@@ -15,6 +18,10 @@ import org.springframework.stereotype.Component
 @Component
 class LocalPublicWorldClient(private val worlds: PublicWorldService) : PublicWorldClient {
     override fun searchEntries(): List<PublicWorldSearchEntry> = worlds.searchEntries()
+    override fun list(genre: String?, q: String?, page: String?, size: String?, withRelations: Boolean): PublicWorldPageResponse =
+        worlds.list(genre, q, page, size, withRelations)
+    override fun cards(q: String?, page: String?, size: String?): PublicWorldCardSearchResponse = worlds.cards(q, page, size)
+    override fun detail(id: UUID, withRelations: Boolean): PublicWorldResponse = worlds.detail(id, withRelations)
     override fun readerCards(workId: String, worldId: UUID, upto: Int, withRelations: Boolean): ReaderWorldCardsResponse =
         worlds.readerCards(workId, worldId, upto, withRelations)
     override fun readerCardList(workId: String, worldId: UUID, upto: Int): ReaderWorldCardListResponse =

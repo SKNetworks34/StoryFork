@@ -2,9 +2,14 @@ package ai.storyfork.content.worldclient
 
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
+import ai.storyfork.content.world.service.dto.PublicationRequest
+import ai.storyfork.content.world.service.dto.PublicationResponse
+import ai.storyfork.content.world.service.dto.SaveWorldRequest
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
+import ai.storyfork.content.world.service.dto.WorldRevisionResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
+import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import java.util.Optional
 import java.util.UUID
@@ -16,6 +21,7 @@ import java.util.UUID
 interface WorldStudioClient {
     fun findById(id: UUID): Optional<StudioWorld>
     fun worldCounts(): List<Array<Any>>
+    fun list(subject: UUID): List<WorldStudioSummaryResponse>
     fun create(subject: UUID, request: CreateWorldRequest): WorldDraftResponse
     fun edit(worldId: UUID, subject: UUID, request: EditWorldDraftRequest, summary: Boolean = false): WorldDraftResponse
     fun delete(worldId: UUID, subject: UUID, linked: Boolean)
@@ -27,6 +33,10 @@ interface WorldStudioClient {
         allowIncomplete: Boolean = false,
         summary: Boolean = false,
     ): WorldDraftResponse
+    fun save(worldId: UUID, subject: UUID, request: SaveWorldRequest): WorldRevisionResponse
+    fun publication(worldId: UUID, subject: UUID, request: PublicationRequest): PublicationResponse
+    fun revisionSummaries(worldId: UUID, subject: UUID): List<WorldRevisionSummaryResponse>
+    fun revision(worldId: UUID, subject: UUID, revisionId: UUID): WorldRevisionResponse
     fun revisionSummary(worldId: UUID, subject: UUID, revisionId: UUID): WorldRevisionSummaryResponse
     fun read(worldId: UUID, subject: UUID, size: String? = null): WorldCoverImage
 }

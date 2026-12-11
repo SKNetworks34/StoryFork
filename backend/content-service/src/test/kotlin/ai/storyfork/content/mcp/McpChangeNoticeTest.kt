@@ -26,11 +26,11 @@ import ai.storyfork.content.world.service.InitialWorldAnalysisRead
 import ai.storyfork.content.world.service.InitialWorldAnalysisService
 import ai.storyfork.content.world.service.InitialWorldApplicationService
 import ai.storyfork.content.world.service.InitialWorldBasis
-import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.WorldCheckpointService
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.*
+import ai.storyfork.content.worldclient.PublicWorldClient
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -102,7 +102,7 @@ private class Rig(private val answer: Answer<Any?>? = null) {
     private val forks = service(ForkService::class.java, "create" to workOf(FORK_WORK))
     private val versions = service(EpisodeVersionService::class.java,
         "saveCurrent" to SavedEpisodeVersionResult(DraftResponse("제목", "본문", 4, "작가의 말"), VersionResponse("v-9", "제목", "본문", 4, 2, "2030-01-01T00:00:00Z", "작가의 말")))
-    private val studio = service(WorldStudioService::class.java, "create" to draftOf(NEW_WORLD), "edit" to draftOf(WORLD),
+    private val studio = service(WorldStudioClient::class.java, "create" to draftOf(NEW_WORLD), "edit" to draftOf(WORLD),
         "save" to WorldRevisionResponse(WORLD, REVISION, 1, "달빛 세계", "설명", null, null, emptyList(), null))
     private val analyses = service(InitialWorldAnalysisService::class.java,
         "analyze" to InitialWorldAnalysisRead(InitialWorldAnalysisResponse(ANALYSIS, InitialWorldBasis(1, 0, null, "hash"), "completed", "current", null, emptyMap()), null))
@@ -116,7 +116,7 @@ private class Rig(private val answer: Answer<Any?>? = null) {
         WorkMcpTools(works, service(WorkWorldService::class.java), service(WorkNoticeService::class.java), forks,
             service(ContextService::class.java), service(ProposalService::class.java), changeNotice),
         WorldMcpTools(service(WorldService::class.java), service(WorldCheckpointService::class.java), changeNotice),
-        WorldStudioMcpTools(studio, service(WorkWorldService::class.java), service(PublicWorldService::class.java), analyses, applications, changeNotice),
+        WorldStudioMcpTools(studio, service(WorkWorldService::class.java), service(PublicWorldClient::class.java), analyses, applications, changeNotice),
     ))
 
     fun call(tool: String, args: Map<String, Any?>, operator: Boolean = false): CallToolResult =

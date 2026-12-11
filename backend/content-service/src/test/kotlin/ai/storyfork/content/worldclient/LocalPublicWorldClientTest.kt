@@ -3,7 +3,10 @@ package ai.storyfork.content.worldclient
 import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.dto.InheritedSource
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
+import ai.storyfork.content.world.service.dto.PublicWorldCardSearchResponse
+import ai.storyfork.content.world.service.dto.PublicWorldPageResponse
 import ai.storyfork.content.world.service.dto.PublicWorldRelationshipsResponse
+import ai.storyfork.content.world.service.dto.PublicWorldResponse
 import ai.storyfork.content.world.service.dto.PublicWorldSearchEntry
 import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
@@ -58,5 +61,21 @@ class LocalPublicWorldClientTest {
         verify(worlds).inheritedSource(work, world, 2)
         verify(worlds).readerCardImage(world, 2, image)
         verify(worlds).hiddenCardTitles(world, 2)
+    }
+
+    @Test
+    fun `MCP public methods delegate with the same arguments`() {
+        val page = mock(PublicWorldPageResponse::class.java)
+        val search = mock(PublicWorldCardSearchResponse::class.java)
+        val detail = mock(PublicWorldResponse::class.java)
+        `when`(worlds.list("genre-01", null, "1", "10", true)).thenReturn(page)
+        `when`(worlds.cards("q", "0", "24")).thenReturn(search)
+        `when`(worlds.detail(world, true)).thenReturn(detail)
+        assertSame(page, client.list("genre-01", null, "1", "10"))
+        assertSame(search, client.cards("q", "0", "24"))
+        assertSame(detail, client.detail(world))
+        verify(worlds).list("genre-01", null, "1", "10", true)
+        verify(worlds).cards("q", "0", "24")
+        verify(worlds).detail(world, true)
     }
 }

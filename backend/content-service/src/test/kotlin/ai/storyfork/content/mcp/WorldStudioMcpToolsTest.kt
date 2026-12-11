@@ -15,9 +15,9 @@ import ai.storyfork.content.world.service.InitialWorldAnalysisService
 import ai.storyfork.content.world.service.InitialWorldApplicationService
 import ai.storyfork.content.world.service.InitialWorldBasis
 import ai.storyfork.content.world.service.InitialWorldReviewConflict
-import ai.storyfork.content.world.service.PublicWorldService
-import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.*
+import ai.storyfork.content.worldclient.PublicWorldClient
+import ai.storyfork.content.worldclient.WorldStudioClient
 import io.modelcontextprotocol.common.McpTransportContext
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest
@@ -37,9 +37,9 @@ import org.springframework.transaction.TransactionSystemException
 
 /** WorldStudio·공개 세계관·분석·반영 도구(18개)가 기존 Service 함수의 어댑터일 뿐임을 확인한다. Spring context 없이 실제 `@McpTool` 호출 경로를 지난다. */
 class WorldStudioMcpToolsTest {
-    private val studio = mock(WorldStudioService::class.java)
+    private val studio = mock(WorldStudioClient::class.java)
     private val links = mock(WorkWorldService::class.java)
-    private val publicWorlds = mock(PublicWorldService::class.java)
+    private val publicWorlds = mock(PublicWorldClient::class.java)
     private val analyses = mock(InitialWorldAnalysisService::class.java)
     private val applications = mock(InitialWorldApplicationService::class.java)
     private val specs = toolsOver(studio, links, publicWorlds, analyses, applications)
@@ -53,7 +53,7 @@ class WorldStudioMcpToolsTest {
 
     @AfterEach fun clear() = SecurityContextHolder.clearContext()
 
-    private fun toolsOver(a: WorldStudioService, b: WorkWorldService, c: PublicWorldService, d: InitialWorldAnalysisService, e: InitialWorldApplicationService) =
+    private fun toolsOver(a: WorldStudioClient, b: WorkWorldService, c: PublicWorldClient, d: InitialWorldAnalysisService, e: InitialWorldApplicationService) =
         SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(WorldStudioMcpTools(a, b, c, d, e, mock(McpChangeNotice::class.java))))
 
     private fun signedIn(): McpTransportContext {
@@ -135,7 +135,7 @@ class WorldStudioMcpToolsTest {
     }
 
     @Test fun `world_studio_create may omit the id and the request DTO then supplies a fresh one`() {
-        val answering = mock(WorldStudioService::class.java, Answer<Any> { draft() })
+        val answering = mock(WorldStudioClient::class.java, Answer<Any> { draft() })
 
         val result = call("world_studio_create", mapOf("request" to mapOf("name" to "달빛 세계")), signedIn(), toolsOver(answering, links, publicWorlds, analyses, applications))
 
@@ -546,7 +546,7 @@ class WorldStudioMcpToolsTest {
     // 모든 Service 호출이 같은 예외를 던지게 해 도구마다 예외 → 도구 오류 변환이 적용되는지 본다.
     private fun everyToolFailsWith(error: Throwable): Map<String, List<String>> {
         val boom = Answer<Any> { throw error }
-        val failing = toolsOver(mock(WorldStudioService::class.java, boom), mock(WorkWorldService::class.java, boom), mock(PublicWorldService::class.java, boom),
+        val failing = toolsOver(mock(WorldStudioClient::class.java, boom), mock(WorkWorldService::class.java, boom), mock(PublicWorldClient::class.java, boom),
             mock(InitialWorldAnalysisService::class.java, boom), mock(InitialWorldApplicationService::class.java, boom))
         return userTools.mapValues { (tool, args) -> call(tool, args, signedIn(), failing).also { assertEquals(true, it.isError(), tool) }.text().lines() }
     }
