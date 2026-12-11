@@ -57,6 +57,12 @@ services:
     build:
       cache_from: ["type=gha,scope=operations-service"]
       cache_to: ["type=gha,scope=operations-service,mode=max"]
+  world-service:
+    ports: !reset []
+    build:
+      cache_from: ["type=gha,scope=world-service"]
+      cache_to: ["type=gha,scope=world-service,mode=max"]
+
   web:
     # GitHub Actions 캐시에 Docker 레이어를 저장해 바뀐 레이어만 다시 빌드한다.
     build:

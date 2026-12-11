@@ -1,0 +1,101 @@
+package ai.storyfork.world.auth
+
+import ai.storyfork.world.auth.client.CoreAuthClient
+import ai.storyfork.world.auth.client.VerifiedMemberResponse
+import ai.storyfork.world.auth.config.WorldAuthenticationFilter
+import ai.storyfork.world.auth.service.CoreAuthVerificationService
+import jakarta.servlet.FilterChain
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.util.UUID
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.`when`
+import org.springframework.http.HttpStatus
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.client.HttpClientErrorException
+import tools.jackson.databind.json.JsonMapper
+
+/** Servlet 대역만 사용한다. Spring context·HTTP·DB 없음. */
+class WorldAuthenticationFilterTest {
+    private val mapper = JsonMapper.builder().build()
+
+    @Test
+    fun `missing authorization is rejected with 401 before the chain`() {
+        val request = mock(HttpServletRequest::class.java)
+        val response = mock(HttpServletResponse::class.java)
+        val chain = mock(FilterChain::class.java)
+        `when`(request.getHeader("Authorization")).thenReturn(null)
+        `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
+        val client = mock(CoreAuthClient::class.java)
+
+        try {
+            WorldAuthenticationFilter(CoreAuthVerificationService(client), mapper)
+                .doFilter(request, response, chain)
+            verify(response).setStatus(401)
+            verify(response).setHeader("WWW-Authenticate", "Bearer")
+            verifyNoInteractions(chain)
+            verifyNoInteractions(client)
+            assertNull(SecurityContextHolder.getContext().authentication)
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
+    }
+
+    @Test
+    fun `Core 401 stops the chain with WWW-Authenticate`() {
+        val request = mock(HttpServletRequest::class.java)
+        val response = mock(HttpServletResponse::class.java)
+        val chain = mock(FilterChain::class.java)
+        `when`(request.getHeader("Authorization")).thenReturn("Bearer opaque")
+        `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
+        val client = object : CoreAuthClient {
+            override fun verify(authorization: String): VerifiedMemberResponse {
+                throw HttpClientErrorException(HttpStatus.UNAUTHORIZED)
+            }
+        }
+
+        try {
+            WorldAuthenticationFilter(CoreAuthVerificationService(client), mapper)
+                .doFilter(request, response, chain)
+            verify(response).setStatus(401)
+            verify(response).setHeader("WWW-Authenticate", "Bearer")
+            verifyNoInteractions(chain)
+            assertNull(SecurityContextHolder.getContext().authentication)
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
+    }
+
+    @Test
+    fun `verified member becomes the principal for the request`() {
+        val id = UUID.randomUUID()
+        val request = mock(HttpServletRequest::class.java)
+        val response = mock(HttpServletResponse::class.java)
+        val chain = mock(FilterChain::class.java)
+        `when`(request.getHeader("Authorization")).thenReturn("Bearer opaque")
+        var seen: String? = null
+        doAnswer {
+            seen = SecurityContextHolder.getContext().authentication?.name
+            null
+        }.`when`(chain).doFilter(request, response)
+        val client = object : CoreAuthClient {
+            override fun verify(authorization: String) = VerifiedMemberResponse(id, false)
+        }
+
+        try {
+            WorldAuthenticationFilter(CoreAuthVerificationService(client), mapper)
+                .doFilter(request, response, chain)
+            assertEquals(id.toString(), seen)
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
+    }
+}
