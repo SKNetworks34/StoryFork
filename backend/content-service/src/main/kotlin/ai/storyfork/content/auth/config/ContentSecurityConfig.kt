@@ -51,7 +51,7 @@ class ContentSecurityConfig {
         http.securityMatcher("/mcp", "/mcp/**").csrf { it.disable() }.cors { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { it.anyRequest().permitAll() }
-            .addFilterBefore(ContentAuthenticationFilter(service, mapper), AnonymousAuthenticationFilter::class.java)
+            .addFilterBefore(ContentAuthenticationFilter(service, mapper, allowApiKey = true), AnonymousAuthenticationFilter::class.java)
             .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
         return http.build()
     }

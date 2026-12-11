@@ -10,7 +10,7 @@ export type PlanCatalogItem = {
   mcpPerDay: number
 }
 
-/** 서버 PlanCatalog과 같은 상수. 화면·문서·목업이 함께 쓴다. */
+/** 요금제 표(목업·안내 문구). 서버 `PlanCatalog`와 같음. */
 export const PLAN_CATALOG: PlanCatalogItem[] = [
   { code: 'free', name: 'Free', priceKrw: 0, credits: 0, mcpPerMinute: 10, mcpPerDay: 300 },
   { code: 'pro', name: 'Pro', priceKrw: 9900, credits: 1100, mcpPerMinute: 30, mcpPerDay: 3000 },

@@ -27,8 +27,15 @@ fun operatorReading(): Boolean {
         SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true
 }
 
-/** 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다. */
-class ContentAuthenticationFilter(private val service: CoreAuthVerificationService, private val mapper: JsonMapper) : OncePerRequestFilter() {
+/**
+ * 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다.
+ * [allowApiKey]가 false면(기본) `credential=api-key`는 경로와 상관없이 401이다. MCP 체인만 true로 둔다.
+ */
+class ContentAuthenticationFilter(
+    private val service: CoreAuthVerificationService,
+    private val mapper: JsonMapper,
+    private val allowApiKey: Boolean = false,
+) : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val authorization = request.getHeader(HttpHeaders.AUTHORIZATION)
         if (authorization != null && authorization.startsWith("Bearer", ignoreCase = true)) {
@@ -41,8 +48,8 @@ class ContentAuthenticationFilter(private val service: CoreAuthVerificationServi
                 mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
                 return
             }
-            // API Key는 Content `/mcp`만. `/api/v1/**`는 세션 Bearer만 받는다.
-            if (member.credential == "api-key" && request.requestURI.startsWith("/api/v1")) {
+            // 경로 문자열 검사 없음(인코딩 우회 방지). MCP 체인만 allowApiKey=true.
+            if (member.credential == "api-key" && !allowApiKey) {
                 SecurityContextHolder.clearContext()
                 response.status = 401
                 response.contentType = "application/json"

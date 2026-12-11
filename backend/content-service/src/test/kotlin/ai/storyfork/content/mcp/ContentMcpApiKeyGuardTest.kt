@@ -55,13 +55,15 @@ class ContentMcpApiKeyGuardTest {
     }
 
     @Test
-    fun `forbidden tool set covers delete publish visibility unlink`() {
+    fun `forbidden tool set covers delete publish visibility unlink policy and save revision`() {
         assertTrue("work_delete" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("episode_publish" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("episode_update_visibility" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("world_studio_update_publication" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("work_link_world_studio" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("story_plan_delete" in API_KEY_FORBIDDEN_TOOLS)
+        assertTrue("work_update_policy" in API_KEY_FORBIDDEN_TOOLS)
+        assertTrue("world_studio_save_revision" in API_KEY_FORBIDDEN_TOOLS)
     }
 
     @Test

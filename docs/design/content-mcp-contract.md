@@ -52,9 +52,10 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | 도구 | 이유 |
 |---|---|
 | `work_delete` · `work_notice_delete` · `story_plan_delete` · `episode_delete` · `episode_delete_draft` | 삭제 |
-| `episode_publish` · `episode_publish_current` · `work_stop_fork_publication` · `episode_schedule_create` · `episode_schedule_update` · `episode_schedule_cancel` | 발행·예약 |
+| `episode_publish` · `episode_publish_current` · `work_stop_fork_publication` · `episode_schedule_create` · `episode_schedule_update` · `episode_schedule_cancel` · `world_studio_save_revision` | 발행·예약·확정 버전 |
 | `episode_update_visibility` · `world_studio_update_publication` | 공개 전환 |
 | `work_link_world_studio` · `work_fork_world_change` | 연결 해제·세계관 변경 |
+| `work_update_policy` | 원작 Fork 정책 변경 |
 
 ## 도구 목록
 

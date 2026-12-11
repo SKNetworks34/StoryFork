@@ -2,9 +2,14 @@ import { useState } from 'react'
 
 import { API_KEY_NAME_MAX } from '../../../../domain/entities/apiKey'
 import { Go } from '../../../shared/Go'
+import { PLAN_CATALOG } from '../../../../domain/entities/plan'
 import { kstDateTime } from '../../../shared/format'
 import { Sheet } from '../../../shared/Sheet'
 import { useApiKeyViewModel } from '../viewmodel/useApiKeyViewModel'
+
+const mcpLimitLine = PLAN_CATALOG
+  .map((p) => `${p.name} ${p.mcpPerMinute}/분·${p.mcpPerDay.toLocaleString('en-US')}/일`)
+  .join(' · ')
 
 /** 계정 탭 API Key: MCP 서버 접속용 키 발급·복사·폐기. */
 export function ApiKeyView() {
@@ -45,7 +50,7 @@ export function ApiKeyView() {
       <section className="tcard mecard" aria-labelledby="api-key-connect-title">
         <h3 id="api-key-connect-title">MCP 연결</h3>
         <p className="small">엔드포인트 <code>{mcpUrl}</code></p>
-        <p className="small muted">요금제별 한도: Free 10/분·300/일 · Pro 30/분·3,000/일 · Max 60/분·10,000/일</p>
+        <p className="small muted">요금제별 한도: {mcpLimitLine}</p>
         <p className="small muted" style={{ marginTop: 8 }}>Claude Desktop·Cursor 설정 예시</p>
         <pre className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{example}</pre>
         <p className="small" style={{ marginTop: 8 }}><Go to="/docs#mcp">사용 안내 · MCP 연결</Go></p>

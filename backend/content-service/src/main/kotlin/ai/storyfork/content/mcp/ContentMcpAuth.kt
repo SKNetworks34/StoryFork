@@ -26,6 +26,7 @@ val API_KEY_FORBIDDEN_TOOLS: Set<String> = setOf(
     "work_link_world_studio",
     "work_notice_delete",
     "work_fork_world_change",
+    "work_update_policy",
     "story_plan_delete",
     "episode_delete_draft",
     "episode_delete",
@@ -36,6 +37,7 @@ val API_KEY_FORBIDDEN_TOOLS: Set<String> = setOf(
     "episode_schedule_update",
     "episode_schedule_cancel",
     "world_studio_update_publication",
+    "world_studio_save_revision",
 )
 
 /**

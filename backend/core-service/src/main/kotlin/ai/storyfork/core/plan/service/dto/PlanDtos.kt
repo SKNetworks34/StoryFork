@@ -15,7 +15,7 @@ data class MemberPlanResponse(
     val plan: String,
     val startedAt: Instant?,
     val expiresAt: Instant?,
-    /** 오늘(KST) MCP API Key 호출 수. 구독 응답은 0. */
+    /** 오늘(KST) MCP API Key 호출 수. */
     val mcpUsedToday: Int = 0,
 )
 
