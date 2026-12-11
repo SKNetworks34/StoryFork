@@ -36,7 +36,7 @@ import ai.storyfork.content.serial.service.dto.SerialProposalRequest
 import ai.storyfork.content.serial.service.dto.SerialSimulationRequest
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardResponse
@@ -84,7 +84,7 @@ class SerialRunnerTest {
     private val publication = mock(PublicationService::class.java)
     private val works = mock(WorkService::class.java)
     private val workWorlds = mock(WorkWorldService::class.java)
-    private val worldStudio = mock(WorldStudioService::class.java)
+    private val worldStudio = mock(WorldStudioClient::class.java)
     private val auth = mock(CoreAuthVerificationService::class.java)
     private val mapper = JsonMapper.builder().build()
     private val runner = SerialRunner(serial, summaries, qa, credits, ai, publication, works, workWorlds, worldStudio, auth, mapper, BigDecimal("5"), BigDecimal("3"), BigDecimal("4"), BigDecimal("150"))

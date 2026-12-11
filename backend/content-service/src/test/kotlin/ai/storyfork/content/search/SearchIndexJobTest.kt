@@ -6,7 +6,7 @@ import ai.storyfork.content.search.service.SearchIndexJob
 import ai.storyfork.content.search.service.SearchIndexSync
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.WorkResponse
-import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.world.service.dto.PublicWorldSearchEntry
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
@@ -39,7 +39,7 @@ class SearchIndexJobTest {
         doAnswer { inTransaction = false; null }.`when`(it).rollback(status)
     }
     private val works = mock(WorkService::class.java)
-    private val worlds = mock(PublicWorldService::class.java)
+    private val worlds = mock(PublicWorldClient::class.java)
     private val sync = mock(SearchIndexSync::class.java)
     private val job = SearchIndexJob(db, TransactionTemplate(manager), works, worlds, sync)
     private val seen = mutableListOf<String>()

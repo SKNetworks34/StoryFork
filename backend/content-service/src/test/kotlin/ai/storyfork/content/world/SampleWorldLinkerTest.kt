@@ -120,13 +120,13 @@ class SampleWorldLinkerTest {
     @Disabled("다른 세계관 연결과 해제의 과거 선택을 예약 세계관에 기록할 수 없다")
     @Test fun `manual other-world connection then unlink must not relink the reserved sample`() {
         val other=UUID.randomUUID()
-        val studios=mock(ai.storyfork.content.world.studio.repository.StudioWorldRepository::class.java)
+        val studios=mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java)
         `when`(studios.findById(other)).thenReturn(Optional.of(StudioWorld(other,owner)))
         val workAccess = mock(WorkAccessService::class.java)
         val works = mock(WorkRepository::class.java)
         val service=ai.storyfork.content.work.service.WorkWorldService(workAccess,works,mock(ai.storyfork.content.publication.service.PublicationService::class.java),
-            studios,mock(PublicWorldService::class.java),mock(ai.storyfork.content.fork.repository.ForkWorldReferenceRepository::class.java),
-            mock(WorldStudioService::class.java),legacy,linker,TransactionTemplate(manager))
+            studios,mock(ai.storyfork.content.worldclient.PublicWorldClient::class.java),mock(ai.storyfork.content.fork.repository.ForkWorldReferenceRepository::class.java),
+            legacy,linker,TransactionTemplate(manager))
         service.link(workId,owner.toString(),other)
         service.link(workId,owner.toString(),null)
         assertFalse(linker.link(sample,inputHash,revision))

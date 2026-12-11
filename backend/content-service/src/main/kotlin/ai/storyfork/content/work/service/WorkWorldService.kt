@@ -14,17 +14,16 @@ import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.forkWorldCopy
 import ai.storyfork.content.world.domain.legacyWorldCopy
 import ai.storyfork.content.world.domain.readerUpto
-import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.service.SampleWorldLinker
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
 import ai.storyfork.content.world.service.dto.PublicWorldRelationshipsResponse
 import ai.storyfork.content.world.service.dto.WorldCoverImage
-import ai.storyfork.content.world.studio.repository.StudioWorldRepository
+import ai.storyfork.content.worldclient.PublicWorldClient
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -42,8 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate
 @Service
 class WorkWorldService(
     private val access: WorkAccessService, private val works: WorkRepository, private val publication: PublicationService,
-    private val studios: StudioWorldRepository, private val publicWorlds: PublicWorldService, private val references: ForkWorldReferenceRepository,
-    private val worldStudio: WorldStudioService, private val legacyWorlds: WorldService, private val sampleLinker: SampleWorldLinker,
+    private val studios: WorldStudioClient, private val publicWorlds: PublicWorldClient, private val references: ForkWorldReferenceRepository,
+    private val legacyWorlds: WorldService, private val sampleLinker: SampleWorldLinker,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
@@ -167,10 +166,10 @@ class WorkWorldService(
         try {
             // 세계관 이름은 100자까지라 작품 제목(120자까지)을 잘라 맞춘다. 서로게이트 쌍 가운데서 잘리면 짝 잃은 글자를 뺀다.
             val name = "${work.title.take(96).dropLastWhile(Char::isHighSurrogate)} 세계관"
-            val created = studioCall { worldStudio.create(subject, CreateWorldRequest(name, "", world)) }
+            val created = studioCall { studios.create(subject, CreateWorldRequest(name, "", world)) }
             val key = UUID.randomUUID().toString()
             val copy = if (source != null) forkWorldCopy(source, created.draftRevision, name, key) else legacyWorldCopy(settings, created.draftRevision, name, key)
-            studioCall { worldStudio.edit(world, subject, copy) }
+            studioCall { studios.edit(world, subject, copy) }
             transaction.executeWithoutResult { connect(workId, owner, sourceWorld, world) }
         } catch (error: RuntimeException) {
             discard(world, subject)
@@ -218,7 +217,7 @@ class WorkWorldService(
     /** 독립에 실패해 연결하지 못한 새 세계관을 기존 소프트 삭제로 지운다. 지우기가 실패해도 원래 실패를 가리지 않고 기록만 남긴다. */
     private fun discard(world: UUID, subject: UUID) {
         try {
-            worldStudio.delete(world, subject, false)
+            studios.delete(world, subject, false)
         } catch (_: WorldNotFound) {
             // 세계관을 만들기 전에 실패했다.
         } catch (error: RuntimeException) {

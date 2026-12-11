@@ -9,7 +9,7 @@ import ai.storyfork.content.attachment.service.dto.AttachmentListResponse
 import ai.storyfork.content.attachment.service.dto.AttachmentRenameRequest
 import ai.storyfork.content.attachment.service.dto.AttachmentUploadPayload
 import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
  * 첨부 로직 자체(목록·업로드·교체·삭제)는 AttachmentServiceTest가 card = true로 확인한다.
  */
 class CardAttachmentServiceTest {
-    private val worlds = mock(WorldStudioService::class.java)
+    private val worlds = mock(WorldStudioClient::class.java)
     private val attachments = mock(AttachmentService::class.java)
     private val service = CardAttachmentService(worlds, attachments)
     private val world = UUID.randomUUID()

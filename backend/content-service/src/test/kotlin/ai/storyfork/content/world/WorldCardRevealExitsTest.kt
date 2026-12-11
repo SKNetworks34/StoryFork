@@ -84,13 +84,12 @@ class WorldCardRevealExitsTest {
     private val workImages = mock(ContentImageRepository::class.java)
     private val publication = mock(PublicationService::class.java)
     private val content = mock(WorkAccessClient::class.java)
-    private val studios = mock(StudioWorldRepository::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
     private val publicWorlds = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, content, workImages, SearchCandidates(null), manager)
-    private val workWorlds = WorkWorldService(access, works, publication, studios, publicWorlds, references, mock(WorldStudioService::class.java), mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
+    private val workWorlds = WorkWorldService(access, works, publication, mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), references, mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
     private val specs = SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(
         WorkMcpTools(mock(WorkService::class.java), workWorlds, mock(WorkNoticeService::class.java), mock(ForkService::class.java), mock(ContextService::class.java), mock(ProposalService::class.java), mock(McpChangeNotice::class.java)),
         WorldStudioMcpTools(mock(WorldStudioService::class.java), workWorlds, publicWorlds, mock(InitialWorldAnalysisService::class.java), mock(InitialWorldApplicationService::class.java), mock(McpChangeNotice::class.java)),

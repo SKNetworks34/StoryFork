@@ -6,7 +6,7 @@ import ai.storyfork.content.search.domain.workDocument
 import ai.storyfork.content.search.domain.worldDocument
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.WorkResponse
-import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.world.service.dto.PublicWorldSearchEntry
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -23,14 +23,14 @@ internal fun searchDocuments(works: List<WorkResponse>, worlds: List<PublicWorld
 
 /**
  * 주기마다 지금 공개 대상과 색인을 맞춘다(추가·갱신·삭제, #505). 새로 공개된 것은 최대 한 주기 늦게 검색되고, 비공개 노출은 검색 때 DB 재확인이 막는다.
- * 대상은 검색이 읽는 것과 같은 서비스 읽기([WorkService.searchable]·[PublicWorldService.searchEntries])로 정하며 **트랜잭션 밖에서 먼저** 읽는다.
+ * 대상은 검색이 읽는 것과 같은 서비스 읽기([WorkService.searchable]·[PublicWorldClient.searchEntries])로 정하며 **트랜잭션 밖에서 먼저** 읽는다.
  * advisory lock 트랜잭션은 잠금과 색인 쓰기(HTTP)만 감싼다.
  */
 internal class SearchIndexJob(
     private val db: JdbcClient,
     private val transactions: TransactionTemplate,
     private val works: WorkService,
-    private val worlds: PublicWorldService,
+    private val worlds: PublicWorldClient,
     private val sync: SearchIndexSync,
 ) {
     private val log = LoggerFactory.getLogger(SearchIndexJob::class.java)

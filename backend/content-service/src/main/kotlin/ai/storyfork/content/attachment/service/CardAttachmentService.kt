@@ -4,7 +4,7 @@ import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.attachment.service.dto.AttachmentRenameRequest
 import ai.storyfork.content.attachment.service.dto.AttachmentUploadPayload
 import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
@@ -13,11 +13,11 @@ import org.springframework.transaction.TransactionException
 /**
  * 세계관 스튜디오 설정 카드의 첨부(참고 파일·설정 이미지)다(#735). 세계관 소유자(운영자는 GET·HEAD 열람만)의 지우지 않은 카드에서만 올리고 받고,
  * 그 밖(남의·삭제된 세계관, 지운 카드, 다른 세계관의 카드, 잘못된 ID)은 첨부 로직·객체 저장소에 닿기 전에 모두 같은 404다.
- * 확인은 WorldStudio 트랜잭션([WorldStudioService.hasCard])에서 먼저 끝내고(두 트랜잭션을 겹치지 않는다), 이어서 기존 설정 첨부 로직([AttachmentService], 올리기·목록·내려받기·이름 변경·교체·삭제)을 card = true로 재사용한다.
+ * 확인은 WorldStudio 트랜잭션([WorldStudioClient.hasCard])에서 먼저 끝내고(두 트랜잭션을 겹치지 않는다), 이어서 기존 설정 첨부 로직([AttachmentService], 올리기·목록·내려받기·이름 변경·교체·삭제)을 card = true로 재사용한다.
  * ponytail: 카드는 별도 스키마라 FK가 없다. 확인과 저장 사이에 카드가 지워지면 읽을 수 없는 첨부 행·객체가 남을 수 있고 정리는 운영자 몫이다(자동 정리 없음).
  */
 @Service
-class CardAttachmentService(private val worlds: WorldStudioService, private val attachments: AttachmentService) {
+class CardAttachmentService(private val worlds: WorldStudioClient, private val attachments: AttachmentService) {
     private fun parse(value: String): UUID? = runCatching { UUID.fromString(value) }.getOrNull()
     private fun missing(): Nothing = throw AttachmentFailure(404, "ATTACHMENT_NOT_FOUND", "설정 또는 첨부를 찾을 수 없어요.")
 

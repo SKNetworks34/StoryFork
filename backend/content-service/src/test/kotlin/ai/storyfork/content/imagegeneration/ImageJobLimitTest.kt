@@ -10,8 +10,7 @@ import ai.storyfork.content.imagegeneration.service.ImageJobService
 import ai.storyfork.content.imagegeneration.service.ImageReferences
 import ai.storyfork.content.imagegeneration.service.dto.ImageRequest
 import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.world.service.WorldCoverService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -37,8 +36,8 @@ class ImageJobLimitTest {
  private val client=mock(ImageJobClient::class.java)
  private val manager=mock(PlatformTransactionManager::class.java).also { `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() } }
  private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
- private val service=ImageJobService(jobs,client,mock(AttachmentStorageClient::class.java),mock(WorkAccessService::class.java),mock(WorldStudioService::class.java),
-  mapper,TransactionTemplate(manager),ImageReferences(mock(AttachmentService::class.java),mock(WorldCoverService::class.java)))
+ private val service=ImageJobService(jobs,client,mock(AttachmentStorageClient::class.java),mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),
+  mapper,TransactionTemplate(manager),ImageReferences(mock(AttachmentService::class.java),mock(WorldStudioClient::class.java)))
  private val saved=java.util.Collections.synchronizedList(mutableListOf<ImageJob>())
  private val request=ImageRequest(purpose="work_cover",prompt="새벽 항구")
  private fun anyId()=any(UUID::class.java) ?: UUID(0,0)

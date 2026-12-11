@@ -10,7 +10,7 @@ import ai.storyfork.content.work.entity.GenreEntity
 import ai.storyfork.content.work.repository.GenreRepository
 import ai.storyfork.content.work.repository.WorkGenreRepository
 import ai.storyfork.content.work.service.dto.*
-import ai.storyfork.content.world.studio.repository.StudioWorldRepository
+import ai.storyfork.content.worldclient.WorldStudioClient
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate
 class GenreService(
     private val genres: GenreRepository,
     private val workGenres: WorkGenreRepository,
-    private val worlds: StudioWorldRepository,
+    private val worlds: WorldStudioClient,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     /** 활성 장르를 표시 순서대로 돌려준다(비로그인 공개 목록). */

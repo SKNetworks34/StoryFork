@@ -6,7 +6,7 @@ import ai.storyfork.content.search.client.SearchElasticsearch
 import ai.storyfork.content.search.service.SearchIndexJob
 import ai.storyfork.content.search.service.SearchIndexSync
 import ai.storyfork.content.work.service.WorkService
-import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.worldclient.PublicWorldClient
 import java.net.URI
 import java.time.Duration
 import javax.sql.DataSource
@@ -43,6 +43,6 @@ internal class SearchIndexConfig {
     @Bean
     fun searchIndexJob(
         @Qualifier("contentDataSource") dataSource: DataSource, @Qualifier("contentTransactions") transactions: TransactionTemplate,
-        index: SearchElasticsearch, works: WorkService, worlds: PublicWorldService,
+        index: SearchElasticsearch, works: WorkService, worlds: PublicWorldClient,
     ) = SearchIndexJob(JdbcClient.create(dataSource), transactions, works, worlds, SearchIndexSync(index))
 }
