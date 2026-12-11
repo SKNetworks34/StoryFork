@@ -2773,6 +2773,10 @@ const sourceWorld = (over: Partial<PublicWorld> = {}): PublicWorld => ({
 const stubPublicWorlds = (world = sourceWorld(), items = [summary('qa', '검증 세계'), summary('src', '원본 세계'), summary('empty', '빈 세계', 0)]) => ({
   list: vi.spyOn(publicApi(), 'list').mockResolvedValue({ items, page: 0, size: 24, total: items.length }),
   get: vi.spyOn(publicApi(), 'get').mockImplementation(async (id) => (id === world.id ? structuredClone(world) : undefined)),
+  relationships: vi.spyOn(publicApi(), 'relationships').mockImplementation(async (id) => {
+    if (id !== world.id) throw new Error('관계를 찾을 수 없어요')
+    return { relationships: world.relationships, relationshipStatus: world.relationshipStatus as 'current' | 'unavailable' }
+  }),
 })
 const importDialog = async () => within(await screen.findByRole('dialog', { name: '다른 세계관에서 가져오기' }))
 const openImport = () => { fireEvent.click(screen.getByRole('button', { name: '다른 세계관에서 가져오기' })); return importDialog() }
@@ -2837,8 +2841,8 @@ it('같이 가져온 카드 사이 관계 포함을 켜면 양 끝을 모두 가
   stubPublicWorlds(sourceWorld({ relationships: [], relationshipStatus: 'unavailable' }))
   await showWorld()
   const unavailable = await pickSource(await openImport())
+  expect(await unavailable.findByText(/관계를 불러오지 못해 지금은 관계를 함께 가져올 수 없어요/)).toBeTruthy()
   expect(unavailable.getByRole<HTMLInputElement>('checkbox', { name: '같이 가져온 카드 사이 관계 포함' }).disabled).toBe(true)
-  expect(unavailable.getByText(/관계를 불러오지 못해 지금은 관계를 함께 가져올 수 없어요/)).toBeTruthy()
 })
 
 it('공개 세계관 목록을 읽지 못하면 다시 시도할 수 있고, 가져올 세계관이 없으면 그렇다고 알린다', async () => {
