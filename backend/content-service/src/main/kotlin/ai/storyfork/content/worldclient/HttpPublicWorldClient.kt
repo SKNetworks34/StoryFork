@@ -29,12 +29,19 @@ class HttpPublicWorldClient(
         callWorld {
             client.get().uri { b ->
                 b.path("/internal/v1/content-port/public-worlds")
-                if (genre != null) b.queryParam("genre", genre)
-                if (q != null) b.queryParam("q", q)
-                if (page != null) b.queryParam("page", page)
-                if (size != null) b.queryParam("size", size)
-                b.queryParam("withRelations", withRelations)
-                b.build()
+                // 값은 URI 변수로만 넘긴다 — 문자열에 이어 붙이면 '{name}'·'+'가 템플릿/비엄격 인코딩으로 깨진다.
+                if (genre != null) b.queryParam("genre", "{genre}")
+                if (q != null) b.queryParam("q", "{q}")
+                if (page != null) b.queryParam("page", "{page}")
+                if (size != null) b.queryParam("size", "{size}")
+                b.queryParam("withRelations", "{withRelations}")
+                b.build(buildMap {
+                    if (genre != null) put("genre", genre)
+                    if (q != null) put("q", q)
+                    if (page != null) put("page", page)
+                    if (size != null) put("size", size)
+                    put("withRelations", withRelations)
+                })
             }.retrieve().body(PublicWorldPageResponse::class.java)!!
         }
 
@@ -42,10 +49,14 @@ class HttpPublicWorldClient(
         callWorld {
             client.get().uri { b ->
                 b.path("/internal/v1/content-port/public-worlds/cards")
-                if (q != null) b.queryParam("q", q)
-                if (page != null) b.queryParam("page", page)
-                if (size != null) b.queryParam("size", size)
-                b.build()
+                if (q != null) b.queryParam("q", "{q}")
+                if (page != null) b.queryParam("page", "{page}")
+                if (size != null) b.queryParam("size", "{size}")
+                b.build(buildMap {
+                    if (q != null) put("q", q)
+                    if (page != null) put("page", page)
+                    if (size != null) put("size", size)
+                })
             }.retrieve().body(PublicWorldCardSearchResponse::class.java)!!
         }
 

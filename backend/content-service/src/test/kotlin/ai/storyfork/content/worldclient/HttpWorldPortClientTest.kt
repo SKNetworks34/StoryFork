@@ -14,9 +14,11 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.test.web.client.MockRestServiceServer
 import org.springframework.test.web.client.match.MockRestRequestMatchers.method
+import org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withRawStatus
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
+import org.hamcrest.Matchers.startsWith
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestTemplate
@@ -112,6 +114,25 @@ class HttpWorldPortClientTest {
         assertEquals(409, error.status)
         assertEquals("WORLD_LINKED", error.code)
         assertEquals("연결됨", error.message)
+        server.verify()
+    }
+
+    @Test fun `list and cards encode braces plus and hangul search queries as variables`() {
+        val pageJson = """{"items":[],"page":0,"size":24,"total":0}"""
+        val cardJson = """{"items":[],"page":0,"size":24,"total":0}"""
+        for (q in listOf("{name}", "A+B", "한글")) {
+            server.expect(requestTo(startsWith("http://world.test/internal/v1/content-port/public-worlds?")))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(queryParam("q", q))
+                .andExpect(queryParam("withRelations", "false"))
+                .andRespond(withSuccess(pageJson, MediaType.APPLICATION_JSON))
+            assertEquals(0, publicWorlds.list(null, q, null, null, false).total)
+            server.expect(requestTo(startsWith("http://world.test/internal/v1/content-port/public-worlds/cards?")))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(queryParam("q", q))
+                .andRespond(withSuccess(cardJson, MediaType.APPLICATION_JSON))
+            assertEquals(0, publicWorlds.cards(q, null, null).total)
+        }
         server.verify()
     }
 

@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 class ApplicationPropertiesTest {
@@ -28,5 +29,10 @@ class ApplicationPropertiesTest {
 
         assertEquals("50MB", properties.getProperty("spring.servlet.multipart.max-file-size"))
         assertEquals("51MB", properties.getProperty("spring.servlet.multipart.max-request-size"))
+    }
+
+    @Test
+    fun `test resources do not shadow main application properties`() {
+        assertFalse(Files.exists(Path.of("src/test/resources/application.properties")))
     }
 }

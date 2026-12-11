@@ -403,8 +403,19 @@ class WorldStudioMcpToolsTest {
             val lines = result.text().lines()
             assertEquals("HTTP $http AI_OUTPUT_INVALID", lines.first(), status)
             // 본문 DTO 대신 판단에 필요한 사실(상태·분석 ID)을 알려 모델이 world_analysis_read로 이어 갈 수 있게 한다.
-            assertTrue(lines.drop(1).joinToString(" ").let { status in it && "$analysisId" in it }, result.text())
+            assertTrue(lines.drop(1).joinToString(" ").let { status in it && "$analysisId" in it && "world_analysis_read" in it }, result.text())
         }
+    }
+
+    @Test fun `world_analysis_create maps a port ContentFailure without inventing analysis recovery text`() {
+        // content-port는 failed·unknown을 200+본문으로 주므로 위 테스트가 복구 안내를 고정한다. HTTP 503(저장 미확인)은 원래 컨트롤러와 같이 본문 없이 코드만 남긴다.
+        val request = InitialWorldAnalysisRequest("analyze-1", 1)
+        `when`(studio.analyzeInitialWorld(worldId, member, request))
+            .thenThrow(ContentFailure(503, "분석 저장을 확인하지 못했어요.", "ANALYSIS_STORAGE_UNCONFIRMED"))
+        val result = call("world_analysis_create", userTools.getValue("world_analysis_create"), signedIn())
+        assertEquals(true, result.isError())
+        assertEquals("HTTP 503 ANALYSIS_STORAGE_UNCONFIRMED", result.text().lines().first())
+        assertFalse(result.text().contains("world_analysis_read"))
     }
 
     @Test fun `world_analysis_read returns failed and unknown analyses as plain bodies because the controller answers 200`() {

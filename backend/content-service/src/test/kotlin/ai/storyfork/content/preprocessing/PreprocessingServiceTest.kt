@@ -430,6 +430,16 @@ class PreprocessingServiceTest {
 
     private val ownerId = "00000000-0000-0000-0000-000000000001"
     private fun buildVersions(vararg numbers: Int) = numbers.map { ManuscriptBuildVersion(it, "v$it") }.toSet()
+
+    @Test fun `a version present in both reflected and failed update sets still blocks a new update like the original union`() {
+        // 원본: reflectedVersions + failedUpdateVersions 합집합. 실패 뒤 재시도로 완료돼도 반영 집합에 있으면 다시 고르지 않는다.
+        val version = ManuscriptBuildVersion(3, "v3")
+        val excluded = setOf(version) + setOf(version)
+        assertTrue(excluded.blocks(3, "v3"))
+        ready(reflected = setOf(version), failedUpdates = setOf(version))
+        stubPublished(null, setOf(version))
+        assertEquals("NO_NEW_EPISODES", service.startUpdate("work", ownerId, "v-next"))
+    }
     private fun updateJob(status: String, episodes: List<Int> = listOf(6, 7)) = job(status, UUID.randomUUID().toString()).apply {
         kind = "update"; worldId = world
         `when`(build.frozenVersions(id, workId, memberId)).thenReturn(episodes.map { ManuscriptBuildVersion(it, "v$it") })
