@@ -13,7 +13,7 @@ class AuthVerificationService(
     private val members: MemberRepository,
     @Value("\${CONTENT_CORE_AUTH_TOKEN:}") private val contentToken: String,
     @Value("\${OPERATIONS_SERVICE_TOKEN:}") private val operationsToken: String,
-    @Value("\${WORLD_SERVICE_TOKEN:}") private val worldToken: String = "",
+    @Value("\${WORLD_SERVICE_TOKEN:}") private val worldToken: String,
 ) {
     /** verify 호출 자격: Content 또는 운영 서비스 토큰 중 하나. */
     fun isTrusted(content: String?, operations: String?): Boolean = matches(contentToken, content) || isOperations(operations)

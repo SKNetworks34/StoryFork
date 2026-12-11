@@ -35,7 +35,7 @@ import org.mockito.Mockito.`when`
 class CreditAdminServiceTest {
     private val members = mock(MemberRepository::class.java)
     private val credits = mock(CreditService::class.java)
-    private val service = CreditAdminService(credits, members, AuthVerificationService(members, "", ""))
+    private val service = CreditAdminService(credits, members, AuthVerificationService(members, "", "", ""))
     private val operator = AuthMember(UUID.randomUUID(), "op@example.test", "hash", "운영자", operator = true)
     private val reader = AuthMember(UUID.randomUUID(), "reader@example.test", "hash", "Reader")
     private val target = UUID.randomUUID()

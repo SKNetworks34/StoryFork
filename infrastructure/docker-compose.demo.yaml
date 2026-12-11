@@ -81,10 +81,6 @@ services:
 
   world-service:
     restart: unless-stopped
-    depends_on:
-      neo4j:
-        condition: service_healthy
-
 
   ai-service:
     restart: unless-stopped

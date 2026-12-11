@@ -931,7 +931,9 @@ class ConfigurationTest(unittest.TestCase):
                     with self.subTest(service=service, test=source.name):
                         self.assertTrue(any(fnmatch.fnmatch("classes/" + source.stem + ".class", p) for p in patterns))
             self.assertIn("exclude integrationTestClasses", build)
-            self.assertIn("include integrationTestClasses", build)
+            # world-service는 아직 통합 테스트가 없어 integrationTest 태스크를 두지 않는다.
+            if service != "world-service":
+                self.assertIn("include integrationTestClasses", build)
 
     def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):

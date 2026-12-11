@@ -91,9 +91,6 @@ services:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-world-service:main
     platform: linux/amd64
     environment:
-      DATABASE_URL: ${CONTENT_DATABASE_URL:?Set CONTENT_DATABASE_URL to the external PostgreSQL JDBC URL}
-      DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}
-      DATABASE_PASSWORD: ${CONTENT_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
 
 

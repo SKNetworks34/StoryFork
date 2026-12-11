@@ -142,7 +142,7 @@ class ContentExtractionTest(unittest.TestCase):
             with self.subTest(compose=relative):
                 self.assertIn('  content-service:', (ROOT / relative).read_text())
         self.assertTrue((ROOT / 'backend/content-service/Dockerfile').exists())
-        self.assertIn('for service in web core-service content-service operations-service ai-service; do', (ROOT / '.github/workflows/publish-images.yml').read_text())
+        self.assertIn('for service in web core-service content-service operations-service world-service ai-service; do', (ROOT / '.github/workflows/publish-images.yml').read_text())
 
 
 if __name__ == '__main__':

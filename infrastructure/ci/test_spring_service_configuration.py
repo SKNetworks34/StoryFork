@@ -35,10 +35,6 @@ class SpringServiceConfigurationTest(unittest.TestCase):
                     self.assertEqual("${OPERATIONS_SERVICE_TOKEN:}", settings["app.operations.service-token"])
                     self.assertEqual("20", settings["spring.data.web.pageable.default-page-size"])
                     self.assertEqual("100", settings["spring.data.web.pageable.max-page-size"])
-                elif service == "world":
-                    settings = config["application"]
-                    self.assertEqual("false", settings["spring.flyway.enabled"])
-                    self.assertIn("DATABASE_URL", settings["spring.datasource.url"])
                 else:
                     self.assertNotIn("app.content.enabled", config["application"])
                     self.assertNotIn("spring.datasource.url", config["application"])

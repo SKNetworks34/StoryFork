@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = "ghcr.io/sknetworks-family-aicamp/storyfork-"
-SERVICES = ("web", "core-service", "content-service", "ai-service", "operations-service")
+SERVICES = ("web", "core-service", "content-service", "operations-service", "world-service", "ai-service")
 TREES = {service: "%040d" % number for number, service in enumerate(SERVICES, 1)}  # 이번 run의 서비스별 빌드 tree(publish가 계산)
 STALE = "%040d" % 99  # 다른 커밋에서 빌드한 이미지의 tree
 PULL = "pull " + APP  # fake Docker가 기록한 첫 앱 이미지 pull 줄의 시작(앞뒤로 나눠 보는 기준)
@@ -91,8 +91,8 @@ class DevelopDeploymentTest(unittest.TestCase):
         self.assertNotIn("--volumes", commands)
 
     def test_only_app_images_that_differ_from_this_runs_trees_are_pulled(self):
-        # web·core-service·content-service는 서버에 이미 같은 tree가 있고, ai-service는 옛 tree, operations-service는 서버에 없다.
-        server = {**{service: TREES[service] for service in ("web", "core-service", "content-service")}, "ai-service": STALE}
+        # web·core·content·world는 서버에 이미 같은 tree가 있고, ai-service는 옛 tree, operations-service는 서버에 없다.
+        server = {**{service: TREES[service] for service in ("web", "core-service", "content-service", "world-service")}, "ai-service": STALE}
         code, commands, error = self.deploy(server=server)
         self.assertEqual(0, code, error)
         pulls = [line for line in commands.splitlines() if line.startswith("pull ")]
@@ -117,7 +117,7 @@ class DevelopDeploymentTest(unittest.TestCase):
         self.assertNotIn("run --rm", commands)
 
     def test_app_image_without_this_runs_tree_stops_before_ingress_and_keeps_previous_images(self):
-        # 레지스트리의 develop이 이 run의 tree가 아니면(더 새 커밋 등) 받은 뒤에도 앱을 멈추거나 정리하지 않고 중단한다. 다섯 이미지 모두 검사 대상이다.
+        # 레지스트리의 develop이 이 run의 tree가 아니면(더 새 커밋 등) 받은 뒤에도 앱을 멈추거나 정리하지 않고 중단한다. 여섯 이미지 모두 검사 대상이다.
         for service in SERVICES:
             with self.subTest(service=service):
                 code, commands, _ = self.deploy(server={name: STALE for name in SERVICES}, registry={**TREES, service: STALE})
@@ -176,7 +176,7 @@ class DevelopDeploymentTest(unittest.TestCase):
         self.assertLess(check, publish.index("docker build"))
 
     def test_publish_builds_only_services_whose_build_context_tree_is_not_published(self):
-        # publish의 이미지 단계를 fake git tree와 Docker로 실행한다. 앞의 세 서비스는 tree 태그가 레지스트리에 이미 있다.
+        # publish의 이미지 단계를 fake git tree와 Docker로 실행한다. core·content·operations·world는 tree 태그가 레지스트리에 이미 있다.
         # 빌드 규칙은 브랜치와 무관하고, 마지막에 붙이는 브랜치 태그만 develop 또는 main으로 달라진다.
         workflow = (ROOT / ".github/workflows/publish-images.yml").read_text(encoding="utf-8")
         script = textwrap.dedent(workflow.split("        id: images\n        run: |\n", 1)[1].split("\n\n  deploy:", 1)[0])
@@ -190,7 +190,7 @@ class DevelopDeploymentTest(unittest.TestCase):
                     + ''.join(f'  {sha}:{context}) echo {trees[service]} ;;\n' for service, context in zip(SERVICES, contexts))
                     + '  *) exit 1 ;;\nesac\n', encoding="utf-8")
                 git.chmod(0o755)
-                (path / "published").write_text("".join(f"{APP}{service}:tree-{trees[service]}\n" for service in ("core-service", "content-service", "operations-service")))
+                (path / "published").write_text("".join(f"{APP}{service}:tree-{trees[service]}\n" for service in ("core-service", "content-service", "operations-service", "world-service")))
                 docker = path / "docker"
                 docker.write_text('#!/bin/bash\n'
                     'echo "$*" >> "$TEST_COMMANDS"\n'

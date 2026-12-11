@@ -185,12 +185,12 @@ jobs:
           docker image prune --force
           docker builder prune --force
           # 앱 이미지는 build-tree 라벨이 이번 run의 tree와 같으면 서버의 이미지를 그대로 쓰고, 다르거나 없을 때만 받는다.
-          # CD_TREES는 publish가 계산한 '<서비스>=<tree>' 다섯 쌍이다. 받은 뒤에도 라벨이 다르면(재실행된 이전 run이 더 새
+          # CD_TREES는 publish가 계산한 '<서비스>=<tree>' 여섯 쌍이다. 받은 뒤에도 라벨이 다르면(재실행된 이전 run이 더 새
           # develop 이미지와 이전 Compose를 섞는 경우 등) 앱을 멈추기 전에 중단한다.
           tree_of() { docker image inspect --format '{{index .Config.Labels "io.storyfork.build-tree"}}' "$1" 2>/dev/null || true; }
           deny() { printf 'develop images are not this run build trees; rerun CD for current develop.\n' >&2; exit 1; }
           set -- $CD_TREES
-          [[ $# -eq 5 ]] || deny
+          [[ $# -eq 6 ]] || deny
           for pair; do
             image=ghcr.io/sknetworks-family-aicamp/storyfork-${pair%%=*}:develop
             tree=${pair#*=}
@@ -322,7 +322,7 @@ jobs:
           tree_of() { docker image inspect --format '{{index .Config.Labels "io.storyfork.build-tree"}}' "$1" 2>/dev/null || true; }
           deny() { printf 'main images are not this run build trees; rerun CD for current main.\n' >&2; exit 1; }
           set -- $CD_TREES
-          [[ $# -eq 5 ]] || deny
+          [[ $# -eq 6 ]] || deny
           for pair; do
             image=ghcr.io/sknetworks-family-aicamp/storyfork-${pair%%=*}:main
             tree=${pair#*=}

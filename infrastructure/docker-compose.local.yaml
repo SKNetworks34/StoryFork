@@ -227,17 +227,8 @@ services:
     build:
       context: ../backend/world-service
       dockerfile: Dockerfile
-    depends_on:
-      postgres:
-        condition: service_healthy
-      neo4j:
-        condition: service_healthy
     environment:
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
-      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork_content
-      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
-      NEO4J_URI: bolt://neo4j:7687
     ports:
       - "127.0.0.1:${WORLD_SERVICE_PORT:-8083}:8083"
 
