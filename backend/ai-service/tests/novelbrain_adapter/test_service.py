@@ -30,25 +30,6 @@ FEAST = Card(id='feast', cardType='event', title='연회', text='왕궁에서 �
 RECALL_WORLD = WORLD.model_copy(update={'cards': [*WORLD.cards, FOREST, FEAST]})
 
 
-def _small_cosine_world(*blank):
-    return WorldSnapshot(worldId='small', episode=2, cards=[
-        *blank,
-        Card(id='a', cardType='location', title='가', text='plain'),
-        Card(id='b', cardType='location', title='나', text='next'),
-        Card(id='c', cardType='location', title='다', text='best'),
-    ], relations=[Relation(id='r', source='a', target='b', label='동료', body='mid')])
-
-
-def _cosine_vector(text):
-    if text.startswith('query:') or 'best' in text:
-        return [1.0, 0.0]
-    if 'next' in text:
-        return [3.0, 4.0]
-    if 'mid' in text:
-        return [1.0, 2.0]
-    return [0.0, 1.0]
-
-
 @pytest.mark.parametrize(('error', 'status', 'message'), [
     (RuntimeError('encoding failed'), 503, '로컬 원고 임베딩을 실행할 수 없습니다.'),
     (ValueError('too long'), 422, '원고 임베딩 입력 한도 초과'),
@@ -240,46 +221,6 @@ def test_ranked_reports_missing_model_directory(monkeypatch):
     with pytest.raises(StoryQaFailure, match='로컬 원고 임베딩을 실행할 수 없습니다.') as failure:
         service._ranked(WORLD, 2, '질문', service.episode_settings(WORLD, 2), [])
     assert failure.value.status == 503
-
-
-def test_context_orders_settings_inside_the_budget_by_cosine_only_when_asked(monkeypatch, fake_encoder):
-    from app.content_mcp import service as content_mcp
-
-    encoder = fake_encoder(_cosine_vector)
-    rows = [{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': 'needle 하나.\n\nneedle 둘.'}]
-    monkeypatch.setattr(content_mcp, 'call', lambda tool, args: rows if tool == 'work_manuscript_read' else [])
-    world = _small_cosine_world()
-    plain = context('small-work', 2, 'needle', 60_000, world=world, manuscripts='word')
-    assert [item['ref'] for item in plain[0]] == ['card:a', 'card:b', 'card:c', 'relation:r'] and encoder.calls == []
-    ranked = context('small-work', 2, 'needle', 60_000, world=world, manuscripts='word', rank_settings=True)
-    assert [item['ref'] for item in ranked[0]] == ['card:c', 'card:b', 'relation:r', 'card:a']
-    assert plain[1] and ranked[1] == plain[1] and ranked[2:] == plain[2:]  # 원고 발췌의 위치·순서와 gaps·info는 그대로다
-
-
-def test_context_rank_settings_keeps_settings_without_a_document_last(fake_encoder):
-    fake_encoder(_cosine_vector)
-    world = _small_cosine_world(Card(id='blank', cardType='location', title='빈 카드', text=''))
-    fitted = context('small-work', 2, 'needle', 60_000, world=world, manuscripts=None, rank_settings=True)
-    assert [item['ref'] for item in fitted[0]] == ['card:c', 'card:b', 'relation:r', 'card:a', 'card:blank']
-
-
-def test_context_rank_settings_embeds_each_document_once_across_questions_and_ranking_paths(fake_encoder):
-    encoder = fake_encoder(_cosine_vector)
-    world = _small_cosine_world()
-    context('small-work', 2, 'needle', 60_000, world=world, manuscripts=None, rank_settings=True)
-    context('small-work', 2, '다른 질문', 60_000, world=world, manuscripts=None, rank_settings=True)
-    novelbrain._ranked(world, 2, '또 다른 질문', novelbrain.episode_settings(world, 2), [])  # 예산을 넘을 때의 경로도 같은 문서·캐시를 쓴다
-    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 4  # 카드 3 + 관계 1
-
-
-def test_context_rank_settings_needs_no_model_when_there_are_no_settings(monkeypatch):
-    from app.story_qa import service as story_qa
-
-    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
-    story_qa.get_encoder.cache_clear()
-    assert context('empty-work', 2, '질문', 60_000, world=None, manuscripts=None, rank_settings=True) == ([], [], [], {'published': 0, 'world': False})
-    blank = WorldSnapshot(worldId='blank', episode=2, cards=[Card(id='x', cardType='location', title='빈', text='')], relations=[])
-    assert [item['ref'] for item in context('empty-work', 2, '질문', 60_000, world=blank, manuscripts=None, rank_settings=True)[0]] == ['card:x']
 
 
 def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):

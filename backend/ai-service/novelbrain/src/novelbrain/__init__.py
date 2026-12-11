@@ -2,12 +2,14 @@
 
 from novelbrain.models import Card, Excerpt, Gap, RecallItem, RecallResult, Relation, WorldSnapshot
 from novelbrain.core import (
-    bm25_rank, episode_settings, filter_for_character, manuscript_passages, ppr, recall,
-    relation_text, rrf, seed_cards, tokenize,
+    SETTINGS_TRIMMED, bm25_rank, episode_settings, filter_for_character, manuscript_passages, ppr, recall,
+    relation_text, rrf, seed_cards, select_context, tokenize, word_passages,
 )
+from novelbrain.e5 import E5Encoder, FILES, MODEL, ONNX_FILE, REVISION
 
 __all__ = [
     'Card', 'Excerpt', 'Gap', 'RecallItem', 'RecallResult', 'Relation', 'WorldSnapshot',
-    'bm25_rank', 'episode_settings', 'filter_for_character', 'manuscript_passages', 'ppr', 'recall',
-    'relation_text', 'rrf', 'seed_cards', 'tokenize',
+    'SETTINGS_TRIMMED', 'bm25_rank', 'episode_settings', 'filter_for_character', 'manuscript_passages', 'ppr',
+    'recall', 'relation_text', 'rrf', 'seed_cards', 'select_context', 'tokenize', 'word_passages',
+    'E5Encoder', 'FILES', 'MODEL', 'ONNX_FILE', 'REVISION',
 ]

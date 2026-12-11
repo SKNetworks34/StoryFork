@@ -12,9 +12,9 @@ from pydantic import ValidationError
 from novelbrain.models import Card, Excerpt, Gap, RecallItem, RecallResult, Relation, WorldSnapshot
 from novelbrain import core as novelbrain
 from novelbrain.core import (
-    _RECALL_INDEX, _graph, _paragraphs, _ranked,
+    SETTINGS_TRIMMED, _RECALL_INDEX, _graph, _paragraphs, _ranked,
     bm25_rank, episode_settings, filter_for_character, manuscript_passages, ppr, recall, relation_text,
-    rrf, seed_cards, tokenize,
+    rrf, seed_cards, select_context, tokenize, word_passages,
 )
 
 
@@ -932,6 +932,79 @@ def _cosine_vector(text):
     if 'mid' in text:
         return [1.0, 2.0]
     return [0.0, 1.0]
+
+
+def test_word_passages_ranks_hits_and_pins_the_latest_tail_when_asked():
+    rows = [{'number': 2, 'versionId': 'v', 'title': '2화', 'body': '카엘은 왔다.'},
+            {'number': 3, 'versionId': 'v', 'title': '3화', 'body': '바람만 분다.'},
+            {'number': 9, 'versionId': 'v', 'title': '9화', 'body': '나중 회차 문장'}]
+    quiet, published, anchor = word_passages('word-work', rows, 3, '카엘', False)
+    assert published == 2 and anchor is None and [item['text'] for item in quiet] == ['카엘은 왔다.']
+    writing, _, pin = word_passages('tail-work', rows, 3, '이어서 써줘', True)
+    assert pin is not None and pin['episode'] == 3 and any(item['ref'] == pin['ref'] for item in writing)
+    assert all(item['episode'] <= 3 and '나중 회차' not in item['text'] for item in writing)
+
+
+def test_context_orders_settings_inside_the_budget_by_cosine_only_when_asked(fake_encoder):
+    encoder = fake_encoder(_cosine_vector)
+    rows = [{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': 'needle 하나.\n\nneedle 둘.'}]
+    passages, published, _ = word_passages('small-work', rows, 2, 'needle', False)
+    world = _small_cosine_world()
+    plain = select_context(world, 2, 'needle', 60_000, passages, None, published=published)
+    assert [item['ref'] for item in plain[0]] == ['card:a', 'card:b', 'card:c', 'relation:r'] and encoder.calls == []
+    ranked = select_context(world, 2, 'needle', 60_000, passages, None, rank_settings=True, encoder=encoder, published=published)
+    assert [item['ref'] for item in ranked[0]] == ['card:c', 'card:b', 'relation:r', 'card:a']
+    assert plain[1] and ranked[1] == plain[1] and ranked[2:] == plain[2:]  # 원고 발췌의 위치·순서와 gaps·info는 그대로다
+
+
+def test_context_rank_settings_keeps_settings_without_a_document_last(fake_encoder):
+    encoder = fake_encoder(_cosine_vector)
+    world = _small_cosine_world(Card(id='blank', cardType='location', title='빈 카드', text=''))
+    fitted = select_context(world, 2, 'needle', 60_000, [], None, rank_settings=True, encoder=encoder)
+    assert [item['ref'] for item in fitted[0]] == ['card:c', 'card:b', 'relation:r', 'card:a', 'card:blank']
+
+
+def test_context_rank_settings_embeds_each_document_once_across_questions_and_ranking_paths(fake_encoder):
+    encoder = fake_encoder(_cosine_vector)
+    world = _small_cosine_world()
+    select_context(world, 2, 'needle', 60_000, [], None, rank_settings=True, encoder=encoder)
+    select_context(world, 2, '다른 질문', 60_000, [], None, rank_settings=True, encoder=encoder)
+    _ranked(world, 2, '또 다른 질문', episode_settings(world, 2), [], encoder=encoder)  # 예산을 넘을 때의 경로도 같은 문서·캐시를 쓴다
+    assert sum(text.startswith('passage:') for batch in encoder.calls for text in batch) == 4  # 카드 3 + 관계 1
+
+
+def test_context_rank_settings_needs_no_model_when_there_are_no_settings():
+    assert select_context(None, 2, '질문', 60_000, [], None, rank_settings=True) == ([], [], [], {'published': 0, 'world': False})
+    blank = WorldSnapshot(worldId='blank', episode=2, cards=[Card(id='x', cardType='location', title='빈', text='')], relations=[])
+    assert [item['ref'] for item in select_context(blank, 2, '질문', 60_000, [], None, rank_settings=True)[0]] == ['card:x']
+
+
+def test_select_context_keeps_a_large_world_inside_the_budget_and_marks_trim_gap(fake_encoder):
+    encoder = fake_encoder()
+    who = Card(id='who', cardType='character', title='흰할만', text='주인공.', episodes={1: '1화의 약속', 200: '200화의 배신'}, revealFromEpisode=1)
+    ally = Card(id='ally', cardType='character', title='나루', text='흰할만의 동료', revealFromEpisode=1)
+    later = Card(id='later', cardType='location', title='나중', text='SPOILER_FUTURE_CARD', revealFromEpisode=200)
+    pads = [Card(id=f'pad{i}', cardType='location', title=f'빈{i}', text='무관한 설정. ' + ('가' * 2000)) for i in range(40)]
+    world = WorldSnapshot(worldId='w', episode=3, cards=[who, ally, later, *pads],
+                          relations=[Relation(id='rw', source='who', target='ally', label='동료'),
+                                     Relation(id='rlater', source='who', target='later', label='간다')])
+    hit = '흰할만이 웃었다. ' + ('가' * 700)
+    rows = [{'number': 2, 'versionId': 'v2', 'title': '2화', 'body': hit},
+            {'number': 9, 'versionId': 'v9', 'title': '9화', 'body': '9화 초안이 아닌 발행본의 배신'}]
+    passages, published, _ = word_passages('bulk-work', rows, 3, '흰할만', False)
+    fitted = select_context(world, 3, '흰할만', 60_000, passages, None, encoder=encoder, published=published)
+    assert fitted is not None
+    settings, excerpts, gaps, info = fitted
+    blob = json.dumps({'settings': settings, 'excerpts': excerpts}, ensure_ascii=False)
+    refs = {item['ref'] for item in settings}
+    assert len(blob) <= 60_000 and 'card:who' in refs and 'relation:rw' in refs and 'card:later' not in refs
+    assert any('흰할만이 웃었다' in item['text'] for item in excerpts)
+    assert all('200화의 배신' not in item['text'] and 'SPOILER_FUTURE_CARD' not in item['text'] for item in settings)
+    assert all(item['episode'] <= 3 and '배신' not in item['text'] for item in excerpts) and gaps and info['published'] == 1
+    assert gaps == [SETTINGS_TRIMMED.format(count=len(settings))]
+
+    small = select_context(WORLD, 2, '카엘', 60_000, [], None)
+    assert small is not None and {item['ref'] for item in small[0]} == {item['ref'] for item in episode_settings(WORLD, 2)} and small[2] == []
 
 
 def test_repeated_queries_on_one_snapshot_reuse_the_index_and_keep_the_same_ranking(monkeypatch, fake_encoder):
