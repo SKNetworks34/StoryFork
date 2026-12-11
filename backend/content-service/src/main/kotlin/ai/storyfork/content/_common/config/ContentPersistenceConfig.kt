@@ -1,14 +1,5 @@
 package ai.storyfork.content._common.config
 
-import ai.storyfork.content.world.studio.entity.ManuscriptBuildJob
-import ai.storyfork.content.world.studio.entity.ManuscriptBuildLoadStep
-import ai.storyfork.content.world.studio.entity.SettingCard
-import ai.storyfork.content.world.studio.entity.StudioWorld
-import ai.storyfork.content.world.studio.entity.WorldRelationshipState
-import ai.storyfork.content.world.studio.entity.WorldDraft
-import ai.storyfork.content.world.studio.entity.WorldRevision
-import ai.storyfork.content.world.studio.entity.WorldSaveRequest
-import ai.storyfork.content.world.studio.entity.SampleSeedCompletion
 import ai.storyfork.content.world.service.SampleSeedMigrationCallback
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
@@ -48,7 +39,6 @@ class ContentPersistenceConfig {
     }
 
     @Bean
-    @DependsOn("worldStudioEntityManagerFactory")
     fun contentEntityManagerFactory(
         @Qualifier("contentDataSource") ds: DataSource,
         mapper: JsonMapper,
@@ -63,11 +53,6 @@ class ContentPersistenceConfig {
             dataSource = ds
             persistenceUnitName = "content"
             setPackagesToScan("ai.storyfork.content.work.entity", "ai.storyfork.content.episode.entity", "ai.storyfork.content.episode_version.entity", "ai.storyfork.content.publication.entity", "ai.storyfork.content.world.entity", "ai.storyfork.content.fork.entity", "ai.storyfork.content.proposal.entity", "ai.storyfork.content.plan.entity", "ai.storyfork.content.comment.entity", "ai.storyfork.content.feedbackreport.entity", "ai.storyfork.content.like.entity", "ai.storyfork.content.interest.entity", "ai.storyfork.content.reading.entity", "ai.storyfork.content.editsuggestion.entity", "ai.storyfork.content.notice.entity", "ai.storyfork.content.preprocessing.entity", "ai.storyfork.content.imagegeneration.entity", "ai.storyfork.content.serial.entity")
-            // V41 재접수는 V15 실행권과 한 트랜잭션에서 변경한다. 기존 엔티티 매핑을 공유한다.
-            setPersistenceUnitPostProcessors({ unit ->
-                listOf(ManuscriptBuildJob::class, ManuscriptBuildLoadStep::class, StudioWorld::class,
-                    SettingCard::class, WorldRelationshipState::class, WorldDraft::class, WorldRevision::class, WorldSaveRequest::class, SampleSeedCompletion::class).forEach { unit.addManagedClassName(it.java.name) }
-            })
             jpaVendorAdapter = HibernateJpaVendorAdapter()
             setJpaPropertyMap(mapOf("hibernate.hbm2ddl.auto" to "validate", "hibernate.jdbc.time_zone" to "UTC"))
         }

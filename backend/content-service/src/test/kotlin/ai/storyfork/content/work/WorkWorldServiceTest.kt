@@ -19,7 +19,6 @@ import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
 import ai.storyfork.content.world.service.dto.WorldCoverImage
-import ai.storyfork.content.world.studio.entity.StudioWorld
 import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
