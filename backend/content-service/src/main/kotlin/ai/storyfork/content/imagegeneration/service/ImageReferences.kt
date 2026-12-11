@@ -6,7 +6,7 @@ import ai.storyfork.content.attachment.service.AttachmentService
 import ai.storyfork.content.imagegeneration.service.dto.ImageRequest
 import ai.storyfork.content.world.domain.WORLD_COVER_MAX_BYTES
 import ai.storyfork.content.world.domain.worldCoverType
-import ai.storyfork.content.world.service.WorldCoverService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.springframework.core.io.ClassPathResource
 import org.springframework.stereotype.Service
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service
 const val COVER_REFERENCE_VERSION = "landscape-v1"
 
 @Service
-class ImageReferences(private val works:AttachmentService, private val worlds:WorldCoverService) {
+class ImageReferences(private val works:AttachmentService, private val worlds:WorldStudioClient) {
     private val landscape by lazy {
         ClassPathResource("cover-references/landscape-v1.jpg").inputStream.use {
             it.readNBytes(WORLD_COVER_MAX_BYTES + 1)

@@ -9,7 +9,7 @@ import ai.storyfork.content.episode.service.EpisodeWorldBasisService
 import ai.storyfork.content.episode.service.dto.EpisodeWorldBasisRequest
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
@@ -27,7 +27,7 @@ class EpisodeWorldBasisServiceTest {
     private val access = mock(WorkAccessService::class.java)
     private val episodes = mock(EpisodeRepository::class.java)
     private val current = mock(EpisodeCurrentRepository::class.java)
-    private val worlds = mock(WorldStudioService::class.java)
+    private val worlds = mock(WorldStudioClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java)
     private val service = EpisodeWorldBasisService(access, episodes, current, worlds, TransactionTemplate(manager))
     private val row = EpisodeEntity(id = "episode", workId = "work", sequence = 2)

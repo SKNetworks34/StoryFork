@@ -7,7 +7,7 @@ import ai.storyfork.content.imagegeneration.repository.ImageJobRepository
 import ai.storyfork.content.imagegeneration.service.ImageJobService
 import ai.storyfork.content.imagegeneration.service.ImageReferences
 import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.time.Instant
 import java.util.UUID
 import org.hibernate.cfg.Configuration
@@ -46,7 +46,7 @@ class ImageJobExpiryIntegrationTest {
      selected
     }.`when`(jobs).findAllByStatusInAndUpdatedAtBefore(anyCollection(),any(Instant::class.java) ?: Instant.EPOCH)
     val service=ImageJobService(jobs,mock(ImageJobClient::class.java),mock(AttachmentStorageClient::class.java),
-     mock(WorkAccessService::class.java),mock(WorldStudioService::class.java),JsonMapper.builder().build(),tx,mock(ImageReferences::class.java))
+     mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),JsonMapper.builder().build(),tx,mock(ImageReferences::class.java))
 
     service.expire()
 

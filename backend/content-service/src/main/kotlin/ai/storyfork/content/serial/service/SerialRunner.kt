@@ -31,7 +31,7 @@ import ai.storyfork.content.serial.service.dto.SerialProposalRequest
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.domain.shownCardEpisode
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.RelationshipPayload
 import java.math.BigDecimal
@@ -74,7 +74,7 @@ class SerialRunner internal constructor( // 원고 검색(ManuscriptQaService)�
     private val publication: PublicationService,
     private val works: WorkService,
     private val workWorlds: WorkWorldService,
-    private val worldStudio: WorldStudioService,
+    private val worldStudio: WorldStudioClient,
     private val auth: CoreAuthVerificationService,
     private val mapper: JsonMapper,
     @Value("\${SERIAL_SIMULATION_CREDIT_LIMIT:5}") private val simulationLimit: BigDecimal,
@@ -281,7 +281,7 @@ class SerialRunner internal constructor( // 원고 검색(ManuscriptQaService)�
 
     /**
      * 회차 실행이 AI의 인물 시뮬레이션에 넘기는 세계관이다. 일정 실행에는 사용자 토큰이 없어 AI가 Content MCP를 부를 수 없으므로 Content가 읽어 요청의 `world`로 싣는다.
-     * MCP `world_studio_read(id, episode)`와 같은 서비스 읽기([WorldStudioService.draft])를 소유자 권한으로, 기준 회차(대상 회차의 직전 회차: 대상은 마지막 회차+1이다) 시점의 관계로 읽고
+     * MCP `world_studio_read(id, episode)`와 같은 서비스 읽기([WorldStudioClient.draft])를 소유자 권한으로, 기준 회차(대상 회차의 직전 회차: 대상은 마지막 회차+1이다) 시점의 관계로 읽고
      * 「동일 인물」 관계만 최신 시점으로 한 번 더 읽어 `identity`에 덧붙인다(공개 회차 전에 작가가 이어 둔 두 카드는 기준 회차 시점으로는 묶이지 않는다. AI의 `read_world`와 같은 규칙).
      * 연결된 세계관이 없으면 Fork가 이어받는 원작 세계관([WorkWorldService.inheritedWorld], MCP `work_inherited_world`와 같은 읽기)을 싣고 `identity`는 그 응답의 관계에서 가려낸다. 둘 다 없으면 null이다.
      * 읽지 못하면 예외다: 읽지 못한 연결 세계관을 이어받는 세계관·관계 없는 세계관으로 대신하지 않는다.
