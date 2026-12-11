@@ -195,7 +195,7 @@
 
 타임아웃: Content↔World 연결 1s · 읽기 3s(일반), draft/inherited/public detail 12s, **초기 분석(analyze) 20s**(World→AI 12s보다 길어 World 오류가 먼저 도착), manuscript load/build 75s. Core 닉네임과 동일 계열.
 
-한계(고치지 않음): World 5xx는 Content가 그대로 통과한다(502로 덮지 않음). `WorkWorldService` 재연결은 prior 읽기와 marker·두 번째 트랜잭션 사이에 prior를 다시 보지 않아 경합 시 marker를 건너뛸 수 있다. WorldPort 구축 완료 통지 뒤 후속 업데이트 접수 실패는 로그만 남긴다(원래도 결과 코드 로그, 다음 발행이 다시 접수; 연결 실패만 새 경로).
+한계(고치지 않음): World 5xx는 Content가 그대로 통과한다(502로 덮지 않음). `WorkWorldService` 재연결은 prior 읽기와 marker·두 번째 트랜잭션 사이에 prior를 다시 보지 않아 경합 시 marker를 건너뛸 수 있다. WorldPort 구축 완료 통지 뒤 후속 업데이트 접수 실패는 로그만 남긴다(원래도 결과 코드 로그, 다음 발행이 다시 접수; 연결 실패만 새 경로). `SampleWorldSeeder`가 Content 예약 목록 GET에 실패하면 빈 집합으로 넘어가 ensure를 건너뛰고, 프로세스 재기동(다음 `ApplicationReadyEvent`) 전까지 재시도하지 않는다 — 장르·확장 시더의 리소스/외부 읽기 실패와 같은 수준이다.
 
 ---
 

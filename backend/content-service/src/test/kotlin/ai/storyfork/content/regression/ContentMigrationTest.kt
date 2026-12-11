@@ -125,8 +125,8 @@ class ContentMigrationTest {
         // Same sample owner and tag id, different local value: the sample row must not overwrite it.
         jdbc.update("INSERT INTO member(id) VALUES ('b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44')")
         jdbc.update("INSERT INTO setting_tag(id,owner_id,name) VALUES ('d33a36b6-5c8e-3862-9ad2-ca287e55889c','b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44','keep local')")
-        // V16부터 content_event_outbox 멱등 키 V53까지 적용된다(V24는 결번, V32~V35는 다른 열린 PR 몫).
-        assertEquals(33,flyway.migrate().migrationsExecuted)
+        // V16부터 content_event_outbox 멱등 키 V54까지 적용된다(V24는 결번, V32~V35는 다른 열린 PR 몫).
+        assertEquals(34,flyway.migrate().migrationsExecuted)
         assertEquals("keep local", jdbc.queryForObject("SELECT name FROM setting_tag WHERE id='d33a36b6-5c8e-3862-9ad2-ca287e55889c'", String::class.java))
         assertEquals(11, jdbc.queryForObject("SELECT count(*) FROM work", Int::class.java))
     }

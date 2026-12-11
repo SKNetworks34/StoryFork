@@ -96,12 +96,14 @@ class InternalWorldStudioServiceD7Test {
         `when`(events.save(request)).thenThrow(EventSaveFailure(true, 422))
         `when`(worlds.lockLive(worldId)).thenReturn(world)
         `when`(worlds.saveAndFlush(world)).thenReturn(world)
-        assertThrows(ContentFailure::class.java) {
+        val error = assertThrows(ContentFailure::class.java) {
             service.saveEventOrRevert(worldId, true, request, attemptA)
         }
         assertEquals(false, world.restricted)
         assertEquals(attemptC, world.restrictionChangeId)
         assertEquals("world-restriction:$worldId:unrestricted:2", world.restrictionNotifyKey)
+        assertTrue(error.message!!.contains("유지"), error.message)
+        assertTrue(!error.message!!.contains("취소"), error.message)
     }
 
     @Test fun `success on second attempt stops retrying`() {

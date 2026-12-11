@@ -5,10 +5,12 @@ import ai.storyfork.content.world.service.dto.PublicWorldSearchEntry
 import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import java.net.SocketTimeoutException
 import java.util.UUID
+import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -18,25 +20,29 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers.queryPa
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withRawStatus
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
-import org.hamcrest.Matchers.startsWith
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestTemplate
+import org.springframework.web.util.DefaultUriBuilderFactory
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 
+/** MockRestServiceServer만 쓴다(Spring 컨텍스트·소켓 없음). CI 규칙은 MockRestServiceServer를 integrationTest로 둔다. */
 class HttpWorldPortClientTest {
     private val mapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
-    private val template = RestTemplate()
     private lateinit var server: MockRestServiceServer
     private lateinit var studio: HttpWorldStudioClient
     private lateinit var publicWorlds: HttpPublicWorldClient
     private lateinit var builds: HttpManuscriptBuildClient
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     fun setUp() {
-        server = MockRestServiceServer.createServer(template)
-        val rest = RestClient.builder(template).baseUrl("http://world.test").build()
+        // production RestClient(Boot)와 같이 TEMPLATE_AND_VALUES로 쿼리 값을 인코딩한다.
+        val factory = DefaultUriBuilderFactory("http://world.test").also {
+            it.encodingMode = DefaultUriBuilderFactory.EncodingMode.TEMPLATE_AND_VALUES
+        }
+        val builder = RestClient.builder().uriBuilderFactory(factory).baseUrl("http://world.test")
+        server = MockRestServiceServer.bindTo(builder).build()
+        val rest = builder.build()
         studio = HttpWorldStudioClient(rest, rest)
         publicWorlds = HttpPublicWorldClient(rest, rest)
         builds = HttpManuscriptBuildClient(rest)
@@ -120,16 +126,22 @@ class HttpWorldPortClientTest {
     @Test fun `list and cards encode braces plus and hangul search queries as variables`() {
         val pageJson = """{"items":[],"page":0,"size":24,"total":0}"""
         val cardJson = """{"items":[],"page":0,"size":24,"total":0}"""
-        for (q in listOf("{name}", "A+B", "한글")) {
+        // MockRestRequestMatchers는 인코딩된 쿼리 문자열과 비교한다(Spring 7.0.8).
+        val encoded = mapOf(
+            "{name}" to "%7Bname%7D",
+            "A+B" to "A%2BB",
+            "한글" to "%ED%95%9C%EA%B8%80",
+        )
+        for ((q, expected) in encoded) {
             server.expect(requestTo(startsWith("http://world.test/internal/v1/content-port/public-worlds?")))
                 .andExpect(method(HttpMethod.GET))
-                .andExpect(queryParam("q", q))
+                .andExpect(queryParam("q", expected))
                 .andExpect(queryParam("withRelations", "false"))
                 .andRespond(withSuccess(pageJson, MediaType.APPLICATION_JSON))
             assertEquals(0, publicWorlds.list(null, q, null, null, false).total)
             server.expect(requestTo(startsWith("http://world.test/internal/v1/content-port/public-worlds/cards?")))
                 .andExpect(method(HttpMethod.GET))
-                .andExpect(queryParam("q", q))
+                .andExpect(queryParam("q", expected))
                 .andRespond(withSuccess(cardJson, MediaType.APPLICATION_JSON))
             assertEquals(0, publicWorlds.cards(q, null, null).total)
         }

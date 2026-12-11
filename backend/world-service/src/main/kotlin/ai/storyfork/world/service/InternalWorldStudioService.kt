@@ -103,10 +103,14 @@ class InternalWorldStudioService(
             } catch (e: EventSaveFailure) {
                 if (e.definitive) {
                     if (changeId != null) {
-                        revertRestrictionIfCurrent(
+                        val reverted = revertRestrictionIfCurrent(
                             worldId, changeId, previous, previousChangeId, previousChangedAt, previousNotifyKey,
                         )
-                        throw ContentFailure(e.status ?: 400, "알림 저장이 거절되어 제한 변경을 취소했습니다.")
+                        throw ContentFailure(
+                            e.status ?: 400,
+                            if (reverted) "알림 저장이 거절되어 제한 변경을 취소했습니다."
+                            else "알림 저장이 거절되어 제한은 유지됐습니다.",
+                        )
                     }
                     throw ContentFailure(e.status ?: 400, "알림 저장이 거절되어 제한은 유지됐습니다.")
                 }
@@ -124,7 +128,8 @@ class InternalWorldStudioService(
         previousChangeId: UUID?,
         previousChangedAt: Instant?,
         previousNotifyKey: String?,
-    ) {
+    ): Boolean {
+        var reverted = false
         transaction.execute {
             val world = worlds.lockLive(worldId) ?: return@execute
             if (world.restrictionChangeId != changeId) return@execute
@@ -133,7 +138,9 @@ class InternalWorldStudioService(
             world.restrictionChangedAt = previousChangedAt
             world.restrictionNotifyKey = previousNotifyKey
             worlds.saveAndFlush(world)
+            reverted = true
         }
+        return reverted
     }
 
     private fun clearNotifyKey(worldId: UUID, notifyKey: String, changeId: UUID?) {

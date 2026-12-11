@@ -7,6 +7,8 @@ import java.util.UUID
 /** Content world-port 대역. 고정 JSON만 답하고 X-World-Service-Token이 틀리면 401. */
 class ContentWorldPortFixture(
     private val token: String = "world-service-test-token-at-least-32-chars",
+    /** GET /sample-world-reservations 응답. null이면 404. */
+    var sampleReservationsJson: String? = "[]",
 ) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/internal/v1/world-port") { exchange ->
@@ -23,6 +25,7 @@ class ContentWorldPortFixture(
                     path.matches(Regex("/genres/[^/]+/active")) -> """{"active":false}"""
                     path == "/works/last-published" || path.startsWith("/works/last-published") -> "{}"
                     path == "/works/with-cover" || path.startsWith("/works/with-cover") -> "[]"
+                    path == "/sample-world-reservations" && exchange.requestMethod == "GET" -> sampleReservationsJson
                     path == "/events" && exchange.requestMethod == "POST" ->
                         """{"id":"${UUID.randomUUID()}","created":true}"""
                     else -> null
