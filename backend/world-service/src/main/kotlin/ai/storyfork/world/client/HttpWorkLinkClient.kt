@@ -4,6 +4,7 @@ import ai.storyfork.world._common.exception.ContentFailure
 import ai.storyfork.world.client.dto.WorkWorldLinkResponse
 import java.util.UUID
 import org.springframework.core.ParameterizedTypeReference
+import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
 
@@ -35,16 +36,27 @@ class HttpWorkLinkClient(private val client: RestClient) : WorkLinkClient {
 
     private fun <T> call(block: () -> T): T = try {
         block()
+    } catch (e: ResourceAccessException) {
+        throw contentPortFailure(e)
     } catch (e: RestClientResponseException) {
-        throw mapStatus(e.statusCode.value(), e.responseBodyAsString)
+        mapStatus(e.statusCode.value(), e.responseBodyAsString)
     }
 }
 
+/** Content 연결 실패·타임아웃은 502. 서비스 토큰 401/403도 사용자에게 넘기지 않고 502. */
+internal fun contentPortFailure(error: ResourceAccessException): Nothing =
+    throw ContentFailure(502, "Content 연동에 실패했습니다.")
+
 internal fun mapStatus(status: Int, body: String?): Nothing {
-    val detail = body?.takeIf { it.isNotBlank() } ?: when (status) {
+    val mapped = when (status) {
+        401, 403 -> 502
+        else -> status
+    }
+    val detail = body?.takeIf { it.isNotBlank() && mapped == status } ?: when (mapped) {
         404 -> "찾을 수 없습니다."
         409 -> "충돌이 발생했습니다."
+        502 -> "Content 연동에 실패했습니다."
         else -> "Content 연동에 실패했습니다."
     }
-    throw ContentFailure(status, detail)
+    throw ContentFailure(mapped, detail)
 }

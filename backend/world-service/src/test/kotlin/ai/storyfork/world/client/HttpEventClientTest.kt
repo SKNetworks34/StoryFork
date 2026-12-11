@@ -43,6 +43,20 @@ class HttpEventClientTest {
         assertEquals(422, error.status)
     }
 
+    @Test fun `401 is transient service-token failure`() {
+        server.expect(requestTo("http://content.test/internal/v1/world-port/events")).andRespond(withRawStatus(401))
+        val error = assertThrows(EventSaveFailure::class.java) { client.save(request) }
+        assertFalse(error.definitive)
+        assertEquals(401, error.status)
+    }
+
+    @Test fun `403 is transient service-token failure`() {
+        server.expect(requestTo("http://content.test/internal/v1/world-port/events")).andRespond(withRawStatus(403))
+        val error = assertThrows(EventSaveFailure::class.java) { client.save(request) }
+        assertFalse(error.definitive)
+        assertEquals(403, error.status)
+    }
+
     @Test fun `5xx is transient failure`() {
         server.expect(requestTo("http://content.test/internal/v1/world-port/events")).andRespond(withRawStatus(503))
         val error = assertThrows(EventSaveFailure::class.java) { client.save(request) }

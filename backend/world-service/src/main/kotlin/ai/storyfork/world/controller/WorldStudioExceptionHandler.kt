@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 @RestControllerAdvice(assignableTypes = [
     WorldStudioController::class, InitialWorldAnalysisController::class, InitialWorldApplicationController::class,
     WorldReviewController::class, WorldDocFillController::class, ManuscriptBuildController::class,
+    InternalWorldStudioPortController::class, InternalPublicWorldPortController::class, InternalManuscriptBuildPortController::class,
 ])
 class WorldStudioExceptionHandler {
     @ExceptionHandler(ai.storyfork.world.service.InitialWorldReviewConflict::class)

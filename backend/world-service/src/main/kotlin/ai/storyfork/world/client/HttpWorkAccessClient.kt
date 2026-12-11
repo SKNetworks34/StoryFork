@@ -6,6 +6,7 @@ import ai.storyfork.world.client.dto.PublishedEpisodeListResponse
 import ai.storyfork.world.client.dto.WorkAccessResult
 import java.util.UUID
 import org.springframework.core.ParameterizedTypeReference
+import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
 
@@ -100,6 +101,8 @@ class HttpWorkAccessClient(private val client: RestClient) : WorkAccessClient {
 
     private fun <T> call(block: () -> T): T = try {
         block()
+    } catch (e: ResourceAccessException) {
+        throw contentPortFailure(e)
     } catch (e: RestClientResponseException) {
         mapStatus(e.statusCode.value(), e.responseBodyAsString)
     }

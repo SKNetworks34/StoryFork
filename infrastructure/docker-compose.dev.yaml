@@ -179,6 +179,12 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
     environment:
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
@@ -221,6 +227,9 @@ services:
     platform: linux/amd64
     labels: *cd-labels
     logging: *logging
+    depends_on:
+      content-service:
+        condition: service_healthy
     environment:
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
       CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:?Set CONTENT_WORLD_SERVICE_TOKEN}
@@ -235,7 +244,7 @@ services:
       CONTENT_SERVICE_BASE_URL: ${CONTENT_SERVICE_BASE_URL:-http://content-service:8081}
       AI_SERVICE_BASE_URL: ${AI_SERVICE_BASE_URL:-http://ai-service:8000}
       ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:?Set ATTACHMENT_S3_BUCKET}
-      ATTACHMENT_S3_ENDPOINT: ${ATTACHMENT_S3_ENDPOINT:-}
+      ATTACHMENT_S3_ENDPOINT: ${ATTACHMENT_S3_ENDPOINT:-http://minio:9000}
 
 
   web:

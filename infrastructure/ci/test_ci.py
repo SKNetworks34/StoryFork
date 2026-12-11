@@ -1000,6 +1000,33 @@ class ConfigurationTest(unittest.TestCase):
             self.assertIn(line, world)
             self.assertIn(line, content)
 
+    def test_dev_world_minio_endpoint_matches_content(self):
+        # world와 content가 같은 MinIO를 쓰도록 기본값을 http://minio:9000으로 맞춘다.
+        dev = read('infrastructure/docker-compose.dev.yaml')
+        world = service_block(dev, 'world-service')
+        content = service_block(dev, 'content-service')
+        self.assertIn('ATTACHMENT_S3_ENDPOINT: http://minio:9000', content)
+        self.assertRegex(world, r'ATTACHMENT_S3_ENDPOINT: \$\{ATTACHMENT_S3_ENDPOINT:-http://minio:9000\}')
+
+    def test_world_waits_for_content_healthy_before_jpa_validate(self):
+        # world는 Flyway off·JPA validate라 Content 마이그레이션(healthy) 뒤에 기동한다.
+        health = 'GET /api/v1/health HTTP/1.0'
+        for path in (
+            'infrastructure/docker-compose.yaml',
+            'infrastructure/docker-compose.local.yaml',
+            'infrastructure/docker-compose.dev.yaml',
+            'infrastructure/docker-compose.prod.yaml',
+            'infrastructure/docker-compose.demo.yaml',
+        ):
+            text = read(path)
+            content = service_block(text, 'content-service')
+            world = service_block(text, 'world-service')
+            with self.subTest(compose=path):
+                self.assertIn('healthcheck:', content)
+                self.assertIn(health, content)
+                self.assertIn('8081', content)
+                self.assertIn('content-service:\n        condition: service_healthy', world)
+
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()

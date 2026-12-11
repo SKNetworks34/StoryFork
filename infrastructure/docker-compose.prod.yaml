@@ -61,6 +61,12 @@ services:
   content-service:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-content-service:main
     platform: linux/amd64
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
     environment:
       DATABASE_URL: ${CONTENT_DATABASE_URL:?Set CONTENT_DATABASE_URL to the external PostgreSQL JDBC URL}
       DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}
@@ -91,6 +97,9 @@ services:
   world-service:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-world-service:main
     platform: linux/amd64
+    depends_on:
+      content-service:
+        condition: service_healthy
     environment:
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
       CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:?Set CONTENT_WORLD_SERVICE_TOKEN}
