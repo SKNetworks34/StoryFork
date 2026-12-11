@@ -105,6 +105,8 @@ services:
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:-}
       # Operations → Core/Content 내부 API 자격. 비어 있으면 운영 호출을 거절한다.
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:-}
+      # World → Core verify·닉네임. 비어 있으면 World 호출을 거절한다.
+      WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:-}
       AI_SERVICE_BASE_URL: http://ai-service:8000
       AI_SERVICE_CONNECT_TIMEOUT: ${AI_SERVICE_CONNECT_TIMEOUT:-1s}
       AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-12s}

@@ -15,26 +15,35 @@ class ContentServiceCredentialTest {
     private val members = mock(MemberRepository::class.java)
     private val content = "test-only-service-credential-32-bytes"
     private val operations = "test-only-operations-credential-32-bytes"
+    private val world = "test-only-world-service-credential-32b"
 
     @Test fun `empty configuration missing header wrong service token and user bearer never authenticate a service`() {
-        assertFalse(AuthVerificationService(members, "", "").isTrusted(content, content))
-        assertFalse(AuthVerificationService(members, "short", "short").isTrusted("short", "short"))
-        val service = AuthVerificationService(members, content, operations)
+        assertFalse(AuthVerificationService(members, "", "", "").isTrusted(content, content))
+        assertFalse(AuthVerificationService(members, "short", "short", "short").isTrusted("short", "short"))
+        assertFalse(AuthVerificationService(members, "short", "short", "short").isWorld("short"))
+        val service = AuthVerificationService(members, content, operations, world)
         for (input in listOf(null, "", "wrong", "Bearer $content")) {
             assertFalse(service.isTrusted(input, null))
             assertFalse(service.isTrusted(null, input))
             assertFalse(service.isOperations(input))
+            assertFalse(service.isWorld(input))
         }
         assertTrue(service.isTrusted(content, null))
         assertTrue(service.isTrusted("wrong", operations))
         assertTrue(service.isOperations(operations))
+        assertTrue(service.isWorld(world))
         // Content credential is limited to verify; operations-only APIs never accept it.
         assertFalse(service.isOperations(content))
         assertFalse(service.isTrusted(operations, content))
+        assertFalse(service.isWorld(content))
+        assertFalse(service.isOperations(world))
+        // 비어 있거나 32자 미만 WORLD_SERVICE_TOKEN은 거절한다.
+        assertFalse(AuthVerificationService(members, content, operations, "").isWorld(world))
+        assertFalse(AuthVerificationService(members, content, operations, "too-short-world-token").isWorld("too-short-world-token"))
     }
 
     @Test fun `only an existing unrestricted member with a canonical UUID subject is verified with its role`() {
-        val service = AuthVerificationService(members, "", "")
+        val service = AuthVerificationService(members, "", "", "")
         val admin = AuthMember(UUID.randomUUID(), "admin@example.test", "hash", "admin", operator = true)
         `when`(members.findById(admin.id)).thenReturn(Optional.of(admin))
         val verified = service.verify(admin.id.toString())

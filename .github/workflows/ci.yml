@@ -32,6 +32,7 @@ env:
   AUTH_COOKIE_SECURE: "false"
   INTERNAL_TOKEN: ci-test-only-internal-token
   CONTENT_CORE_AUTH_TOKEN: ci-content-core-auth-only-0123456789abcdef
+  WORLD_SERVICE_TOKEN: ci-world-service-auth-only-0123456789abcdef
   NEO4J_PASSWORD: ci-test-only-graph
   CORE_RABBITMQ_PASSWORD: ci-test-only-broker
   OPERATIONS_SERVICE_TOKEN: ci-test-only-operations-token
