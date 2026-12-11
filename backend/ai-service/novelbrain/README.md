@@ -13,8 +13,8 @@ novelbrain @ git+https://github.com/SKNetworks34/StoryFork@novelbrain-v0.1.0#sub
 E5 ONNX 로더를 쓰려면 optional extra:
 
 ```text
-pip install 'novelbrain[e5]'
-# 또는: uv add --optional e5 …
+uv add 'novelbrain[e5] @ git+https://github.com/SKNetworks34/StoryFork@novelbrain-v0.1.0#subdirectory=backend/ai-service/novelbrain'
+# 또는: pip install 'novelbrain[e5] @ git+https://github.com/SKNetworks34/StoryFork@novelbrain-v0.1.0#subdirectory=backend/ai-service/novelbrain'
 ```
 
 ## 공개 API

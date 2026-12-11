@@ -950,7 +950,7 @@ def test_context_orders_settings_inside_the_budget_by_cosine_only_when_asked(fak
     rows = [{'number': 1, 'versionId': 'v1', 'title': '1화', 'body': 'needle 하나.\n\nneedle 둘.'}]
     passages, published, _ = word_passages('small-work', rows, 2, 'needle', False)
     world = _small_cosine_world()
-    plain = select_context(world, 2, 'needle', 60_000, passages, None, published=published)
+    plain = select_context(world, 2, 'needle', 60_000, passages, None, encoder=encoder, published=published)
     assert [item['ref'] for item in plain[0]] == ['card:a', 'card:b', 'card:c', 'relation:r'] and encoder.calls == []
     ranked = select_context(world, 2, 'needle', 60_000, passages, None, rank_settings=True, encoder=encoder, published=published)
     assert [item['ref'] for item in ranked[0]] == ['card:c', 'card:b', 'relation:r', 'card:a']

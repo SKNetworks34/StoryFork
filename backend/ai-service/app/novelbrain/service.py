@@ -11,9 +11,9 @@ from app.story_qa.models import Excerpt
 from app.novelbrain.models import RecallItem, RecallResult, WorldSnapshot, world_snapshot
 from novelbrain import core as _core
 from novelbrain.core import (  # noqa: F401 — 호출자·테스트 re-export
-    SETTINGS_TRIMMED, _MANUSCRIPTS, _RUN, _as_of, _bm25_build, _bm25_score, _covers, _documents, _fold, _graph,
+    SETTINGS_TRIMMED, _MANUSCRIPTS, _RUN, _as_of, _bm25_build, _bm25_score, _documents, _fold, _graph,
     _latest_manuscript, _mention_pattern, _paragraphs,
-    bm25_rank, episode_settings, filter_for_character, manuscript_passages, ppr, relation_text, rrf,
+    bm25_rank, episode_settings, filter_for_character, ppr, relation_text, rrf,
     seed_cards, select_context, tokenize, word_passages,
 )
 
@@ -161,10 +161,7 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
                 latest = _latest_manuscript(raw if isinstance(raw, list) else [], episode)
                 if latest is not None:
                     passages, anchor = [latest, *passages], latest
-    try:
-        snapshot = world if isinstance(world, WorldSnapshot) else world_snapshot(world, episode) if isinstance(world, dict) else None
-    except ValueError:
-        raise
+    snapshot = world if isinstance(world, WorldSnapshot) else world_snapshot(world, episode) if isinstance(world, dict) else None
     return select_context(snapshot, episode, query, budget, passages, anchor, measure=measure,
                           rank_settings=rank_settings, encoder=_STORY_ENCODER, search_gap=search_gap,
                           published=published)

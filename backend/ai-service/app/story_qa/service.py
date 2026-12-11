@@ -11,7 +11,7 @@ from app import agent_runtime, tracing
 from app.story_qa import agent
 from app.story_qa.errors import StoryQaFailure
 from app.story_qa.models import AnswerRequest, AnswerResponse, EmbeddingRequest, EmbeddingResponse
-from novelbrain.e5 import E5Encoder, FILES, MODEL, ONNX_FILE, REVISION  # noqa: F401 — 호출자·평가 스크립트 re-export
+from novelbrain.e5 import E5Encoder, FILES, MODEL, REVISION  # noqa: F401 — 호출자·평가 스크립트 re-export
 
 NO_WORLD = '이 작품에 연결된 세계관이 없어 설정·관계는 확인하지 못했어요. 작품 관리의 세계관 탭에서 원고로 세계관을 만들거나 내 세계관을 연결할 수 있어요.'
 BAD_WORLD = 'Content 세계관 응답을 확인할 수 없습니다.'

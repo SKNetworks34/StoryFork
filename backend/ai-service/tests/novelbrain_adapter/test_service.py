@@ -223,6 +223,16 @@ def test_ranked_reports_missing_model_directory(monkeypatch):
     assert failure.value.status == 503
 
 
+def test_context_rank_settings_needs_no_model_when_there_are_no_settings(monkeypatch):
+    from app.story_qa import service as story_qa
+
+    monkeypatch.delenv('MANUSCRIPT_EMBEDDING_MODEL_DIR', raising=False)
+    story_qa.get_encoder.cache_clear()
+    assert context('empty-work', 2, '질문', 60_000, world=None, manuscripts=None, rank_settings=True) == ([], [], [], {'published': 0, 'world': False})
+    blank = WorldSnapshot(worldId='blank', episode=2, cards=[Card(id='x', cardType='location', title='빈', text='')], relations=[])
+    assert [item['ref'] for item in context('empty-work', 2, '질문', 60_000, world=blank, manuscripts=None, rank_settings=True)[0]] == ['card:x']
+
+
 def test_context_adds_the_latest_episode_tail_when_search_misses_it(monkeypatch):
     from app.content_mcp import service as content_mcp
     from app.retrieval import service as retrieval
