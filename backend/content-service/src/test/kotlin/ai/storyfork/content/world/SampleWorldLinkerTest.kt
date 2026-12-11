@@ -47,7 +47,7 @@ class SampleWorldLinkerTest {
 
     init {
         `when`(access.own(workId, owner.toString())).thenReturn(WorkAccessResult(workId, owner.toString(), "", "", 0, workId, "public", true, true, null))
-        `when`(access.findById(workId)).thenReturn(Optional.of(work))
+        `when`(access.worldStudioId(workId)).thenReturn(null)
         `when`(legacy.read(workId, owner.toString())).thenReturn(legacyView)
         `when`(legacyView.revision).thenReturn(0)
         `when`(em.find(StudioWorld::class.java, id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(studio)
@@ -57,11 +57,12 @@ class SampleWorldLinkerTest {
     }
 
     @Test fun `only the untouched saved sample is linked under work and studio locks`() {
+        doAnswer { work.worldStudioId = id; null }.`when`(access).recordSampleWorldLink(workId, id)
         assertTrue(linker.link(sample, inputHash, revision))
         assertEquals(id, work.worldStudioId)
         verify(em).find(StudioWorld::class.java, id, LockModeType.PESSIMISTIC_WRITE)
         verify(em).persist(any(SampleSeedCompletion::class.java))
-        verify(access).saveAndFlush(work)
+        verify(access).recordSampleWorldLink(workId, id)
     }
 
     @Test fun `a work or legacy setting changed by its owner is left unlinked`() {
@@ -70,25 +71,26 @@ class SampleWorldLinkerTest {
         `when`(access.own(workId, owner.toString())).thenReturn(WorkAccessResult(workId, owner.toString(), "", "", 0, workId, "public", true, true, null))
         `when`(legacyView.revision).thenReturn(1)
         assertFalse(linker.link(sample, inputHash, revision))
-        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
+        verify(access, never()).recordSampleWorldLink(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(UUID::class.java) ?: id)
     }
 
     @Test fun `a concurrent connection or changed studio content is not replaced`() {
-        val other = UUID.randomUUID();work.worldStudioId = other
+        val other = UUID.randomUUID()
+        `when`(access.worldStudioId(workId)).thenReturn(other)
         assertFalse(linker.link(sample, inputHash, revision))
-        work.worldStudioId = null;draft.draftRevision++
+        `when`(access.worldStudioId(workId)).thenReturn(null);draft.draftRevision++
         assertFalse(linker.link(sample, inputHash, revision))
         draft.draftRevision--;studio.ownerMetadataVersion++
         assertFalse(linker.link(sample, inputHash, revision))
         assertNull(work.worldStudioId)
-        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
+        verify(access, never()).recordSampleWorldLink(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(UUID::class.java) ?: id)
     }
 
     @Test fun `an owner unlink after a successful seed is not reversed on restart`() {
         `when`(em.find(SampleSeedCompletion::class.java, id)).thenReturn(SampleSeedCompletion(id))
         assertFalse(linker.link(sample, inputHash, revision))
         assertNull(work.worldStudioId)
-        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
+        verify(access, never()).recordSampleWorldLink(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(UUID::class.java) ?: id)
     }
 
     @Test fun `a manual connection made while the seeder waits for the world lock wins`() {
@@ -97,7 +99,7 @@ class SampleWorldLinkerTest {
         `when`(em.find(StudioWorld::class.java, id, LockModeType.PESSIMISTIC_WRITE)).thenAnswer { locked = true; studio }
         assertFalse(linker.link(sample, inputHash, revision))
         assertNull(work.worldStudioId)
-        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
+        verify(access, never()).recordSampleWorldLink(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(UUID::class.java) ?: id)
     }
 
     @Test fun `manual connection records a marker that prevents a later automatic relink`() {
@@ -121,7 +123,7 @@ class SampleWorldLinkerTest {
     @Test fun `manual other-world connection then unlink must not relink the reserved sample`() {
         val other=UUID.randomUUID()
         val studios=mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java)
-        `when`(studios.findById(other)).thenReturn(Optional.of(StudioWorld(other,owner)))
+        `when`(studios.ownerSubject(other)).thenReturn(owner)
         val workAccess = mock(WorkAccessService::class.java)
         val works = mock(WorkRepository::class.java)
         val service=ai.storyfork.content.work.service.WorkWorldService(workAccess,works,mock(ai.storyfork.content.publication.service.PublicationService::class.java),
@@ -139,6 +141,6 @@ class SampleWorldLinkerTest {
             `when`(access.own(workId, owner.toString())).thenReturn(work)
             assertFalse(linker.link(sample, inputHash, revision))
         }
-        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
+        verify(access, never()).recordSampleWorldLink(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(UUID::class.java) ?: id)
     }
 }

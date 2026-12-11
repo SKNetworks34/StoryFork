@@ -12,9 +12,7 @@ import ai.storyfork.content.world.service.dto.WorldDraftResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
 import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
-import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository
-import java.util.Optional
 import java.util.UUID
 import org.springframework.stereotype.Component
 
@@ -25,8 +23,10 @@ class LocalWorldStudioClient(
     private val studios: StudioWorldRepository,
     private val covers: WorldCoverService,
 ) : WorldStudioClient {
-    override fun findById(id: UUID): Optional<StudioWorld> = studios.findById(id)
-    override fun worldCounts(): List<Array<Any>> = studios.worldCounts()
+    override fun ownerSubject(id: UUID): UUID? =
+        studios.findById(id).orElse(null)?.takeIf { it.deletedAt == null }?.ownerSubject
+    override fun worldCounts(): Map<String, Int> =
+        studios.worldCounts().associate { it[0] as String to (it[1] as Number).toInt() }
     override fun list(subject: UUID): List<WorldStudioSummaryResponse> = studio.list(subject)
     override fun create(subject: UUID, request: CreateWorldRequest): WorldDraftResponse = studio.create(subject, request)
     override fun edit(worldId: UUID, subject: UUID, request: EditWorldDraftRequest, summary: Boolean): WorldDraftResponse =

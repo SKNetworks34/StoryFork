@@ -1,9 +1,10 @@
 package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
-import ai.storyfork.content.interest.entity.ContentEventOutboxEntity
 import ai.storyfork.content.world.client.EventClient
 import ai.storyfork.content.world.client.WorkLinkClient
+import ai.storyfork.content.world.client.dto.ContentEventRequest
+import ai.storyfork.content.world.client.dto.ContentEventResponse
 import ai.storyfork.content.world.controller.InternalWorldStudioController
 import ai.storyfork.content.world.service.InternalWorldStudioService
 import ai.storyfork.content.world.service.dto.OperationsWorldResponse
@@ -62,6 +63,9 @@ class WorldRestrictionTest {
             `when`(content.find(WorldDraft::class.java, row.id)).thenReturn(WorldDraft(row.id, draft))
         }
         `when`(links.linkedWorkIds(listOf(row.id))).thenReturn(emptyMap())
+        `when`(outbox.save(any(ContentEventRequest::class.java) ?: ContentEventRequest(null, "", "", "", ""))).thenAnswer {
+            ContentEventResponse(UUID.randomUUID(), true)
+        }
     }
 
     private fun failure(block: () -> Unit) = assertThrows(ContentFailure::class.java, block)
@@ -106,7 +110,7 @@ class WorldRestrictionTest {
         verifyNoInteractions(links, outbox)
     }
 
-    private fun saved() = mockingDetails(outbox).invocations.filter { it.method.name == "save" }.map { it.arguments[0] as ContentEventOutboxEntity }
+    private fun saved() = mockingDetails(outbox).invocations.filter { it.method.name == "save" }.map { it.arguments[0] as ContentEventRequest }
 
     @Test fun `restrict and unrestrict record world-restricted and world-unrestricted events`() {
         val revisionId = UUID.randomUUID()
@@ -119,12 +123,13 @@ class WorldRestrictionTest {
         service.restrict(row.id, false)
 
         val events = saved()
-        assertNotEquals(events[0].id, events[1].id)
         assertEquals(listOf("content.operator.world-restricted", "content.operator.world-unrestricted"), events.map { it.type })
-        assertEquals(listOf(row.ownerSubject.toString(), row.ownerSubject.toString()), events.map { it.recipientId })
-        assertEquals(listOf("world" to row.id.toString(), "world" to row.id.toString()), events.map { it.targetType to it.targetId })
+        assertEquals(listOf(row.ownerSubject.toString(), row.ownerSubject.toString()), events.map { it.recipientMemberId })
+        assertEquals(listOf("world" to row.id.toString(), "world" to row.id.toString()), events.map { it.resourceType to it.resourceId })
         assertEquals(listOf("용의 땅", "용의 땅"), events.map { it.detailTitle })
         assertEquals(listOf(null, null), events.map { it.detailEpisode })
+        assertTrue(events[0].idempotencyKey!!.matches(Regex("world-restriction:${row.id}:restricted:\\d+")))
+        assertTrue(events[1].idempotencyKey!!.matches(Regex("world-restriction:${row.id}:unrestricted:\\d+")))
     }
 
     @Test fun `an unchanged flag does not write an outbox event`() {
@@ -133,13 +138,13 @@ class WorldRestrictionTest {
 
         assertTrue(service.restrict(row.id, true).restricted)
 
-        verify(outbox, never()).save(any(ContentEventOutboxEntity::class.java) ?: ContentEventOutboxEntity())
+        verify(outbox, never()).save(any(ContentEventRequest::class.java) ?: ContentEventRequest(null, "", "", "", ""))
     }
 
     @Test fun `a failed outbox save throws and is not swallowed`() {
         val row = world()
         live(row, draft = "용의 땅")
-        `when`(outbox.save(any(ContentEventOutboxEntity::class.java) ?: ContentEventOutboxEntity())).thenThrow(IllegalStateException("outbox down"))
+        `when`(outbox.save(any(ContentEventRequest::class.java) ?: ContentEventRequest(null, "", "", "", ""))).thenThrow(IllegalStateException("outbox down"))
 
         val failure = assertThrows(IllegalStateException::class.java) { service.restrict(row.id, true) }
         assertEquals("outbox down", failure.message)
@@ -164,7 +169,7 @@ class WorldRestrictionTest {
         assertTrue(row.restricted)
         assertEquals(listOf("content.operator.world-restricted"), saved().map { it.type })
         inOrder(outbox, contentManager, links).apply {
-            verify(outbox).save(any(ContentEventOutboxEntity::class.java) ?: ContentEventOutboxEntity())
+            verify(outbox).save(any(ContentEventRequest::class.java) ?: ContentEventRequest(null, "", "", "", ""))
             verify(contentManager).commit(any())
             verify(links).linkedWorkIds(listOf(row.id))
         }

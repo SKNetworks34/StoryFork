@@ -2,7 +2,6 @@ package ai.storyfork.content.worldclient
 
 import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildService
-import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
 import java.util.UUID
@@ -17,32 +16,27 @@ import org.mockito.Mockito.`when`
 class LocalManuscriptBuildClientTest {
     private val build = mock(ManuscriptBuildService::class.java)
     private val client = LocalManuscriptBuildClient(build)
-    private val world = UUID.randomUUID()
     private val subject = UUID.randomUUID()
-    private val request = ManuscriptBuildRequest(world, "k", true)
-    private val status = mock(ManuscriptBuildResponse::class.java)
+    private val id = UUID.randomUUID()
+    private val request = ManuscriptBuildRequest(UUID.randomUUID(), "key", true)
     private val input = mock(ManuscriptBuildInput::class.java)
+    private val status = mock(ManuscriptBuildResponse::class.java)
 
     @Test
-    fun `every method delegates with the same arguments and returns the same result`() {
-        val excluded = setOf(ManuscriptBuildVersion(1, "v"))
-        `when`(build.matches("id", subject, request)).thenReturn(true)
-        `when`(build.status(world, subject)).thenReturn(status)
-        `when`(build.freeze("w", subject.toString())).thenReturn(input)
-        `when`(build.freezeUpdate("w", excluded, null)).thenReturn(input)
-        assertTrue(client.matches("id", subject, request))
-        assertSame(status, client.status(world, subject))
-        assertSame(input, client.freeze("w", subject.toString()))
-        assertSame(input, client.freezeUpdate("w", excluded))
-        client.prepare(world, "w", subject, request, input)
-        client.prepareUpdate(world, "w", subject, request, input)
-        client.failQueued(world, subject, "AI_INTAKE_FAILED")
-        verify(build).matches("id", subject, request)
-        verify(build).status(world, subject)
-        verify(build).freeze("w", subject.toString())
-        verify(build).freezeUpdate("w", excluded, null)
-        verify(build).prepare(world, "w", subject, request, input)
-        verify(build).prepareUpdate(world, "w", subject, request, input)
-        verify(build).failQueued(world, subject, "AI_INTAKE_FAILED")
+    fun `delegates without freeze methods`() {
+        `when`(build.matches("w", subject, request)).thenReturn(true)
+        `when`(build.status(id, subject)).thenReturn(status)
+        assertTrue(client.matches("w", subject, request))
+        assertSame(status, client.status(id, subject))
+        client.requireEnabled()
+        client.failQueued(id, subject, "AI_INTAKE_FAILED")
+        client.prepare(id, "w", subject, request, input)
+        client.prepareUpdate(id, "w", subject, request, input)
+        verify(build).matches("w", subject, request)
+        verify(build).status(id, subject)
+        verify(build).requireEnabled()
+        verify(build).failQueued(id, subject, "AI_INTAKE_FAILED")
+        verify(build).prepare(id, "w", subject, request, input)
+        verify(build).prepareUpdate(id, "w", subject, request, input)
     }
 }

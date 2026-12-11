@@ -94,21 +94,7 @@ class ManuscriptBuildService(
     fun status(id:UUID,owner:UUID):ManuscriptBuildResponse? =
         if(!jobs.existsById(id)) null else tx { response(owned(id,owner)) }
 
-    private fun requireEnabled() { if(!enabled) throw ContentFailure(503,"초기 세계관 구축은 아직 활성화되지 않았습니다.") }
-
-    fun freeze(workId:String,owner:String):ManuscriptBuildInput {
-        requireEnabled()
-        return snapshot.read(workId,owner)
-    }
-
-    /**
-     * 이미 반영됐거나 재실행을 기다리는 [excluded] 버전을 제외하고 현재 발행본을 고정한다.
-     * 운영에서 발행본 변경에 대응하면 [only]로 기존 작업에 속한 회차만 고른다. 반영할 회차가 없으면 null이고 기능이 꺼져 있으면 503이다.
-     */
-    fun freezeUpdate(workId:String,excluded:Set<ManuscriptBuildVersion>,only:Set<Int>?=null):ManuscriptBuildInput? {
-        requireEnabled()
-        return snapshot.readPublished(workId) { number,versionId -> (only==null || number in only) && !excluded.blocks(number,versionId) }
-    }
+    fun requireEnabled() { if(!enabled) throw ContentFailure(503,"초기 세계관 구축은 아직 활성화되지 않았습니다.") }
 
     /** 접수한 업데이트 작업을 AI가 받지 못했다. 실행권이 없는 queued 작업만 실패로 끝내고 운영 재실행을 기다린다. */
     fun failQueued(id:UUID,owner:UUID,code:String)=execution.failQueued(id,owner,code)
@@ -123,7 +109,7 @@ class ManuscriptBuildService(
         val update=kind=="update"
         val work=access.own(workId,owner.toString())
         val requestHash=hash(listOf(workId,request.worldId.toString(),"$kind-build.v1",request.consent))
-        val linked=access.findById(workId).orElseThrow().worldStudioId
+        val linked=access.worldStudioId(workId)
         if(linked!=null && linked!=request.worldId) throw WorldConflict()
         if(update && linked==null) throw WorldConflict()
         if(worlds.findById(request.worldId).isEmpty) {
@@ -249,7 +235,7 @@ class ManuscriptBuildService(
             val artifact=results.findByJobIdAndKindAndEpisode(id,"payload",0)
             if(sourceChanged(job,frozen)) stale(id,owner,token,"SOURCE_CHANGED")
             val basis=basisOf(job)
-            if(access.findById(job.workId).orElseThrow().worldStudioId!=job.worldId) stale(id,owner,token,"WORLD_LINK_CHANGED")
+            if(access.worldStudioId(job.workId)!=job.worldId) stale(id,owner,token,"WORLD_LINK_CHANGED")
             val payload=mapper.convertValue(checkNotNull(artifact).content,ManuscriptLoadPayload::class.java)
             val identity=results.findByJobIdAndKindAndEpisode(id,"identity",0) ?: throw WorldConflict()
             val identityNode:tools.jackson.databind.JsonNode=mapper.valueToTree(identity.content)

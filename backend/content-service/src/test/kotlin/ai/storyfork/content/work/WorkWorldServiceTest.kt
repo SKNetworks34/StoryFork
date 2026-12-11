@@ -55,7 +55,7 @@ class WorkWorldServiceTest {
 
     /** 요청자가 가진 세계관과 작품 행이다. */
     private fun owned() {
-        `when`(studios.findById(world)).thenReturn(Optional.of(StudioWorld(world, UUID.fromString(owner))))
+        `when`(studios.ownerSubject(world)).thenReturn(UUID.fromString(owner))
         `when`(works.findById("work")).thenReturn(Optional.of(row))
     }
     private fun work(visibility: String = "public", restricted: Boolean = false, deleted: Boolean = false) =
@@ -127,11 +127,11 @@ class WorkWorldServiceTest {
         assertEquals(WorkWorldLinkResponse("work", null), service.link("work", owner, null))
 
         assertNull(row.worldStudioId)
-        verify(studios, times(1)).findById(world)
+        verify(studios, times(1)).ownerSubject(world)
     }
 
     @Test fun `a missing world or one owned by someone else is 404 before the work is touched`() {
-        `when`(studios.findById(world)).thenReturn(Optional.of(StudioWorld(world, UUID.randomUUID())))
+        `when`(studios.ownerSubject(world)).thenReturn(UUID.randomUUID())
 
         listOf(world, UUID.randomUUID()).forEach { assertEquals(404, failure { service.link("work", owner, it) }.status) }
 
@@ -139,7 +139,7 @@ class WorkWorldServiceTest {
     }
 
     @Test fun `a deleted world cannot be linked and is 404 before the work is touched`() {
-        `when`(studios.findById(world)).thenReturn(Optional.of(StudioWorld(world, UUID.fromString(owner), deletedAt = java.time.Instant.now())))
+        `when`(studios.ownerSubject(world)).thenReturn(null)
 
         assertEquals(404, failure { service.link("work", owner, world) }.status)
 

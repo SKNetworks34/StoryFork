@@ -1,9 +1,9 @@
 package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
-import ai.storyfork.content.interest.entity.ContentEventOutboxEntity
 import ai.storyfork.content.world.client.EventClient
 import ai.storyfork.content.world.client.WorkLinkClient
+import ai.storyfork.content.world.client.dto.ContentEventRequest
 import ai.storyfork.content.world.service.dto.OperationsWorldResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.WorldDraft
@@ -13,6 +13,7 @@ import ai.storyfork.content.world.studio.repository.WorldDraftRepository
 import ai.storyfork.content.world.studio.repository.WorldRevisionRepository
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
+import java.time.Instant
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
@@ -54,8 +55,14 @@ class InternalWorldStudioService(
             world.restricted = restricted
             val name = world.currentRevisionId?.let { content.find(WorldRevision::class.java, it) }?.name
                 ?: content.find(WorldDraft::class.java, world.id)?.name.orEmpty()
-            if (changed) outbox.save(ContentEventOutboxEntity(UUID.randomUUID(), if (restricted) WORLD_RESTRICTED else WORLD_UNRESTRICTED,
-                world.ownerSubject.toString(), "world", worldId.toString(), detailTitle = name.ifBlank { null }))
+            if (changed) outbox.save(ContentEventRequest(
+                idempotencyKey = "world-restriction:$worldId:${if (restricted) "restricted" else "unrestricted"}:${Instant.now().toEpochMilli()}",
+                type = if (restricted) WORLD_RESTRICTED else WORLD_UNRESTRICTED,
+                recipientMemberId = world.ownerSubject.toString(),
+                resourceType = "world",
+                resourceId = worldId.toString(),
+                detailTitle = name.ifBlank { null },
+            ))
             OperationsWorldResponse(world.id, world.ownerSubject, name, world.visibility, world.currentRevisionId != null, world.restricted, world.genre, null, world.createdAt)
         }
         return withLinks(listOf(view)).single()

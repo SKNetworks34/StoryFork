@@ -60,6 +60,7 @@
 | `AI_SERVICE_CONNECT_TIMEOUT` · `AI_SERVICE_READ_TIMEOUT` | `1s` · `12s` | | |
 | `AI_GENERATION_READ_TIMEOUT` | `75s` | | 생성·시뮬레이션 읽기 한도(공개 프록시 90초 안) |
 | `OPERATIONS_SERVICE_TOKEN` | 빈 값 | | 운영 내부 API 토큰(32자 이상). 비면 기동은 되지만 운영 내부 API는 403 |
+| `WORLD_SERVICE_TOKEN` | 빈 값 | | World → Content 포트(`/internal/v1/world-port/**`) 토큰(32자 이상). 비면 World 호출 403 |
 | `APP_CORS_ALLOWED_ORIGIN` | `http://localhost:5173` | | |
 | `ATTACHMENT_S3_BUCKET` · `ATTACHMENT_S3_REGION` · `ATTACHMENT_S3_ENDPOINT` | `storyfork-setting-attachments` · `AWS_REGION`(없으면 `us-east-1`) · 빈 값 | | [네이티브 Content 첨부 설정](../../infrastructure/README.md#네이티브-content-첨부-설정) |
 | `CORE_RABBITMQ_HOST` · `_PORT` · `_USER` · `_PASSWORD` | `localhost` · `5672` · 빈 값 | | 알림 사건 발행(Core와 같은 변수) |
@@ -101,6 +102,7 @@ flowchart LR
 | 보안 체인 | 경로 | 인증 |
 |---|---|---|
 | AI 내부 | `/internal/v1/ai/**`, `/internal/v1/preprocessing-jobs/*/progress` | `X-Internal-Token` = `INTERNAL_TOKEN`(가장 먼저 매칭) |
+| World 포트 | `/internal/v1/world-port/**` | `X-World-Service-Token` = `WORLD_SERVICE_TOKEN`. 미설정·짧음·불일치 403 |
 | 운영 내부 | 그 밖의 `/internal/v1/**` | `X-Operations-Service-Token` = `OPERATIONS_SERVICE_TOKEN`. 미설정·짧음·불일치 403 |
 | MCP | `/mcp`, `/mcp/**` | permitAll. Bearer가 있으면 Core로 확인한 회원으로 실행하고 인증 요구는 도구가 정함. CSRF·CORS 끔 |
 | 공개 | 나머지 `/api/**` | 아래 [인증 표기](#공개-api) |
@@ -923,6 +925,7 @@ local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core와 Content DB�
 | V50 | `work` | 대표 항목 `primary_aspect`, 이력 `comment_feedback_version_history` |
 | V51 | `work` | 숨김·소프트 삭제 댓글의 분석 이력 보관 |
 | V52 | `work` | 다중 항목 결과 스냅샷 `comment_feedback_multi_result`와 현재 결과 포인터 |
+| V53 | `work` | `content_event_outbox.idempotency_key`(nullable UNIQUE partial index, World→Content 알림 멱등) |
 
 - 작성자·제보자·제안자·소식 작성자 표시명은 어떤 표에도 저장하지 않고 Core 닉네임으로 채웁니다.
 - 결번: V24(V25가 먼저 공유 DB에 적용됐고 `outOfOrder`를 쓰지 않으므로 채우지 않음), V32~V35. 새 SQL은 다음 번호를 씁니다.

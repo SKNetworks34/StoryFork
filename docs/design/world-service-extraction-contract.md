@@ -182,7 +182,7 @@
 | D4 Fork detach | ①Content 확인 ②World inheritedSource ③World create+edit ④Content connect; 실패 시 World soft delete | 현행 보상과 동일, HTTP 순차 | Content 프록시 단일 엔드포인트가 내부에서 동일 순서 |
 | D5 원고 구축 | `manuscript_build_*`·적재는 World. Content `preprocessing_job`이 World build API 호출. AI 콜백 URL은 World `/internal/v1/ai/manuscript-build/**`로 이전(AI는 base path만 설정) | 스키마가 이미 worldstudio | 콜백은 Content가 받아 World에 전달(AI 완전 무변경, hop+1) |
 | D6 공개 `stable/stillCurrent` | World `PublicWorldService` 내부 재시도 유지. 연결·발행 회차는 요청마다 Content basis API | 현행 최대 3회 재읽기 | Content가 공개 응답을 조립(비권장, hop 많음) |
-| D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/events`로 outbox. 요청마다 안정 키 `idempotencyKey`(`world-restriction:<worldId>:<제한 변경 시각 ms>`)를 싣고 Content는 같은 키를 한 번만 저장한다(이미 있으면 200). 응답이 없거나 5xx면 같은 키로 재시도(최대 3회), **확정적 4xx일 때만** 제한을 되돌리고 오류를 낸다. 재시도까지 실패하면 제한은 유지하고 502를 돌려 운영자가 다시 누르게 한다(같은 키라 알림 중복 없음) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
+| D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/world-port/events`로 outbox. 요청마다 안정 키 `idempotencyKey`(`world-restriction:<worldId>:<restricted\|unrestricted>:<제한 변경 시각 ms>`)를 싣고 Content는 같은 키를 한 번만 저장한다(이미 있으면 200). 응답이 없거나 5xx면 같은 키로 재시도(최대 3회), **확정적 4xx일 때만** 제한을 되돌리고 오류를 낸다. 재시도까지 실패하면 제한은 유지하고 502를 돌려 운영자가 다시 누르게 한다(같은 키라 알림 중복 없음) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
 | D8 MCP | **`/mcp` Content 단일.** 세계관 도구만 World 내부 API 위임 | AI·DEC-49 무변경 | World 별도 `/mcp`(AI 설정·도구 목록 분기) |
 | D9 내부 인증 | 호출 서비스마다 전용 토큰(§12). Content→World: `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`(Core용 `CONTENT_CORE_AUTH_TOKEN`과 분리해 World가 Core 크레딧 자격을 갖지 않게 한다). World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
 | D10 첨부 | `setting_attachment`·CardAttachment **Content**. Nginx에서 attachments만 Content로 | 첨부는 AttachmentService 재사용 | 첨부까지 World 이관(MinIO 클라이언트 복제) |
@@ -197,24 +197,43 @@
 
 ### 9.1 Content → World
 
-| Method | Path | 요청 | 응답 | 오류 | 호출 지점 |
-|---|---|---|---|---|---|
-| GET | `/internal/v1/world-studios/{id}/draft` | query: `subject`, `episode?`, `allowIncomplete?`, `summary?` | `WorldDraftResponse` | 404 `WorldNotFound` · 409 관계 · 503 미완료 | SerialRunner, WritingAi, ImageJob, MCP read |
-| POST | `/internal/v1/world-studios` | `subject` + `CreateWorldRequest` | `WorldDraftResponse` | 409/422 | detach, preprocessing 최초 |
-| PUT | `/internal/v1/world-studios/{id}/draft` | `subject` + `EditWorldDraftRequest` | `WorldDraftResponse` | 409 revision · 422 metadata | detach copy, MCP edit |
-| DELETE | `/internal/v1/world-studios/{id}` | `subject`, query `linked=false` | 204 | 404 · 409 `WORLD_LINKED` if linked=true | 보상 soft delete, 소유자 삭제 |
-| GET | `/internal/v1/world-studios/{id}/owned` | `subject` | `{worldId, ownerSubject}` | 404 | link 전 소유 확인 |
-| POST | `/internal/v1/world-studios/{id}/cards/{cardId}/exists` | `subject` | `{exists:true}` | 404 | CardAttachment, WritingAi |
-| GET | `/internal/v1/world-studios/{id}/inherited-source` | `workId`, `upto` | `InheritedSource` | 404/503 | detach |
-| GET | `/internal/v1/public-worlds/{id}` | — | `PublicWorldResponse` | 404/409 stable | 공개·검색 |
-| GET | `/internal/v1/public-worlds/search-entries` | — | `List<PublicWorldSearchEntry>` | — | SearchIndexJob |
-| GET | `/internal/v1/works/{workId}/reader-cards` | `worldId`, `upto` | `ReaderWorldCardsResponse` | — | WorkWorldService |
-| GET | `/internal/v1/works/{workId}/inherited-world` | `worldId`, `upto` | `InheritedWorldResponse` | — | inherited |
-| GET | `/internal/v1/world-studios/{id}/hidden-card-titles` | `upto` | `List<String>` | — | ForkLeak |
-| GET | `/internal/v1/genre-world-counts` | — | `Map<code,Int>` | — | GenreService |
-| GET | `/internal/v1/world-studios/{id}/cover` | `subject?` / public | bytes meta `WorldCoverImage` | 404 | ImageReferences |
-| * | `/internal/v1/ai/manuscript-build/{id}/**` | 현 `ManuscriptBuildController`와 동일 | 동일 | 동일 | AI 콜백(이전) |
-| * | 옛 설정집 `/internal/v1/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | 동일 | plan/context/fork/MCP |
+포트 `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`와 1:1. HTTP는 P3-2b에서 World에 연다(지금은 Local 위임). 엔티티·`Optional`·`Array<Any>` 없음.
+
+| Method | Path | 요청 | 응답 | 포트 메서드 |
+|---|---|---|---|---|
+| GET | `/internal/v1/world-studios/{id}/owner-subject` | — | `{ownerSubject}` 또는 404 | `WorldStudioClient.ownerSubject` |
+| GET | `/internal/v1/genre-world-counts` | — | `Map<code,Int>` | `WorldStudioClient.worldCounts` |
+| GET | `/internal/v1/world-studios` | `subject` | `List<WorldStudioSummaryResponse>` | `list` |
+| POST | `/internal/v1/world-studios` | `subject` + `CreateWorldRequest` | `WorldDraftResponse` | `create` |
+| PUT | `/internal/v1/world-studios/{id}/draft` | `subject` + `EditWorldDraftRequest`·`summary?` | `WorldDraftResponse` | `edit` |
+| DELETE | `/internal/v1/world-studios/{id}` | `subject`, query `linked` | 204 | `delete` |
+| GET | `/internal/v1/world-studios/{id}/cards/{cardId}/exists` | `subject` | `{exists}` | `hasCard` |
+| GET | `/internal/v1/world-studios/{id}/draft` | `subject`, `episode?`, `allowIncomplete?`, `summary?` | `WorldDraftResponse` | `draft` |
+| POST | `/internal/v1/world-studios/{id}/save` | `subject` + `SaveWorldRequest` | `WorldRevisionResponse` | `save` |
+| PUT | `/internal/v1/world-studios/{id}/publication` | `subject` + `PublicationRequest` | `PublicationResponse` | `publication` |
+| GET | `/internal/v1/world-studios/{id}/revisions` | `subject` | `List<WorldRevisionSummaryResponse>` | `revisionSummaries` |
+| GET | `/internal/v1/world-studios/{id}/revisions/{revisionId}` | `subject` | `WorldRevisionResponse` | `revision` |
+| GET | `/internal/v1/world-studios/{id}/revisions/{revisionId}/summary` | `subject` | `WorldRevisionSummaryResponse` | `revisionSummary` |
+| GET | `/internal/v1/world-studios/{id}/cover` | `subject?`, `size?` | `WorldCoverImage` | `read` |
+| GET | `/internal/v1/public-worlds/search-entries` | — | `List<PublicWorldSearchEntry>` | `PublicWorldClient.searchEntries` |
+| GET | `/internal/v1/public-worlds` | `genre?`·`q?`·`page?`·`size?`·`withRelations?` | `PublicWorldPageResponse` | `list` |
+| GET | `/internal/v1/public-worlds/cards` | `q?`·`page?`·`size?` | `PublicWorldCardSearchResponse` | `cards` |
+| GET | `/internal/v1/public-worlds/{id}` | `withRelations?` | `PublicWorldResponse` | `detail` |
+| GET | `/internal/v1/works/{workId}/reader-cards` | `worldId`, `upto`, `withRelations?` | `ReaderWorldCardsResponse` | `readerCards` |
+| GET | `/internal/v1/works/{workId}/reader-card-list` | `worldId`, `upto` | `ReaderWorldCardListResponse` | `readerCardList` |
+| GET | `/internal/v1/public-worlds/{id}/relationships` | `upto`, `card` | `PublicWorldRelationshipsResponse` | `readerRelationships` |
+| GET | `/internal/v1/works/{workId}/inherited-world` | `worldId`, `upto` | `InheritedWorldResponse` | `inheritedWorld` |
+| GET | `/internal/v1/works/{workId}/inherited-source` | `worldId`, `upto` | `InheritedSource` | `inheritedSource` |
+| GET | `/internal/v1/public-worlds/{id}/card-images/{imageId}` | `upto` | `WorldCoverImage` | `readerCardImage` |
+| GET | `/internal/v1/world-studios/{id}/hidden-card-titles` | `upto` | `List<String>` | `hiddenCardTitles` |
+| POST | `/internal/v1/manuscript-build/{id}/matches` | `owner` + `ManuscriptBuildRequest` | `{matches}` | `ManuscriptBuildClient.matches` |
+| GET | `/internal/v1/manuscript-build/{id}/status` | `owner` | `ManuscriptBuildResponse?` | `status` |
+| POST | `/internal/v1/manuscript-build/require-enabled` | — | 204 / 503 | `requireEnabled` |
+| POST | `/internal/v1/manuscript-build/{id}/fail-queued` | `owner`, `code` | 204 | `failQueued` |
+| POST | `/internal/v1/manuscript-build/{id}/prepare` | `workId`,`owner`,`ManuscriptBuildRequest`,`ManuscriptBuildInput` | 204 | `prepare` |
+| POST | `/internal/v1/manuscript-build/{id}/prepare-update` | 동일 | 204 | `prepareUpdate` |
+| * | `/internal/v1/ai/manuscript-build/{id}/**` | 현 `ManuscriptBuildController`와 동일 | 동일 | AI 콜백(P3-2b) |
+| * | 옛 설정집 `/internal/v1/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | P3-3 |
 
 예시 `WorldDraftResponse`(필드 축소 없음, 일부):
 
@@ -237,27 +256,27 @@
 
 ### 9.2 World → Content
 
-| Method | Path | 요청 | 응답 | 오류 | 호출 지점 |
-|---|---|---|---|---|---|
-| GET | `/internal/v1/world-links` | `worldIds` (반복) | `Map<worldId, workId>` ≡ `linkedWorkIds` | — | list/detail linkedWorkId |
-| GET | `/internal/v1/works/{id}/world-link` | — | `WorkWorldLinkResponse` `{workId, worldId}` | 404 | ManuscriptBuild, DocFill |
-| GET | `/internal/v1/works/{id}/access` | `memberId` | 최소 `WorkAccessResult` 필드(공개·소유·source·deleted) | 404 | PublicWorld basis, Checkpoint |
-| GET | `/internal/v1/works/{id}/publication-basis` | — | `{lastPublishedEpisode, publiclyVisible, linked}` | 404 | PublicWorld `Basis` |
-| GET | `/internal/v1/genres/active` | — | 활성 장르 코드 목록 | — | publication |
-| POST | `/internal/v1/events` | `{idempotencyKey, type, recipientMemberId, resourceType, resourceId, detailTitle?}` | 202(새로 저장)·200(같은 키 이미 있음) | 4xx | 제한 변경 outbox (`content.operator.world-*`, D7) |
-| GET | `/internal/v1/works/{id}/episodes/text-for-doc-fill` | 기존 DocFill이 쓰는 발췌 입력 | 발췌 목록 | 404 | WorldDocFill |
-| GET | `/internal/v1/works/{id}/owned` | `memberId` | 204/404 | — | 옛 WorldService |
+접두 `/internal/v1/world-port/**`. 인증: `X-World-Service-Token` = `WORLD_SERVICE_TOKEN`(32자 미만·불일치 403). 컨트롤러 `WorldPortController`가 Local 위임을 그대로 호출. 공개 nginx 미등록.
 
-예시 link:
-
-```json
-{"workId":"w1","worldId":"3fa85f64-5717-4562-b3fc-2c963f66afa6"}
-```
+| Method | Path | 요청 | 응답 | 포트 메서드 |
+|---|---|---|---|---|
+| POST | `/internal/v1/world-port/works/{workId}/world-link` | query `owner` + `{worldId?}` | `WorkWorldLinkResponse` | `WorkLinkClient.link` |
+| GET | `/internal/v1/world-port/works/{workId}/world-link` | `owner` | `{worldId?}` | `linkedWorldId` |
+| GET | `/internal/v1/world-port/world-links` | `worldIds` | `Map<UUID,String>` | `WorkLinkClient.linkedWorkIds` |
+| GET | `/internal/v1/world-port/works/{id}/access` | `memberId?`(없으면 get, 있으면 own) | `WorkAccessResult` | `WorkAccessClient.get`/`own` |
+| GET | `/internal/v1/world-port/works/{workId}/world-studio-id` | — | `{worldId?}` | `worldStudioId` |
+| POST | `/internal/v1/world-port/works/{workId}/sample-world-link` | `{worldId}` | 204 | `recordSampleWorldLink` |
+| GET | `/internal/v1/world-port/works/last-published` | `ids` | `Map<String,Int>` | `lastPublishedOfPublicWorks` |
+| GET | `/internal/v1/world-port/works/{id}/published-episodes` | — | `PublishedEpisodeListResponse` | `publishedEpisodes` |
+| GET | `/internal/v1/world-port/works/{id}/episodes` | `owner`, `summary?` | `EpisodeListResponse` | `list` |
+| GET | `/internal/v1/world-port/genres/{code}/active` | — | `{active}` | `existsByCodeAndActiveTrue` |
+| POST | `/internal/v1/world-port/events` | `ContentEventRequest`(`idempotencyKey` 포함) | 202 새 저장·200 같은 키(`ContentEventResponse`) | `EventClient.save` |
 
 예시 event:
 
 ```json
 {
+  "idempotencyKey": "world-restriction:<worldId>:<restricted|unrestricted>:<ms>",
   "type": "content.operator.world-restricted",
   "recipientMemberId": "…",
   "resourceType": "world",
@@ -299,15 +318,20 @@
 
 ### 3단계 — 프로세스·코드 이관
 
+#### 3단계 실행 순서 보정
+
+P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 WorldStudio 코드 복사, 트래픽 없음) → P3-2b(전환: Content 포트 구현 HTTP, nginx·AI 콜백·운영 호출 전환, Content의 WorldStudio 코드·EMF 삭제. **P3-4·P3-5·P3-6을 여기에 포함**) → P3-3(옛 설정집 같은 방식) → P3-7(Content 잔여 world 코드·허용 목록 정리).
+
+이유: 세계관 코드를 옮기는 순간 포트가 HTTP여야 하고, 원고 구축·AI 콜백·MCP 위임은 같은 전환에서 함께 바뀌어야 한다.
+
 | PR | 내용 | 병렬 |
 |---|---|---|
+| P3-0 ✅ | 포트 메서드 DTO화·Content 회차 읽기 이전·Event 멱등·`/internal/v1/world-port/**`·계약 §9/§11 갱신 | — |
 | P3-1 | `backend/world-service` 스켈레톤·포트·Flyway worldstudio 기동·Health. Compose/nginx **아직 트래픽 없음** | — |
-| P3-2 | WorldStudio 도메인·Neo4j·공개/소유자 REST를 world-service로 이동. Content는 클라이언트 stub. nginx world-studios·public world-studios·card-categories 전환 **+ 같은 PR에서 카드 첨부 `/api/v1/world-studios/{id}/cards/{cardId}/attachments` Content 예외 location**(전환 직후 첨부가 World로 가 실패하지 않게) | P3-1 후 |
-| P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로(`/works/{id}/world`·`settings`·체크포인트)는 **Content가 받아 World 내부 API로 프록시**(nginx 변경 없음). SQL은 world-service 새 이력으로 옮기며 서비스 경계를 넘는 FK를 없앤다: 옛 world SQL의 `work`·`episode`·`member` FK, Content `fork/V6`의 `fork_world_reference.source_world_id → world`, `settingattachment`의 `setting_document` FK는 soft 참조로 바꾼다(기존 SQL 재작성, 개발·시연 DB 재적재 승인 범위). `sample/V16`의 옛 world 행은 world-service 샘플 마이그레이션으로 옮긴다 | P3-2와 **주의적 병렬**(라우팅 충돌 없게 순차 권장) |
-| P3-4 | Manuscript build + AI 콜백 URL World. Preprocessing은 HTTP | P3-2 후 |
-| P3-5 | 내부 API(links·events·access)·운영 internal 전환·Outbox enqueue | P3-2 후, P3-4와 **병렬 가능** |
-| P3-6 | MCP 위임 완성·검색/연재/집필AI 클라이언트 실호출 | P3-2–5 후 |
-| P3-7 | Content에서 world 패키지·worldstudio EMF·불필요 import 삭제. 테스트 이동 마무리 | 마지막 |
+| P3-2a | WorldStudio 도메인·Neo4j 코드를 world-service에 **복사**. Content는 그대로 트래픽 유지 | P3-1 후 |
+| P3-2b | 전환: Content 포트 구현 HTTP, nginx world-studios·public·card-categories(+첨부 Content 예외), AI 콜백·운영 internal·원고 구축·MCP 위임(구 P3-4·5·6). Content WorldStudio 코드·EMF 삭제 | P3-2a 후 |
+| P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL 이력·soft 참조(재적재 승인) | P3-2b 후 순차 권장 |
+| P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
 

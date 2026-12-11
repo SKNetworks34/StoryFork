@@ -42,30 +42,23 @@ class LocalWorkAccessClientTest {
         verify(access).own("work", "owner")
     }
 
-    @Test fun `findById delegates args and returns the same result`() {
-        val result = Optional.of(work)
-        `when`(works.findById("work")).thenReturn(result)
-        assertSame(result, client.findById("work"))
+    @Test fun `worldStudioId returns only the linked studio id`() {
+        `when`(works.findById("work")).thenReturn(Optional.of(work))
+        assertEquals(world, client.worldStudioId("work"))
         verify(works).findById("work")
     }
 
-    @Test fun `saveAndFlush delegates args and returns the same result`() {
+    @Test fun `recordSampleWorldLink sets worldStudioId and flushes`() {
+        `when`(works.findById("work")).thenReturn(Optional.of(work))
         `when`(works.saveAndFlush(work)).thenReturn(work)
-        assertSame(work, client.saveAndFlush(work))
+        client.recordSampleWorldLink("work", world)
+        assertEquals(world, work.worldStudioId)
         verify(works).saveAndFlush(work)
     }
 
-    @Test fun `findAllByWorldStudioIdIn delegates args and returns the same result`() {
-        val result = listOf(work)
-        `when`(works.findAllByWorldStudioIdIn(listOf(world))).thenReturn(result)
-        assertSame(result, client.findAllByWorldStudioIdIn(listOf(world)))
-        verify(works).findAllByWorldStudioIdIn(listOf(world))
-    }
-
-    @Test fun `lastPublishedOfPublicWorks delegates args and returns the same result`() {
-        val result = listOf(arrayOf<Any>("work", 3))
-        `when`(works.lastPublishedOfPublicWorks(listOf("work"))).thenReturn(result)
-        assertSame(result, client.lastPublishedOfPublicWorks(listOf("work")))
+    @Test fun `lastPublishedOfPublicWorks returns a map`() {
+        `when`(works.lastPublishedOfPublicWorks(listOf("work"))).thenReturn(listOf(arrayOf<Any>("work", 3)))
+        assertEquals(mapOf("work" to 3), client.lastPublishedOfPublicWorks(listOf("work")))
         verify(works).lastPublishedOfPublicWorks(listOf("work"))
     }
 

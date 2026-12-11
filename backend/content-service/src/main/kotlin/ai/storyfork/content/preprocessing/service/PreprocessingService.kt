@@ -21,6 +21,8 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
+import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
@@ -40,6 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate
 /**
  * 회차 원고 전처리 작업의 접수·진행·재실행(DEC-50, #343 틀 단계)이다. 추출·정리·적재는 AI 서비스가 하고 여기는 작업 기록만 소유한다.
  * AI 호출 동안 DB 트랜잭션·행 잠금을 열어 두지 않도록 클래스에 트랜잭션을 걸지 않고 DB 쓰기마다 [transaction]으로 묶는다.
+ * 회차·발행 원고 고정은 Content([snapshot])가 읽고 World 포트에는 결과만 넘긴다.
  */
 @Service
 class PreprocessingService(
@@ -48,6 +51,7 @@ class PreprocessingService(
     private val jobs: PreprocessingJobRepository,
     private val ai: PreprocessingAiClient,
     private val build: ManuscriptBuildClient,
+    private val snapshot: ManuscriptBuildSnapshot,
     private val worlds: WorkWorldService,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
@@ -85,7 +89,7 @@ class PreprocessingService(
             if (previous != null && jobs.requiresLoadReview(workId))
                 throw ContentFailure(409, "이전 작업의 적재 여부를 먼저 확인해 주세요.", "PREPROCESSING_LOAD_REVIEW_REQUIRED")
             checkContent(episodes.savedNumbers(workId).isNotEmpty(), 422, "저장한 회차가 있어야 세계관을 만들 수 있어요.")
-            val input = build.freeze(workId, owner)
+            val input = freeze(workId, owner)
             jobs.saveAndFlush(PreprocessingJobEntity(id=id.toString(), workId=workId, worldId=world,
                 memberId=owner, total=input.episodes.size)) to input
         }
@@ -159,7 +163,7 @@ class PreprocessingService(
                     throw ContentFailure(409, "세계관의 최초 구축이 끝나야 해요.", INITIAL_NOT_COMPLETED)
                 if (jobs.openOn(world)) throw ContentFailure(409, OPEN_JOB_EXISTS, "OPEN_JOB")
                 val excluded = jobs.reflectedVersions(workId, world) + jobs.failedUpdateVersions(workId, world)
-                val frozen = build.freezeUpdate(workId, excluded)
+                val frozen = freezeUpdate(workId, excluded)
                     ?: throw ContentFailure(409, "새로 반영할 회차가 없어요.", "NO_NEW_EPISODES")
                 if (jobs.requestKeyExists(workId, key))
                     throw ContentFailure(409, "이 요청 키는 이미 이전 작업에 사용됐어요.", "PREPROCESSING_REQUEST_KEY_USED")
@@ -266,7 +270,7 @@ class PreprocessingService(
                 val reflected = jobs.reflectedVersions(job.workId, requireNotNull(job.worldId))
                 val frozenNumbers = versions.map { it.number }
                 if (job.failedReason == "SOURCE_CHANGED") {
-                    val current = build.freezeUpdate(job.workId, reflected, only = frozenNumbers.toSet())
+                    val current = freezeUpdate(job.workId, reflected, only = frozenNumbers.toSet())
                         ?: throw ContentFailure(409, "다시 반영할 수 있는 발행 회차가 없어요.")
                     val replacement = reserveUpdate(job.workId, job.memberId, requireNotNull(job.worldId), current)
                     return@claim Triple(replacement, emptyList(), current)
@@ -309,6 +313,17 @@ class PreprocessingService(
 
     private fun ownedWork(workId: String, owner: String): WorkEntity =
         works.findById(workId).orElse(null)?.takeIf { (it.ownerId == owner || operatorReading()) && it.deletedAt == null } ?: throw ContentFailure(404, "작품을 찾을 수 없어요.")
+
+    /** Content 소유 회차·원고를 고정한다. World 포트에는 결과만 넘긴다. */
+    private fun freeze(workId: String, owner: String): ManuscriptBuildInput {
+        build.requireEnabled()
+        return snapshot.read(workId, owner)
+    }
+
+    private fun freezeUpdate(workId: String, excluded: Set<ManuscriptBuildVersion>, only: Set<Int>? = null): ManuscriptBuildInput? {
+        build.requireEnabled()
+        return snapshot.readPublished(workId) { number, versionId -> (only == null || number in only) && !excluded.blocks(number, versionId) }
+    }
 
     private fun missingSnapshot() = ContentFailure(409, "최초 입력을 확인할 수 없어 작업 상태를 확인해야 해요.", "PREPROCESSING_SNAPSHOT_MISSING")
 

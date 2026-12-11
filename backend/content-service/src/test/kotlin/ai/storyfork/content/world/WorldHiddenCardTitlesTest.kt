@@ -32,7 +32,7 @@ class WorldHiddenCardTitlesTest {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
     private val service = PublicWorldService(worlds, revisions, revisionCards, cardVersions, mock(SettingCardImageRepository::class.java), states, mock(ExpandedSeedProgressRepository::class.java),
-        mock(Neo4jRelationshipRepository::class.java), mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), mock(ai.storyfork.content.world.client.WorkAccessClient::class.java), mock(ContentImageRepository::class.java),  SearchCandidates(null), manager)
+        mock(Neo4jRelationshipRepository::class.java), mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), mock(ai.storyfork.content.world.client.WorkAccessClient::class.java), mock(ai.storyfork.content.world.client.WorkLinkClient::class.java), mock(ContentImageRepository::class.java),  SearchCandidates(null), manager)
 
     private val worldId = UUID.randomUUID()
     private val revisionId = UUID.randomUUID()
