@@ -27,6 +27,7 @@ import org.springframework.web.client.RestClient
 class HttpWorldStudioClient(
     private val client: RestClient,
     private val longClient: RestClient,
+    private val analyzeClient: RestClient = longClient,
 ) : WorldStudioClient {
     /** 포트는 없으면 404. 인터페이스는 Local과 같이 null. */
     override fun ownerSubject(id: UUID): UUID? =
@@ -165,7 +166,7 @@ class HttpWorldStudioClient(
 
     override fun analyzeInitialWorld(worldId: UUID, subject: UUID, request: InitialWorldAnalysisRequest): InitialWorldAnalysisRead =
         callWorld {
-            longClient.post()
+            analyzeClient.post()
                 .uri("/internal/v1/content-port/world-studios/{id}/analyses?subject={subject}", worldId, subject)
                 .body(request).retrieve().body(InitialWorldAnalysisRead::class.java)!!
         }

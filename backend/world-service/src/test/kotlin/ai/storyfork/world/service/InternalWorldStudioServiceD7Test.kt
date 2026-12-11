@@ -77,7 +77,10 @@ class InternalWorldStudioServiceD7Test {
         }
         assertEquals(422, error.status)
         assertEquals(false, world.restricted)
+        assertNull(world.restrictionChangeId)
+        assertNull(world.restrictionChangedAt)
         assertNull(world.restrictionNotifyKey)
+        assertTrue(error.message!!.contains("취소"), error.message)
         verify(worlds).lockLive(worldId)
         verify(worlds).saveAndFlush(world)
     }
@@ -162,4 +165,43 @@ class InternalWorldStudioServiceD7Test {
         assertTrue(world.restricted)
         assertTrue(world.restrictionNotifyKey != null)
     }
+
+    @Test fun `unchanged retransmit definitive 4xx keeps restriction wording`() {
+        `when`(events.save(request)).thenThrow(EventSaveFailure(true, 422))
+        val error = assertThrows(ContentFailure::class.java) {
+            service.saveEventOrRevert(worldId, true, request, changeId = null)
+        }
+        assertEquals(422, error.status)
+        assertTrue(error.message!!.contains("제한은 유지"), error.message)
+        verifyNoMoreInteractions(worlds)
+    }
+
+    @Test fun `definitive 4xx restores prior notify metadata when change id matches`() {
+        val changeId = UUID.randomUUID()
+        val priorKey = "world-restriction:$worldId:unrestricted:1"
+        val priorChangeId = UUID.randomUUID()
+        val priorAt = Instant.ofEpochMilli(1)
+        val world = StudioWorld(id = worldId, ownerSubject = UUID.randomUUID()).also {
+            it.restricted = true
+            it.restrictionChangeId = changeId
+            it.restrictionChangedAt = Instant.ofEpochMilli(99)
+            it.restrictionNotifyKey = request.idempotencyKey
+        }
+        `when`(events.save(request)).thenThrow(EventSaveFailure(true, 422))
+        `when`(worlds.lockLive(worldId)).thenReturn(world)
+        `when`(worlds.saveAndFlush(world)).thenReturn(world)
+        val error = assertThrows(ContentFailure::class.java) {
+            service.saveEventOrRevert(
+                worldId, previous = false, request = request, changeId = changeId,
+                previousChangeId = priorChangeId, previousChangedAt = priorAt, previousNotifyKey = priorKey,
+            )
+        }
+        assertEquals(422, error.status)
+        assertEquals(false, world.restricted)
+        assertEquals(priorChangeId, world.restrictionChangeId)
+        assertEquals(priorAt, world.restrictionChangedAt)
+        assertEquals(priorKey, world.restrictionNotifyKey)
+        assertTrue(error.message!!.contains("취소"), error.message)
+    }
+
 }

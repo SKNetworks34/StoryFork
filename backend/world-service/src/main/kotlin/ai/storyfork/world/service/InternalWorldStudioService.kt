@@ -47,6 +47,9 @@ class InternalWorldStudioService(
             val name = world.currentRevisionId?.let { revisions.findById(it).orElse(null) }?.name
                 ?: drafts.findById(world.id).orElse(null)?.name.orEmpty()
             if (changed) {
+                val priorChangeId = world.restrictionChangeId
+                val priorChangedAt = world.restrictionChangedAt
+                val priorNotifyKey = world.restrictionNotifyKey
                 val changedAt = Instant.now()
                 val changeId = UUID.randomUUID()
                 val notifyKey = restrictionNotifyKey(worldId, restricted, changedAt)
@@ -55,15 +58,18 @@ class InternalWorldStudioService(
                 world.restrictionChangedAt = changedAt
                 world.restrictionNotifyKey = notifyKey
                 worlds.saveAndFlush(world)
-                RestrictStep(world, name, changed, previous, changeId, notifyKey)
+                RestrictStep(world, name, changed, previous, changeId, notifyKey, priorChangeId, priorChangedAt, priorNotifyKey)
             } else {
-                RestrictStep(world, name, changed, previous, null, world.restrictionNotifyKey)
+                RestrictStep(world, name, changed, previous, null, world.restrictionNotifyKey, null, null, null)
             }
         }!!
         prepared.notifyKey?.let { key ->
             val request = contentEventRequest(worldId, restricted, key, prepared)
             if (prepared.changed) {
-                saveEventOrRevert(worldId, prepared.previous, request, prepared.changeId!!)
+                saveEventOrRevert(
+                    worldId, prepared.previous, request, prepared.changeId!!,
+                    prepared.previousChangeId, prepared.previousChangedAt, prepared.previousNotifyKey,
+                )
             } else {
                 saveEventOrRevert(worldId, prepared.previous, request, changeId = null)
             }
@@ -77,9 +83,18 @@ class InternalWorldStudioService(
 
     /**
      * 단위 테스트용: 같은 키로 최대 [EVENT_ATTEMPTS]회.
-     * [changeId]가 있으면 확정 4xx 시 해당 changeId가 아직 world에 있을 때만 되돌린다.
+     * [changeId]가 있으면 확정 4xx 시 해당 changeId가 아직 world에 있을 때만 되돌리고, 직전 메타데이터를 복원한다.
+     * 변경 없는 재전송(changeId=null)은 되돌릴 것이 없어 유지 문구를 쓴다.
      */
-    internal fun saveEventOrRevert(worldId: UUID, previous: Boolean, request: ContentEventRequest, changeId: UUID? = null) {
+    internal fun saveEventOrRevert(
+        worldId: UUID,
+        previous: Boolean,
+        request: ContentEventRequest,
+        changeId: UUID? = null,
+        previousChangeId: UUID? = null,
+        previousChangedAt: Instant? = null,
+        previousNotifyKey: String? = null,
+    ) {
         repeat(EVENT_ATTEMPTS) { attempt ->
             try {
                 outbox.save(request)
@@ -88,9 +103,12 @@ class InternalWorldStudioService(
             } catch (e: EventSaveFailure) {
                 if (e.definitive) {
                     if (changeId != null) {
-                        revertRestrictionIfCurrent(worldId, changeId, previous)
+                        revertRestrictionIfCurrent(
+                            worldId, changeId, previous, previousChangeId, previousChangedAt, previousNotifyKey,
+                        )
+                        throw ContentFailure(e.status ?: 400, "알림 저장이 거절되어 제한 변경을 취소했습니다.")
                     }
-                    throw ContentFailure(e.status ?: 400, "알림 저장이 거절되어 제한 변경을 취소했습니다.")
+                    throw ContentFailure(e.status ?: 400, "알림 저장이 거절되어 제한은 유지됐습니다.")
                 }
                 if (attempt == EVENT_ATTEMPTS - 1) {
                     throw ContentFailure(502, "알림 저장에 실패했습니다. 제한은 유지됐으니 다시 시도해 주세요.")
@@ -99,14 +117,21 @@ class InternalWorldStudioService(
         }
     }
 
-    private fun revertRestrictionIfCurrent(worldId: UUID, changeId: UUID, previous: Boolean) {
+    private fun revertRestrictionIfCurrent(
+        worldId: UUID,
+        changeId: UUID,
+        previous: Boolean,
+        previousChangeId: UUID?,
+        previousChangedAt: Instant?,
+        previousNotifyKey: String?,
+    ) {
         transaction.execute {
             val world = worlds.lockLive(worldId) ?: return@execute
             if (world.restrictionChangeId != changeId) return@execute
             world.restricted = previous
-            world.restrictionChangeId = null
-            world.restrictionChangedAt = null
-            world.restrictionNotifyKey = null
+            world.restrictionChangeId = previousChangeId
+            world.restrictionChangedAt = previousChangedAt
+            world.restrictionNotifyKey = previousNotifyKey
             worlds.saveAndFlush(world)
         }
     }
@@ -161,5 +186,8 @@ class InternalWorldStudioService(
         val previous: Boolean,
         val changeId: UUID?,
         val notifyKey: String?,
+        val previousChangeId: UUID?,
+        val previousChangedAt: Instant?,
+        val previousNotifyKey: String?,
     )
 }

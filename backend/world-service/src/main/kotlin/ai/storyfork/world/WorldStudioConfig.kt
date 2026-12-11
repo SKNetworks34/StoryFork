@@ -49,7 +49,7 @@ class WorldStudioConfig {
             .defaultSchema("worldstudio")
             .table("world_studio_schema_history")
             .cleanDisabled(true)
-            .baselineOnMigrate(true)
+            .baselineOnMigrate(false)
             .baselineVersion("0")
             .validateOnMigrate(true)
             .load()

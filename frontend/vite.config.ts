@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => {
           target: env.VITE_WORLD_DEV_PROXY_TARGET || 'http://localhost:8083',
           changeOrigin: true,
         },
-        '^/api/v1/(?:(?:public/)?works|public/genres|image-generations|public/cover-references)(?:/|\\?|$)|me/storage-usage(?:\\?|$)': {
+        '^/api/v1/(?:(?:(?:public/)?works|public/genres|image-generations|public/cover-references)(?:/|\\?|$)|me/storage-usage(?:\\?|$))': {
           target: env.VITE_CONTENT_DEV_PROXY_TARGET || 'http://localhost:8081',
           changeOrigin: true,
         },
