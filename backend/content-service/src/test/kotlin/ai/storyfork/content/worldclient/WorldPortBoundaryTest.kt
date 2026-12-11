@@ -32,11 +32,6 @@ class WorldPortBoundaryTest {
                 "ai.storyfork.content.world.service.WorldCoverService",
             "ai/storyfork/content/worldclient/LocalWorldStudioClient.kt" to
                 "ai.storyfork.content.world.service.WorldStudioService",
-            // P2-3(#27)에서 제거 — MCP가 Studio/Public 클라이언트만 쓰도록 정리
-            "ai/storyfork/content/mcp/WorldStudioMcpTools.kt" to
-                "ai.storyfork.content.world.service.PublicWorldService",
-            "ai/storyfork/content/mcp/WorldStudioMcpTools.kt" to
-                "ai.storyfork.content.world.service.WorldStudioService",
             // 용량 집계가 옛 설정 문서를 아직 직접 읽음(이관 시 World usage API)
             "ai/storyfork/content/storage/service/StorageUsageService.kt" to
                 "ai.storyfork.content.world.repository.SettingDocumentRepository",

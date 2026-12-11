@@ -294,7 +294,7 @@
 |---|---|---|
 | P2-1 ✅ | Content 측 `ai.storyfork.content.worldclient`: `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`(각 `Local*` 위임). 호출부를 인터페이스로 전환. `ManuscriptBuildClient`는 `WorkWorldService→LocalWorldStudioClient→ManuscriptBuildService→WorkWorldService` 생성자 순환을 끊기 위해 Studio와 분리 | — |
 | P2-2 ✅ | World 측 `ai.storyfork.content.world.client`: `WorkLinkClient`·`WorkAccessClient`·`EventClient`(각 `Local*` = 현 WorkWorld·Access·Outbox) | P2-1과 **병렬 가능**(파일 집합: world/* vs work/serial/…) |
-| P2-3 | MCP 도구가 Studio/Public 인터페이스만 쓰도록 정리(동작 동일) | P2-1 이후 |
+| P2-3 ✅ | MCP `WorldStudioMcpTools`가 `WorldStudioClient`·`PublicWorldClient`만 사용(동작 동일). 초기 분석·옛 설정집 MCP는 서비스 직호출로 남김 | P2-1 이후 |
 | P2-4 | 경계 테스트 `WorldPortBoundaryTest`: main 소스 `import` 검사로 포트 고정(fake client 대신) | P2-1·2 이후 |
 
 ### 3단계 — 프로세스·코드 이관
