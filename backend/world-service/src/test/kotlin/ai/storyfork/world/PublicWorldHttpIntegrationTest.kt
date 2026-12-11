@@ -31,13 +31,14 @@ class PublicWorldHttpIntegrationTest {
     }
 
     @Test fun `publication is per world, anonymous readers see only saved cards and current relations, and private hides at once`() {
+        ContentWorldPortFixture().use { content ->
         WorldStudioPostgresFixture("coexist").use { db ->
             db.studio().migrate()
             SpringApplicationBuilder(WorldServiceApplication::class.java,Auth::class.java).run(
                 "--server.port=0",
                 "--DATABASE_URL=${db.url}","--DATABASE_USER=${System.getenv("TEST_WORLDSTUDIO_DATABASE_USER")}",
                 "--DATABASE_PASSWORD=${System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD")}",
-                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=http://127.0.0.1:9").use { ctx ->
+                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=${content.baseUrl}").use { ctx ->
                 val client=HttpClient.newHttpClient();val mapper=ctx.getBean(JsonMapper::class.java)
                 val core=ctx.getBean(CoreAuthClient::class.java);val owner=UUID.randomUUID();val other=UUID.randomUUID()
                 for(id in listOf(owner,other)) `when`(core.verify("Bearer $id")).thenReturn(VerifiedMemberResponse(id))
@@ -172,5 +173,6 @@ class PublicWorldHttpIntegrationTest {
                 db.connect().use { c -> assertEquals(listOf("true"),WorldStudioPostgresFixture.rows(c,"SELECT (deleted_at IS NOT NULL)::text FROM worldstudio.world WHERE id='${create.id}'")) }
             }
         }
+    }
     }
 }

@@ -27,13 +27,14 @@ class WorldStudioHttpIntegrationTest {
         @Bean @Primary fun studioTestCoreAuthClient():CoreAuthClient=mock(CoreAuthClient::class.java)
     }
     @Test fun `verified owner current relation save is isolated authenticated and never a historical snapshot`() {
+        ContentWorldPortFixture().use { content ->
         WorldStudioPostgresFixture("coexist").use { db ->
             db.studio().migrate()
             SpringApplicationBuilder(WorldServiceApplication::class.java,Auth::class.java).run(
                 "--server.port=0",
                 "--DATABASE_URL=${db.url}","--DATABASE_USER=${System.getenv("TEST_WORLDSTUDIO_DATABASE_USER")}",
                 "--DATABASE_PASSWORD=${System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD")}",
-                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=http://127.0.0.1:9").use { ctx ->
+                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=${content.baseUrl}").use { ctx ->
                 val client=HttpClient.newHttpClient();val mapper=ctx.getBean(JsonMapper::class.java)
                 val core=ctx.getBean(CoreAuthClient::class.java);val owner=UUID.randomUUID();val other=UUID.randomUUID()
                 for(id in listOf(owner,other)) `when`(core.verify("Bearer $id")).thenReturn(VerifiedMemberResponse(id))
@@ -86,14 +87,16 @@ class WorldStudioHttpIntegrationTest {
             }
         }
     }
+    }
     @Test fun `the owner puts the draft cards back to a confirmed version over HTTP without a new revision and nobody else can`() {
+        ContentWorldPortFixture().use { content ->
         WorldStudioPostgresFixture("coexist").use { db ->
             db.studio().migrate()
             SpringApplicationBuilder(WorldServiceApplication::class.java,Auth::class.java).run(
                 "--server.port=0",
                 "--DATABASE_URL=${db.url}","--DATABASE_USER=${System.getenv("TEST_WORLDSTUDIO_DATABASE_USER")}",
                 "--DATABASE_PASSWORD=${System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD")}",
-                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=http://127.0.0.1:9").use { ctx ->
+                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=${content.baseUrl}").use { ctx ->
                 val client=HttpClient.newHttpClient();val mapper=ctx.getBean(JsonMapper::class.java)
                 val core=ctx.getBean(CoreAuthClient::class.java);val owner=UUID.randomUUID();val other=UUID.randomUUID()
                 for(id in listOf(owner,other)) `when`(core.verify("Bearer $id")).thenReturn(VerifiedMemberResponse(id))
@@ -134,5 +137,6 @@ class WorldStudioHttpIntegrationTest {
                 assertEquals(5,mapper.readTree(send("/${create.id}").body()).path("draftRevision").asInt())
             }
         }
+    }
     }
 }

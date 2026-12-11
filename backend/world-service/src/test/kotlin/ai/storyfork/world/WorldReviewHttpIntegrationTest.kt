@@ -35,13 +35,14 @@ class WorldReviewHttpIntegrationTest {
     }
 
     @Test fun `the owner reviews the saved draft through the AI double and the last result is stored, read back and never cached`() {
+        ContentWorldPortFixture().use { content ->
         WorldStudioPostgresFixture("coexist").use { db ->
             db.studio().migrate()
             SpringApplicationBuilder(WorldServiceApplication::class.java,Doubles::class.java).run(
                 "--server.port=0",
                 "--DATABASE_URL=${db.url}","--DATABASE_USER=${System.getenv("TEST_WORLDSTUDIO_DATABASE_USER")}",
                 "--DATABASE_PASSWORD=${System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD")}",
-                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=http://127.0.0.1:9").use { ctx ->
+                "--WORLD_SERVICE_TOKEN=world-service-test-token-at-least-32-chars","--spring.flyway.enabled=false", "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-token-at-least-32", "--CONTENT_SERVICE_BASE_URL=${content.baseUrl}").use { ctx ->
                 val client=HttpClient.newHttpClient();val mapper=ctx.getBean(JsonMapper::class.java)
                 val core=ctx.getBean(CoreAuthClient::class.java);val ai=ctx.getBean(InitialWorldExtractionClient::class.java)
                 val owner=UUID.randomUUID();val other=UUID.randomUUID()
@@ -173,5 +174,6 @@ class WorldReviewHttpIntegrationTest {
                 assertEquals(1,mapper.readTree(send("/${create.id}").body()).path("draftRevision").asInt())
             }
         }
+    }
     }
 }

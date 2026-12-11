@@ -341,7 +341,7 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | P3-0 ✅ | 포트 메서드 DTO화·Content 회차 읽기 이전·Event 멱등·`/internal/v1/world-port/**`·계약 §9/§11 갱신 | — |
 | P3-1 | `backend/world-service` 스켈레톤·포트·Flyway worldstudio 기동·Health. Compose/nginx **아직 트래픽 없음** | — |
 | P3-2a | WorldStudio 도메인·Neo4j 코드를 world-service에 **복사**. Content는 그대로 트래픽 유지 | P3-1 후 |
-| P3-2b | 전환: Content 포트 구현 HTTP, nginx world-studios·public·card-categories(+첨부 Content 예외), AI 콜백·운영 internal·원고 구축·MCP 위임(구 P3-4·5·6). Content WorldStudio 코드·EMF 삭제. D7 경합 (a) 제한 변경 식별자 되돌림·(b) 미완료 알림 재개 포함. Flyway를 world-service로 넘김 | P3-2a 후 |
+| P3-2b | 전환: Content 포트 구현 HTTP, nginx world-studios·public·card-categories(+첨부 Content 예외), AI 콜백·운영 internal·원고 구축·MCP 위임(구 P3-4·5·6). Content WorldStudio 코드·EMF 삭제. D7 경합 (a) 제한 변경 식별자 되돌림·(b) 미완료 알림 재개 포함. Flyway를 world-service로 넘김. InitialBuild 교차 서비스 IT는 Content+World 동시 기동 시스템 테스트로 복원 | P3-2a 후 |
 | P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL 이력·soft 참조(재적재 승인) | P3-2b 후 순차 권장 |
 | P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
