@@ -137,7 +137,7 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                
+
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             val visible=publicService.detail(id)
@@ -424,7 +424,7 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                
+
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             val view=publicView(ctx.getBean(Neo4jRelationshipRepository::class.java))
@@ -470,7 +470,7 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                
+
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             assertEquals(36,manifest.worlds.size)
@@ -536,7 +536,7 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                
+
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             val published=publicService.detail(id)
