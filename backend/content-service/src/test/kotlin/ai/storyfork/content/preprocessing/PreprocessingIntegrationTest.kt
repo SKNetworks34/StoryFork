@@ -13,7 +13,9 @@ import ai.storyfork.content.preprocessing.service.dto.PreprocessingProgressReque
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.CreateWorkRequest
 import ai.storyfork.content.world.service.ManuscriptBuildService
+import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.ManuscriptBuildVersion
+import ai.storyfork.content.world.service.blocks
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -55,6 +57,7 @@ class PreprocessingIntegrationTest {
     @Autowired lateinit var works: WorkService
     @Autowired lateinit var driver: ContentTestDriver
     @Autowired lateinit var build: ManuscriptBuildService
+    @Autowired lateinit var snapshot: ManuscriptBuildSnapshot
     @Autowired lateinit var service: PreprocessingService
     @Autowired @Qualifier("contentDataSource") lateinit var source: DataSource
     @Autowired lateinit var json: JsonMapper
@@ -143,17 +146,18 @@ class PreprocessingIntegrationTest {
         val old=saved.versions.single().id
         val published=driver.publishEpisode(id,owner,1,PublishRequest(saved.draft.revision,true,versionId=old))
         val reflected=setOf(ManuscriptBuildVersion(1,old))
-        assertNull(build.freezeUpdate(id,reflected))
+        fun freeze(excluded:Set<ManuscriptBuildVersion>)=snapshot.readPublished(id) { n,v -> !excluded.blocks(n,v) }
+        assertNull(freeze(reflected))
 
         val revised=driver.writeEpisode(id,owner,1,DraftRequest("1화","새 인물 등장",published.draft.revision),true)
         val current=revised.versions.last().id
         assertNotEquals(old,current)
-        assertNull(build.freezeUpdate(id,reflected),"저장만 한 새 버전은 아직 발행되지 않았다")
+        assertNull(freeze(reflected),"저장만 한 새 버전은 아직 발행되지 않았다")
         driver.publishEpisode(id,owner,1,PublishRequest(revised.draft.revision,true,versionId=current))
 
-        val input=checkNotNull(build.freezeUpdate(id,reflected)).episodes.single()
+        val input=checkNotNull(freeze(reflected)).episodes.single()
         assertEquals(listOf(1,current,"새 인물 등장"),listOf(input.number,input.versionId,input.body))
-        assertNull(build.freezeUpdate(id,reflected+ManuscriptBuildVersion(1,current)))
+        assertNull(freeze(reflected+ManuscriptBuildVersion(1,current)))
     }
 
     @Test fun `진행 보고는 AI 토큰만 목록·재실행은 운영 토큰만 받는다`() {

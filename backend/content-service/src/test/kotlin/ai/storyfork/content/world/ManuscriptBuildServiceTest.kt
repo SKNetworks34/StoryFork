@@ -91,11 +91,11 @@ class ManuscriptBuildServiceTest {
             any(Function0::class.java) as? (() -> Any) ?: action)
     }
 
-    // ---- 기능 플래그: 꺼져 있으면 시작 API와 원고 가져오기의 자동 접수가 같은 503으로 거절된다 ----
+    // ---- 기능 플래그: 꺼져 있으면 requireEnabled가 같은 503이다(원고 고정은 PreprocessingService) ----
 
-    @Test fun `a disabled feature flag refuses to freeze the input with 503 before reading the manuscript`() {
+    @Test fun `a disabled feature flag refuses intake with 503 before reading the manuscript`() {
         val disabled=ManuscriptBuildService(access,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,false)
-        val failure=assertThrows(ContentFailure::class.java) { disabled.freeze(workId,owner.toString()) }
+        val failure=assertThrows(ContentFailure::class.java) { disabled.requireEnabled() }
         assertEquals(503,failure.status)
         assertEquals("초기 세계관 구축은 아직 활성화되지 않았습니다.",failure.message)
         verifyNoInteractions(snapshot)
@@ -351,33 +351,12 @@ class ManuscriptBuildServiceTest {
         assertThrows(WorldConflict::class.java) { service.prepareUpdate(UUID.randomUUID(),workId,owner,ManuscriptBuildRequest(worldId,"publish:ev-1",true),ManuscriptBuildInput(sources)) }
         verify(jobs,never()).saveAndFlush(any(ManuscriptBuildJob::class.java))
     }
-    @Test fun `freeze admits a newer version and skips exact completed or failed versions and legacy numbers`() {
-        val published=ManuscriptBuildInput(listOf(
-            ManuscriptBuildSource(2,"e2","v2b","2화","새 인물 등장"),
-            ManuscriptBuildSource(3,"e3","v3","3화","구형 기록"),
-            ManuscriptBuildSource(4,"e4","v4b","4화","실패한 버전"),
-            ManuscriptBuildSource(5,"e5","v5","5화","이미 반영"),
-            ManuscriptBuildSource(6,"e6","v6","6화","다른 새 회차"),
-        ))
-        `when`(snapshot.readPublished(anyString(),anyWanted())).thenAnswer { call ->
-            val wanted=call.getArgument<(Int,String)->Boolean>(1)
-            published.episodes.filter { wanted(it.number,it.versionId) }.takeIf { it.isNotEmpty() }?.let(::ManuscriptBuildInput)
-        }
+    @Test fun `blocks matches the exact version or a legacy number without a version`() {
         val excluded=setOf(ManuscriptBuildVersion(2,"v2a"),ManuscriptBuildVersion(3,null),
             ManuscriptBuildVersion(4,"v4b"),ManuscriptBuildVersion(5,"v5"))
-
-        assertEquals(listOf("v2b","v6"),service.freezeUpdate(workId,excluded)?.episodes?.map { it.versionId })
-        assertEquals(listOf("v2b"),service.freezeUpdate(workId,excluded,only=setOf(2,3,4,5))?.episodes?.map { it.versionId })
-        assertNull(service.freezeUpdate(workId,excluded+ManuscriptBuildVersion(2,"v2b"),only=setOf(2)))
         assertTrue(excluded.blocks(4,"v4b"))
         assertFalse(excluded.blocks(4,"v4c"))
-    }
-    @Test fun `no selected published versions yields no snapshot and a disabled build refuses intake`() {
-        `when`(snapshot.readPublished(anyString(),anyWanted())).thenReturn(null)
-        assertNull(service.freezeUpdate(workId,emptySet()))
-
-        val disabled=ManuscriptBuildService(access,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,false)
-        assertEquals(503,assertThrows(ContentFailure::class.java) { disabled.freezeUpdate(workId,emptySet()) }.status)
+        assertTrue(excluded.blocks(3,"anything"))
     }
     @Test fun `an update job the AI never received is failed through the execution`() {
         val id=UUID.randomUUID()

@@ -25,6 +25,7 @@ import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.ManuscriptBuildSource
 import ai.storyfork.content.world.service.ManuscriptBuildVersion
+import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
 import ai.storyfork.content.world.studio.entity.ManuscriptBuildJob
@@ -432,14 +433,25 @@ class PreprocessingServiceTest {
     // ---- startUpdate: 첫 발행이 커밋된 뒤 발행 회차로 세계관 초안을 업데이트하는 작업 ----
 
     private val newEpisodes = ManuscriptBuildInput(listOf(ManuscriptBuildSource(6, "e6", "v6", "6화", "발행된 6화")))
+    private val filterProbes = listOf(1 to "v1", 2 to "v2", 5 to "v5", 6 to "v6", 7 to "v7", 8 to "v8", 6 to "v6-replaced", 999 to "x")
     @Suppress("UNCHECKED_CAST")
     private fun anyWanted(): (Int, String) -> Boolean =
         any(Function2::class.java) as? ((Int, String) -> Boolean) ?: { _, _ -> true }
+    /** [freezeUpdate]가 넘기는 wanted가 excluded·only와 같은지 프로브로 검사한 뒤 [result]를 돌려준다. */
+    private fun stubPublished(result: ManuscriptBuildInput?, excluded: Set<ManuscriptBuildVersion>, only: Set<Int>? = null) {
+        doAnswer { call ->
+            assertEquals("work", call.getArgument<String>(0))
+            val wanted = call.getArgument<Function2<Int, String, Boolean>>(1)
+            val expected = { n: Int, v: String -> (only == null || n in only) && !excluded.blocks(n, v) }
+            for ((n, v) in filterProbes) assertEquals(expected(n, v), wanted.invoke(n, v), "wanted $n/$v")
+            result
+        }.`when`(snapshot).readPublished(anyString(), anyWanted())
+    }
     private fun ready(openOnWorld: Boolean = false) {
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(job(COMPLETED, "initial-job").apply { worldId = world })
         `when`(jobs.openOn(world)).thenReturn(openOnWorld)
         `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5))
-        `when`(snapshot.readPublished(anyString(), anyWanted())).thenReturn(newEpisodes)
+        stubPublished(newEpisodes, buildVersions(1, 2, 5))
     }
     private fun updatePrepareFails(error: Throwable) {
         doThrow(error).`when`(build).prepareUpdate(anyUuid(), anyString(), anyUuid(), anyBuildRequest(), anyInput())
@@ -505,7 +517,7 @@ class PreprocessingServiceTest {
 
     @Test fun `no unreflected published episode means no job`() {
         ready()
-        `when`(snapshot.readPublished(anyString(), anyWanted())).thenReturn(null)
+        stubPublished(null, buildVersions(1, 2, 5))
         assertEquals("NO_NEW_EPISODES", service.startUpdate("work", ownerId, "ev-6"))
         noUpdateJob()
     }
@@ -674,15 +686,13 @@ class PreprocessingServiceTest {
         ready()
         val untouched = ManuscriptBuildInput(listOf(ManuscriptBuildSource(8, "e8", "v8", "8화", "발행된 8화")))
         `when`(jobs.failedUpdateVersions("work", world)).thenReturn(buildVersions(6, 7))
-        `when`(snapshot.readPublished(anyString(), anyWanted())).thenReturn(untouched)
+        stubPublished(untouched, buildVersions(1, 2, 5, 6, 7))
 
         service.continueUpdate(ManuscriptBuildFinished(UUID.randomUUID(), 2, "work", world, UUID.fromString(ownerId)))
         `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5, 8))
-        // 두 번째 호출(발행 진입)은 반영할 회차가 없다 — 앞선 untouched 스텁을 덮는다.
-        doReturn(null).`when`(snapshot).readPublished(anyString(), anyWanted())
+        stubPublished(null, buildVersions(1, 2, 5, 6, 7, 8))
         assertEquals("NO_NEW_EPISODES", service.startUpdate("work", ownerId, "ev-9"))
 
-        verify(snapshot, atLeastOnce()).readPublished(anyString(), anyWanted())
         assertEquals(listOf(listOf(8)), aiRequests().map { it.episodes })
     }
 
@@ -709,7 +719,7 @@ class PreprocessingServiceTest {
         val current = ManuscriptBuildInput(listOf(ManuscriptBuildSource(6, "e6", "v6-replaced", "6화", "새 발행본")))
         `when`(jobs.lock(old.id)).thenReturn(old)
         `when`(jobs.reflectedVersions("work", world)).thenReturn(buildVersions(1, 2, 5, 7))
-        `when`(snapshot.readPublished(anyString(), anyWanted())).thenReturn(current)
+        stubPublished(current, buildVersions(1, 2, 5, 7), only = setOf(6, 7))
 
         val retried = service.retry(old.id)
 
