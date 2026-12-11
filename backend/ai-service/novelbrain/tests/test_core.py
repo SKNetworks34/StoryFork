@@ -814,7 +814,7 @@ def test_paragraph_groups_are_slices_of_the_original_including_the_blank_line():
 
 
 def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_reuses_the_cache(monkeypatch):
-    
+
     novelbrain._MANUSCRIPTS.clear()
     hit = '흰할만이 웃었다. ' + ('가' * 700)
     miss = '바람만 분다. ' + ('나' * 700)
@@ -838,7 +838,7 @@ def test_manuscript_search_ranks_the_named_paragraph_drops_later_episodes_and_re
 
 def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends(fake_encoder):
     # 관계 문서는 'A의 관계명: B'와 관계 본문이다(#1056).
-    
+
     encoder = fake_encoder()
     world = WorldSnapshot(worldId='w', episode=2, cards=[Card(id='a', cardType='character', title='카엘', text='기사.'),
                                                          Card(id='b', cardType='character', title='리라', text='마법사.')],
@@ -850,7 +850,7 @@ def test_ranked_finds_a_relation_by_its_body_as_well_as_its_ends(fake_encoder):
 
 
 def test_ranked_preserves_manuscript_slots_and_fills_other_slots_by_cosine(fake_encoder):
-    
+
     def vector(text):
         if text.startswith('query:') or 'best-relation' in text:
             return [1.0, 0.0]
@@ -873,7 +873,7 @@ def test_ranked_preserves_manuscript_slots_and_fills_other_slots_by_cosine(fake_
 
 
 def test_ranked_uses_the_best_character_document_once_and_excludes_future_data(fake_encoder):
-    
+
     encoder = fake_encoder(lambda text: [1.0, 0.0] if text.startswith('query:') or 'soul-hit' in text else [0.0, 1.0])
     world = WorldSnapshot(worldId='scope', episode=5, cards=[
         Card(id='a', cardType='character', title='인물', text='identity', soul='soul-hit',
@@ -890,7 +890,7 @@ def test_ranked_uses_the_best_character_document_once_and_excludes_future_data(f
 
 
 def test_ranked_reuses_embeddings_and_invalidates_same_length_content_changes(fake_encoder):
-    
+
     encoder = fake_encoder(lambda text: [1.0, 0.0] if text.startswith('query:') or 'good' in text else [0.0, 1.0])
     world = WorldSnapshot(worldId='cache', episode=1, cards=[
         Card(id='a', cardType='location', title='가', text='good'),

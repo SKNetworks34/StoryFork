@@ -436,4 +436,3 @@ def test_context_reads_published_episodes_only_and_auth_failure_propagates(monke
     with pytest.raises(ContentMcpFailure) as error:
         context('auth-work', 3, '발행된', 60_000, manuscripts='word')
     assert error.value.status == 404
-

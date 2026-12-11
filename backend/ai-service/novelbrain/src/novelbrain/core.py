@@ -625,4 +625,3 @@ def _latest_manuscript(rows: list, episode: int) -> dict | None:
 def _covers(anchor: dict, items: list[dict]) -> bool:
     return any(item.get('episode') == anchor['episode'] and (anchor['text'] in item.get('text', '') or item.get('text', '') in anchor['text'])
                for item in items)
-
