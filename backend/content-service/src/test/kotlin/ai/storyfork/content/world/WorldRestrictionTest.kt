@@ -128,7 +128,8 @@ class WorldRestrictionTest {
         assertEquals(listOf("world" to row.id.toString(), "world" to row.id.toString()), events.map { it.resourceType to it.resourceId })
         assertEquals(listOf("용의 땅", "용의 땅"), events.map { it.detailTitle })
         assertEquals(listOf(null, null), events.map { it.detailEpisode })
-        assertTrue(events.all { it.idempotencyKey!!.startsWith("world-restriction:${row.id}:") })
+        assertTrue(events[0].idempotencyKey!!.matches(Regex("world-restriction:${row.id}:restricted:\\d+")))
+        assertTrue(events[1].idempotencyKey!!.matches(Regex("world-restriction:${row.id}:unrestricted:\\d+")))
     }
 
     @Test fun `an unchanged flag does not write an outbox event`() {

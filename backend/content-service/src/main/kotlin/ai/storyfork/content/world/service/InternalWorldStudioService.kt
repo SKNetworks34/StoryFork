@@ -56,7 +56,7 @@ class InternalWorldStudioService(
             val name = world.currentRevisionId?.let { content.find(WorldRevision::class.java, it) }?.name
                 ?: content.find(WorldDraft::class.java, world.id)?.name.orEmpty()
             if (changed) outbox.save(ContentEventRequest(
-                idempotencyKey = "world-restriction:$worldId:${Instant.now().toEpochMilli()}",
+                idempotencyKey = "world-restriction:$worldId:${if (restricted) "restricted" else "unrestricted"}:${Instant.now().toEpochMilli()}",
                 type = if (restricted) WORLD_RESTRICTED else WORLD_UNRESTRICTED,
                 recipientMemberId = world.ownerSubject.toString(),
                 resourceType = "world",
