@@ -14,6 +14,7 @@ import type { SignupUseCase } from '../../domain/usecases/SignupUseCase'
 import type { AdminRepository } from '../../domain/repositories/AdminRepository'
 import type { ChatRepository } from '../../domain/repositories/ChatRepository'
 import type { CreditLedgerRepository } from '../../domain/repositories/CreditLedgerRepository'
+import type { CreditPurchaseRepository } from '../../domain/repositories/CreditPurchaseRepository'
 import type { WithdrawalRepository } from '../../domain/repositories/WithdrawalRepository'
 import type { CreditRepository } from '../../domain/repositories/CreditRepository'
 import type { FeedbackRepository } from '../../domain/repositories/FeedbackRepository'
@@ -28,6 +29,7 @@ import type { AdminUseCase } from '../../domain/usecases/AdminUseCase'
 import type { AccountUseCase } from '../../domain/usecases/AccountUseCase'
 import type { ChatUseCase } from '../../domain/usecases/ChatUseCase'
 import type { CreditLedgerUseCase } from '../../domain/usecases/CreditLedgerUseCase'
+import type { CreditPurchaseUseCase } from '../../domain/usecases/CreditPurchaseUseCase'
 import type { WithdrawalUseCase } from '../../domain/usecases/WithdrawalUseCase'
 import type { CreditUseCase } from '../../domain/usecases/CreditUseCase'
 import type { FeedbackUseCase } from '../../domain/usecases/FeedbackUseCase'
@@ -137,6 +139,7 @@ export type AppCradle = {
   worldRepository: WorldRepository
   creditRepository: CreditRepository
   creditLedgerRepository: CreditLedgerRepository
+  creditPurchaseRepository: CreditPurchaseRepository
   withdrawalRepository: WithdrawalRepository
   chatRepository: ChatRepository
   adminRepository: AdminRepository
@@ -147,6 +150,7 @@ export type AppCradle = {
   libraryUseCase: LibraryUseCase
   creditUseCase: CreditUseCase
   creditLedgerUseCase: CreditLedgerUseCase
+  creditPurchaseUseCase: CreditPurchaseUseCase
   withdrawalUseCase: WithdrawalUseCase
   readingUseCase: ReadingUseCase
   feedbackUseCase: FeedbackUseCase

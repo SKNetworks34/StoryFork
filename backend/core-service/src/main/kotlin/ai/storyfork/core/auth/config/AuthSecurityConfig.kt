@@ -68,6 +68,7 @@ class AuthSecurityConfig {
                     .requestMatchers("/api/v1/me/notifications", "/api/v1/me/notifications/**", "/api/v1/me/notification-preferences").authenticated()
                     .requestMatchers("/api/v1/me/push-devices", "/api/v1/me/push-devices/**").authenticated()
                     .requestMatchers("/api/v1/me/credits", "/api/v1/me/credits/history").authenticated()
+                    .requestMatchers("/api/v1/credit-products", "/api/v1/me/credit-purchases").authenticated()
                     .anyRequest().denyAll()
             }
             .oauth2ResourceServer { it.jwt(withDefaults()) }
