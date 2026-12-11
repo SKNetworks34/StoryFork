@@ -72,6 +72,8 @@ class InitialWorldAnalysisPostgresTest {
         override fun close() { server.stop(0);error?.let { throw AssertionError("stub failure",it) } }
     }
     private fun context(db:WorldStudioPostgresFixture,stub:Stub,clock:Clock=Clock.systemUTC())=AnnotationConfigApplicationContext().apply {
+        // P3-2a: 앱 WorldStudioConfig는 Flyway off. Content 원본 Config가 하던 migrate를 픽스처가 맡는다.
+        db.studio().migrate()
         TestPropertyValues.of("DATABASE_URL=${db.url}","DATABASE_USER=${System.getenv("TEST_WORLDSTUDIO_DATABASE_USER")}",
             "DATABASE_PASSWORD=${System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD")}",
             "app.worldstudio.neo4j.uri=${System.getenv("NEO4J_URI")}","app.worldstudio.neo4j.username=neo4j",

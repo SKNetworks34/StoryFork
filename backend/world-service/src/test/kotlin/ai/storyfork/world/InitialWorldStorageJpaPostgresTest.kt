@@ -16,6 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate
 class InitialWorldStorageJpaPostgresTest {
     @Test fun `existing persistence unit roundtrips analysis review and generated IDs across restart`() {
         WorldStudioPostgresFixture("independent").use { db ->
+            // P3-2a: 앱 WorldStudioConfig는 Flyway off. Content 원본 Config가 하던 migrate를 픽스처가 맡는다.
+            db.studio().migrate()
             val world=UUID.randomUUID(); val actor=UUID.randomUUID()
             val analysis=UUID.randomUUID(); val candidate=UUID.randomUUID(); val app=UUID.randomUUID(); val generated=UUID.randomUUID()
             fun context()=AnnotationConfigApplicationContext().apply {
