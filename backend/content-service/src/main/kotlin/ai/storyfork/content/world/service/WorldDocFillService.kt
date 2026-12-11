@@ -1,10 +1,10 @@
 package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
-import ai.storyfork.content.episode.service.EpisodeService
-import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.client.InitialWorldCallFailure
 import ai.storyfork.content.world.client.InitialWorldExtractionClient
+import ai.storyfork.content.world.client.WorkAccessClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.client.dto.WorldDocFillAiRequest
 import ai.storyfork.content.world.service.dto.WorldDocFillResponse
 import java.util.UUID
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service
 @Service
 class WorldDocFillService(
     private val studio: WorldStudioService, private val ai: InitialWorldExtractionClient,
-    private val links: WorkWorldService, private val episodes: EpisodeService,
+    private val links: WorkLinkClient, private val access: WorkAccessClient,
 ) {
     fun fill(worldId: UUID, cardId: UUID, owner: UUID, consent: Boolean?): WorldDocFillResponse {
         if (consent != true) throw ContentFailure(422, "OpenAI 전송과 API 비용에 동의해 주세요.", "AI_CONSENT_REQUIRED")
@@ -32,7 +32,7 @@ class WorldDocFillService(
         val work = links.linkedWorkIds(listOf(worldId))[worldId]
             ?: throw ContentFailure(409, "이 세계관에 연결된 소설이 없어 원고에서 근거를 찾을 수 없어요.", "WORLD_NOT_LINKED")
         // ponytail: 회차마다 모든 저장 버전을 읽어 마지막 것만 쓴다(최초 구축 입력과 같은 읽기). 버전이 아주 많은 작품은 느려질 수 있다.
-        val saved = episodes.list(work, owner.toString()).items.filter { !it.inherited }.mapNotNull { episode -> episode.versions.lastOrNull()?.let { episode.number to it.body } }
+        val saved = access.list(work, owner.toString()).items.filter { !it.inherited }.mapNotNull { episode -> episode.versions.lastOrNull()?.let { episode.number to it.body } }
         val passages = WorldDocFillInput.passages(WorldDocFillInput.names(card), saved)
         if (passages.isEmpty()) return WorldDocFillResponse(emptyList(), 0, "")
         val input = WorldDocFillAiRequest(card.id.toString(), card.title, card.aliases, targets, passages)

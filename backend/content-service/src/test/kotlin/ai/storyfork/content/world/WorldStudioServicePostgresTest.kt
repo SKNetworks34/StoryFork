@@ -47,7 +47,7 @@ class WorldStudioServicePostgresTest {
             "app.worldstudio.neo4j.password=${System.getenv("NEO4J_PASSWORD")}").applyTo(this)
         beanFactory.registerSingleton("jsonMapper",JsonMapper.builder().addModule(KotlinModule.Builder().build()).build())
         // WorldStudioService가 세계관 장르 확인(DEC-56)에 쓰는 Content 저장소다. 이 부분 컨텍스트는 Content JPA를 올리지 않고 장르를 고르는 호출도 없다.
-        beanFactory.registerSingleton("genreRepository",org.mockito.Mockito.mock(ai.storyfork.content.work.repository.GenreRepository::class.java))
+        beanFactory.registerSingleton("genreRepository",org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java))
         register(ai.storyfork.content._common.config.ContentDatabaseConfig::class.java,WorldStudioConfig::class.java,
             Neo4jRelationshipConfig::class.java,Neo4jRelationshipRepository::class.java,WorldStudioService::class.java)
         refresh()
@@ -108,7 +108,7 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(TemplatePublicationOnceRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),
                 ctx.getBean(InitialWorldApplicationRepository::class.java),ctx.getBean(SettingCardImageRepository::class.java),graph,
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java),ctx.getBean(JsonMapper::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.GenreRepository::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildJobRepository::class.java), ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.CardCategoryRepository::class.java), ctx)
             val seeder=ExpandedTemplateSeeder(service,ctx.getBean(JsonMapper::class.java),true)
@@ -135,10 +135,9 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),ctx.getBean(Neo4jRelationshipRepository::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.auth.service.CoreNicknameService::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.WorkRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.service.WorkAccessService::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.publication.service.PublicationService::class.java),
+                
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             val visible=publicService.detail(id)
@@ -259,7 +258,7 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(TemplatePublicationOnceRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),
                 ctx.getBean(InitialWorldApplicationRepository::class.java),ctx.getBean(SettingCardImageRepository::class.java),graph,
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java),ctx.getBean(JsonMapper::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.GenreRepository::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildJobRepository::class.java), ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.CardCategoryRepository::class.java), ctx)
             val world=ExpandedWorld("race",id,"확장","",listOf("one.json"))
@@ -297,7 +296,7 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(TemplatePublicationOnceRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),
                 ctx.getBean(InitialWorldApplicationRepository::class.java),ctx.getBean(SettingCardImageRepository::class.java),graph,
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java),ctx.getBean(JsonMapper::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.GenreRepository::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildJobRepository::class.java), ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.CardCategoryRepository::class.java), ctx)
             val original=EditWorldDraftRequest(0,old.name,old.description,GenreTemplateRepair.soulPayloads(template),key="genre-template-korea_history")
@@ -423,10 +422,9 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),graph,
                 org.mockito.Mockito.mock(ai.storyfork.content.auth.service.CoreNicknameService::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.WorkRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.service.WorkAccessService::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.publication.service.PublicationService::class.java),
+                
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             val view=publicView(ctx.getBean(Neo4jRelationshipRepository::class.java))
@@ -470,10 +468,9 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),ctx.getBean(Neo4jRelationshipRepository::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.auth.service.CoreNicknameService::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.WorkRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.service.WorkAccessService::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.publication.service.PublicationService::class.java),
+                
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             assertEquals(36,manifest.worlds.size)
@@ -537,10 +534,9 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),ctx.getBean(Neo4jRelationshipRepository::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.auth.service.CoreNicknameService::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.WorkRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.service.WorkAccessService::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.publication.service.PublicationService::class.java),
+                
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
             val published=publicService.detail(id)
@@ -698,7 +694,7 @@ class WorldStudioServicePostgresTest {
                 ctx.getBean(WorldRelationshipStateRepository::class.java),ctx.getBean(TemplatePublicationOnceRepository::class.java),ctx.getBean(ExpandedSeedProgressRepository::class.java),
                 ctx.getBean(InitialWorldApplicationRepository::class.java),ctx.getBean(SettingCardImageRepository::class.java),slow,
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java),ctx.getBean(JsonMapper::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.work.repository.GenreRepository::class.java),
+                org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildJobRepository::class.java), ctx.getBean(ai.storyfork.content.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
                 ctx.getBean(ai.storyfork.content.world.studio.repository.CardCategoryRepository::class.java), ctx)
             Executors.newSingleThreadExecutor().use { pool ->

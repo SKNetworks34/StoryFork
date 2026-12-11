@@ -5,9 +5,6 @@ import ai.storyfork.content.search.service.SearchCandidates
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.repository.ContentImageRepository
-import ai.storyfork.content.publication.service.PublicationService
-import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.domain.visibleRelationships
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.service.PublicWorldService
@@ -43,7 +40,7 @@ class IdentityRelationshipTest {
     private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
     private val service=WorldStudioService(worlds,drafts,cards,cardDrafts,mock(SettingCardVersionRepository::class.java),mock(WorldRevisionRepository::class.java),
         mock(WorldRevisionCardRepository::class.java),mock(WorldSaveRequestRepository::class.java),states,mock(TemplatePublicationOnceRepository::class.java),
-        mock(ExpandedSeedProgressRepository::class.java),mock(InitialWorldApplicationRepository::class.java),mock(SettingCardImageRepository::class.java),graph,manager,mapper,mock(ai.storyfork.content.work.repository.GenreRepository::class.java), mock(ai.storyfork.content.world.studio.repository.ManuscriptBuildJobRepository::class.java), mock(ai.storyfork.content.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
+        mock(ExpandedSeedProgressRepository::class.java),mock(InitialWorldApplicationRepository::class.java),mock(SettingCardImageRepository::class.java),graph,manager,mapper,mock(ai.storyfork.content.world.client.WorkAccessClient::class.java), mock(ai.storyfork.content.world.studio.repository.ManuscriptBuildJobRepository::class.java), mock(ai.storyfork.content.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
         mock(ai.storyfork.content.world.studio.repository.CardCategoryRepository::class.java).also { `when`(it.findAll()).thenReturn(defaultCardCategories()) }, mock(org.springframework.context.ApplicationEventPublisher::class.java))
     private val world=UUID.randomUUID()
     private val actor=UUID.randomUUID()
@@ -218,8 +215,7 @@ class IdentityRelationshipTest {
     private val publicWorlds=mock(StudioWorldRepository::class.java)
     private val publicStates=mock(WorldRelationshipStateRepository::class.java)
     private val publicService=PublicWorldService(publicWorlds,revisions,revisionCards,cardVersions,mock(SettingCardImageRepository::class.java),publicStates,
-        mock(ExpandedSeedProgressRepository::class.java),publicGraph,mock(CoreNicknameService::class.java),storage,mock(WorkRepository::class.java),
-        mock(WorkAccessService::class.java),mock(ContentImageRepository::class.java),mock(PublicationService::class.java),SearchCandidates(null),manager)
+        mock(ExpandedSeedProgressRepository::class.java),publicGraph,mock(CoreNicknameService::class.java),storage,mock(ai.storyfork.content.world.client.WorkAccessClient::class.java), mock(ContentImageRepository::class.java),SearchCandidates(null),manager)
     /** 가면 카드는 1화, 본체 카드는 [revealBody]화부터 독자에게 보인다. 둘 다 공개 카드이고 identity 관계 하나가 있다. */
     private fun sealed(revealBody:Int):Pair<UUID,RelationshipPayload> {
         val id=UUID.randomUUID();val revisionId=UUID.randomUUID()

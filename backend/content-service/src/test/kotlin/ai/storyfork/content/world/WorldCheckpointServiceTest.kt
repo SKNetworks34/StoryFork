@@ -9,7 +9,7 @@ import ai.storyfork.content.world.service.dto.WorldCheckpointResponse
 import ai.storyfork.content.world.service.dto.WorldCheckpointSummary
 import ai.storyfork.content.world.service.dto.WorldResponse
 import ai.storyfork.content.world.entity.WorldCheckpointEntity
-import ai.storyfork.content.work.service.WorkAccessService
+import ai.storyfork.content.world.client.WorkAccessClient
 import java.time.Instant
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -20,7 +20,7 @@ class WorldCheckpointServiceTest {
     @Test fun `manual checkpoint freezes saved settings without drafts or past versions`() {
         val world = mock(WorldService::class.java)
         val checkpoints = mock(WorldCheckpointRepository::class.java)
-        val access = mock(WorkAccessService::class.java)
+        val access = mock(WorkAccessClient::class.java)
         val saved = SettingPayload(id = "rule", versionId = "v2", name = "규칙", content = "저장된 설정")
         val draft = saved.copy(content = "작성 중")
         val earlier = saved.copy(versionId = "v1", content = "과거 내용")
@@ -40,7 +40,7 @@ class WorldCheckpointServiceTest {
         assertFalse(stored.snapshot.contains(earlier.content))
     }
 
-    private val access = mock(WorkAccessService::class.java)
+    private val access = mock(WorkAccessClient::class.java)
     private val checkpoints = mock(WorldCheckpointRepository::class.java)
     private val service = WorldCheckpointService(access, mock(WorldService::class.java), checkpoints, jacksonObjectMapper())
 

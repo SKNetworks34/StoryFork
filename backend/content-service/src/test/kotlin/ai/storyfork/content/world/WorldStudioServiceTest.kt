@@ -1,6 +1,6 @@
 package ai.storyfork.content.world
 
-import ai.storyfork.content.work.repository.GenreRepository
+import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
@@ -56,7 +56,7 @@ class WorldStudioServiceTest {
     private val images=mock(SettingCardImageRepository::class.java)
     private val applications=mock(InitialWorldApplicationRepository::class.java)
     private val graph=mock(Neo4jRelationshipRepository::class.java)
-    private val genres=mock(GenreRepository::class.java)
+    private val genres=mock(WorkAccessClient::class.java)
     private val buildJobs=mock(ManuscriptBuildJobRepository::class.java)
     private val buildSteps=mock(ManuscriptBuildLoadStepRepository::class.java)
     private val cardCategories=mock(CardCategoryRepository::class.java).also { `when`(it.findAll()).thenReturn(defaultCardCategories()) }

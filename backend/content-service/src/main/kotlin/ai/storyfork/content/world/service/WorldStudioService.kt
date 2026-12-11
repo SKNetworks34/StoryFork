@@ -19,7 +19,7 @@ import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.studio.entity.*
 import ai.storyfork.content.world.studio.repository.*
 import ai.storyfork.content.world.service.dto.*
-import ai.storyfork.content.work.repository.GenreRepository
+import ai.storyfork.content.world.client.WorkAccessClient
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
@@ -39,7 +39,7 @@ class WorldStudioService(
     private val revisionCards:WorldRevisionCardRepository,private val requests:WorldSaveRequestRepository,
     private val states:WorldRelationshipStateRepository,private val templatePublications:TemplatePublicationOnceRepository,private val expandedSeeds:ExpandedSeedProgressRepository,private val applications:InitialWorldApplicationRepository,private val images:SettingCardImageRepository,private val graph:Neo4jRelationshipRepository,
     @Qualifier("worldStudioTransactionManager") manager:PlatformTransactionManager,private val mapper:JsonMapper,
-    private val genres:GenreRepository,
+    private val genres:WorkAccessClient,
     private val buildJobs:ManuscriptBuildJobRepository,private val buildSteps:ManuscriptBuildLoadStepRepository,
     private val cardCategories:CardCategoryRepository,
     private val events:ApplicationEventPublisher,

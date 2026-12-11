@@ -2,7 +2,8 @@ package ai.storyfork.content.world;
 
 import ai.storyfork.content._common.config.ContentPersistenceConfig;
 import ai.storyfork.content.interest.repository.ContentEventOutboxRepository;
-import ai.storyfork.content.work.service.WorkWorldService;
+import ai.storyfork.content.world.client.LocalEventClient;
+import ai.storyfork.content.world.client.WorkLinkClient;
 import ai.storyfork.content.world.service.InternalWorldStudioService;
 import ai.storyfork.content.world.studio.repository.StudioWorldRepository;
 import ai.storyfork.content.world.studio.repository.WorldDraftRepository;
@@ -88,11 +89,12 @@ class WorldStudioMigrationPostgresTest {
             context.registerBean(tools.jackson.databind.json.JsonMapper.class, () -> tools.jackson.databind.json.JsonMapper.builder().build());
             context.register(WorldStudioConfig.class, ContentPersistenceConfig.class);
             context.refresh();
-            var links = Mockito.mock(WorkWorldService.class);
+            var links = Mockito.mock(WorkLinkClient.class);
             Mockito.when(links.linkedWorkIds(anyList())).thenReturn(java.util.Map.of());
             var service = new InternalWorldStudioService(
                 context.getBean(StudioWorldRepository.class), context.getBean(WorldRevisionRepository.class), context.getBean(WorldDraftRepository.class),
-                links, context.getBean("contentEntityManager", EntityManager.class), context.getBean(ContentEventOutboxRepository.class),
+                links, context.getBean("contentEntityManager", EntityManager.class),
+                new LocalEventClient(context.getBean(ContentEventOutboxRepository.class)),
                 context.getBean("worldStudioTransactionManager", PlatformTransactionManager.class),
                 context.getBean("contentTransactionManager", PlatformTransactionManager.class));
             var worldId = UUID.randomUUID();

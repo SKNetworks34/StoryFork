@@ -22,6 +22,7 @@ import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.mcp.McpChangeNotice
 import ai.storyfork.content.work.service.WorkAccessService
+import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
@@ -72,12 +73,13 @@ class WorldCardLinkExitsTest {
     private val works = mock(WorkRepository::class.java)
     private val access = mock(WorkAccessService::class.java)
     private val publication = mock(PublicationService::class.java)
+    private val content = mock(WorkAccessClient::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
     private val publicWorlds = PublicWorldService(worlds, revisions, revisionCards, cardVersions, mock(SettingCardImageRepository::class.java), states, mock(ExpandedSeedProgressRepository::class.java), graph,
-        mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), works, access, mock(ContentImageRepository::class.java), publication, SearchCandidates(null), manager)
+        mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), content, mock(ContentImageRepository::class.java), SearchCandidates(null), manager)
     private val workWorlds = WorkWorldService(access, works, publication, mock(StudioWorldRepository::class.java), publicWorlds, references, mock(WorldStudioService::class.java), mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
     private val specs = SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(
         WorkMcpTools(mock(WorkService::class.java), workWorlds, mock(WorkNoticeService::class.java), mock(ForkService::class.java), mock(ContextService::class.java), mock(ProposalService::class.java), mock(McpChangeNotice::class.java)),
@@ -118,10 +120,14 @@ class WorldCardLinkExitsTest {
     private val linkedWork = WorkEntity(id = "work", ownerId = owner, title = "연결된 소설", worldStudioId = worldId)
 
     private fun link(published: Int) {
-        `when`(works.findAllByWorldStudioIdIn(listOf(worldId))).thenReturn(listOf(linkedWork))
+        val result = WorkAccessResult("work", owner, "연결된 소설", "", 1, "legacy-world", "public", false, false, null)
+        val episodes = PublishedEpisodeListResponse((1..published).map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문") })
+        `when`(content.findAllByWorldStudioIdIn(listOf(worldId))).thenReturn(listOf(linkedWork))
         `when`(works.findById("work")).thenReturn(Optional.of(linkedWork))
-        `when`(access.get("work")).thenReturn(WorkAccessResult("work", owner, "연결된 소설", "", 1, "legacy-world", "public", false, false, null))
-        `when`(publication.publishedEpisodes("work")).thenReturn(PublishedEpisodeListResponse((1..published).map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문") }))
+        `when`(access.get("work")).thenReturn(result)
+        `when`(content.get("work")).thenReturn(result)
+        `when`(publication.publishedEpisodes("work")).thenReturn(episodes)
+        `when`(content.publishedEpisodes("work")).thenReturn(episodes)
         `when`(access.own("fork", owner)).thenReturn(WorkAccessResult("fork", owner, "분기", "", 1, "legacy-world", "private", false, false, SourceResponse("work", "원작", published, 1, "")))
         `when`(works.findById("fork")).thenReturn(Optional.of(WorkEntity(id = "fork", ownerId = owner, title = "분기")))
         `when`(references.findById("fork")).thenReturn(Optional.of(ForkWorldReferenceEntity("fork", "legacy-world", "following")))

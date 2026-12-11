@@ -2,8 +2,8 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.interest.entity.ContentEventOutboxEntity
-import ai.storyfork.content.interest.repository.ContentEventOutboxRepository
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.EventClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.service.dto.OperationsWorldResponse
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.WorldDraft
@@ -30,9 +30,9 @@ private const val WORLD_UNRESTRICTED = "content.operator.world-unrestricted"
 @Service
 class InternalWorldStudioService(
     private val worlds: StudioWorldRepository, private val revisions: WorldRevisionRepository, private val drafts: WorldDraftRepository,
-    private val links: WorkWorldService,
+    private val links: WorkLinkClient,
     @Qualifier("contentEntityManager") private val content: EntityManager,
-    private val outbox: ContentEventOutboxRepository,
+    private val outbox: EventClient,
     @Qualifier("worldStudioTransactionManager") studioManager: PlatformTransactionManager,
     @Qualifier("contentTransactionManager") contentManager: PlatformTransactionManager,
 ) {

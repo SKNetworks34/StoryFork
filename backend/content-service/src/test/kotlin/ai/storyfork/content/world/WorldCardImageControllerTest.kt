@@ -3,6 +3,7 @@ package ai.storyfork.content.world
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.controller.WorkWorldController
 import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.controller.PublicWorldController
 import ai.storyfork.content.world.controller.WorldStudioController
 import ai.storyfork.content.world.domain.WorldCoverFile
@@ -33,7 +34,8 @@ class WorldCardImageControllerTest {
     private val cardImages = mock(WorldCardImageService::class.java)
     private val publicWorlds = mock(PublicWorldService::class.java)
     private val links = mock(WorkWorldService::class.java)
-    private val studios = WorldStudioController(mock(WorldStudioService::class.java), mock(WorldCoverService::class.java), links, cardImages,
+    private val worldLinks = mock(WorkLinkClient::class.java)
+    private val studios = WorldStudioController(mock(WorldStudioService::class.java), mock(WorldCoverService::class.java), worldLinks, cardImages,
         mock(ai.storyfork.content.world.service.ManuscriptBuildSnapshot::class.java))
     private val publics = PublicWorldController(publicWorlds)
     private val readers = WorkWorldController(links)

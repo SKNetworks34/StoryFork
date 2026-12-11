@@ -1,7 +1,7 @@
 package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.RelationshipPayload
 import java.util.UUID
@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper
  */
 @Component
 class SampleWorldSeeder(
-    private val studio: WorldStudioService, private val links: WorkWorldService, private val linker: SampleWorldLinker, private val mapper: JsonMapper,
+    private val studio: WorldStudioService, private val links: WorkLinkClient, private val linker: SampleWorldLinker, private val mapper: JsonMapper,
     @Value("\${app.worldstudio.sample-world-link-enabled:true}") private val enabled: Boolean,
 ) {
     private val log = LoggerFactory.getLogger(SampleWorldSeeder::class.java)

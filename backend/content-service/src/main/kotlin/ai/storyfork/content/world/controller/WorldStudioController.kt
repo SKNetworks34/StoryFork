@@ -1,6 +1,6 @@
 package ai.storyfork.content.world.controller
 
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.domain.episodeFromText
 import ai.storyfork.content.world.domain.summaryView
 import ai.storyfork.content.world.domain.memoryReviews
@@ -27,7 +27,7 @@ import org.springframework.web.multipart.MultipartFile
  */
 @RestController
 @RequestMapping("/api/v1/world-studios")
-class WorldStudioController(private val service:WorldStudioService,private val covers:WorldCoverService,private val links:WorkWorldService,
+class WorldStudioController(private val service:WorldStudioService,private val covers:WorldCoverService,private val links:WorkLinkClient,
     private val cardImages:WorldCardImageService,private val manuscripts:ManuscriptBuildSnapshot) {
     /** 소유 세계관 요약을 반환하며 미전환·미완료 상태도 표시한다. */
     @GetMapping

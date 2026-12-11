@@ -2,7 +2,7 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.helper.contentId
-import ai.storyfork.content.work.service.WorkAccessService
+import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.entity.WorldCheckpointEntity
 import ai.storyfork.content.world.repository.WorldCheckpointRepository
 import ai.storyfork.content.world.service.dto.SettingPayload
@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper
 @Service
 @Transactional("contentTransactionManager")
 class WorldCheckpointService(
-    private val access: WorkAccessService,
+    private val access: WorkAccessClient,
     private val world: WorldService,
     private val checkpoints: WorldCheckpointRepository,
     private val mapper: ObjectMapper,
