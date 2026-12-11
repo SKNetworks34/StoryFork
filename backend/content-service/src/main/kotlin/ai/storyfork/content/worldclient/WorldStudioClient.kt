@@ -10,8 +10,6 @@ import ai.storyfork.content.world.service.dto.WorldDraftResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
 import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
-import ai.storyfork.content.world.studio.entity.StudioWorld
-import java.util.Optional
 import java.util.UUID
 
 /**
@@ -19,8 +17,10 @@ import java.util.UUID
  * 원고 구축은 [ManuscriptBuildClient]다(WorkWorldService 생성자 순환 방지).
  */
 interface WorldStudioClient {
-    fun findById(id: UUID): Optional<StudioWorld>
-    fun worldCounts(): List<Array<Any>>
+    /** 지우지 않은 세계관의 소유자. 없거나 삭제됐으면 null. */
+    fun ownerSubject(id: UUID): UUID?
+    /** 장르 코드 → 지우지 않은 세계관 수. */
+    fun worldCounts(): Map<String, Int>
     fun list(subject: UUID): List<WorldStudioSummaryResponse>
     fun create(subject: UUID, request: CreateWorldRequest): WorldDraftResponse
     fun edit(worldId: UUID, subject: UUID, request: EditWorldDraftRequest, summary: Boolean = false): WorldDraftResponse

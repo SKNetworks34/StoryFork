@@ -24,9 +24,8 @@ class SampleWorldLinker(
 ) {
     internal fun link(sample: SampleWorld, inputHash: String, revision: UUID): Boolean = checkNotNull(transaction.execute {
         val work = access.own(sample.workId, sample.ownerId)
-        val row = access.findById(sample.workId).orElseThrow()
         // ponytail: 다른 세계관의 연결 후 해제는 이력이 없어 구별하지 못한다. 선택 이력을 남기면 재연결을 막을 수 있다.
-        if (row.worldStudioId != null || work.ownerId != sample.ownerId || !work.publiclyVisible() || work.revision != 0 ||
+        if (access.worldStudioId(sample.workId) != null || work.ownerId != sample.ownerId || !work.publiclyVisible() || work.revision != 0 ||
             work.worldId != sample.workId || legacy.read(sample.workId, sample.ownerId).revision != 0) return@execute false
         val world = em.find(StudioWorld::class.java, sample.worldId, LockModeType.PESSIMISTIC_WRITE) ?: return@execute false
         if (em.find(SampleSeedCompletion::class.java, sample.worldId) != null) return@execute false
@@ -35,9 +34,8 @@ class SampleWorldLinker(
         val receipt = em.find(WorldSaveRequest::class.java, WorldSaveKey(sample.worldId, sampleSaveRequest(sample).key))
         val position = samplePosition(sample, inputHash, world, draft, state, receipt, mapper)
         if (position?.savedRevision != revision) return@execute false
-        row.worldStudioId = sample.worldId
         em.persist(SampleSeedCompletion(sample.worldId))
-        access.saveAndFlush(row)
+        access.recordSampleWorldLink(sample.workId, sample.worldId)
         true
     })
 

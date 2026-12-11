@@ -63,7 +63,7 @@ class WorkWorldService(
         updateLink(workId, owner, worldId, onlyIfUnlinked = true)
 
     private fun updateLink(workId: String, owner: String, worldId: UUID?, onlyIfUnlinked: Boolean): Boolean {
-        if (worldId != null && studios.findById(worldId).orElse(null)?.takeIf { it.deletedAt == null }?.ownerSubject?.toString() != owner) throw ContentFailure(404, "세계관을 찾을 수 없어요.")
+        if (worldId != null && studios.ownerSubject(worldId)?.toString() != owner) throw ContentFailure(404, "세계관을 찾을 수 없어요.")
         try {
             return checkNotNull(transaction.execute {
                 access.own(workId, owner)

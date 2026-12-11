@@ -76,7 +76,7 @@ class PublicWorldService(
     private fun stillCurrent(revisions: Map<UUID, UUID?>, linked: Map<UUID, Boolean>): Boolean {
         if (revisions.isEmpty()) return true
         val now = tx { revisions.keys.associateWith { worlds.findById(it).orElse(null)?.currentRevisionId } }
-        val links = access.findAllByWorldStudioIdIn(linked.keys.toList()).mapNotNull { it.worldStudioId }.toSet()
+        val links = access.linkedWorkIds(linked.keys.toList()).keys
         return now == revisions && linked.all { (world, was) -> (world in links) == was }
     }
 
@@ -452,7 +452,7 @@ class PublicWorldService(
 
     /** 세계관 [worldId]에 연결된 소설(`work.world_studio_id`)의 접근 결과다. 연결이 없으면 null이다. 작품은 Content 트랜잭션이라 WorldStudio 읽기 트랜잭션([tx]) 밖에서 부른다. */
     private fun linkedWork(worldId: UUID): WorkAccessResult? =
-        access.findAllByWorldStudioIdIn(listOf(worldId)).firstOrNull()?.let { access.get(it.id) }
+        access.linkedWorkIds(listOf(worldId))[worldId]?.let { access.get(it) }
 
     /**
      * [worldIds] 각각의 기준 회차를 목록 한 페이지 전체에 쿼리 둘로 센다([basisEpisode]와 같은 값): 연결된 작품 조회 하나와 그 가운데 공개 작품의 발행된 마지막 회차(운영 제한 회차 제외) 조회 하나다.
@@ -460,8 +460,8 @@ class PublicWorldService(
      */
     private fun basisEpisodes(worldIds: List<UUID>): Map<UUID, Basis> {
         if (worldIds.isEmpty()) return emptyMap()
-        val linked = access.findAllByWorldStudioIdIn(worldIds).associate { checkNotNull(it.worldStudioId) to it.id }
-        val published = if (linked.isEmpty()) emptyMap() else access.lastPublishedOfPublicWorks(linked.values.toList()).associate { it[0] as String to (it[1] as Number).toInt() }
+        val linked = access.linkedWorkIds(worldIds)
+        val published = if (linked.isEmpty()) emptyMap() else access.lastPublishedOfPublicWorks(linked.values.toList())
         return worldIds.associateWith { world -> linked[world]?.let { Basis(published[it] ?: 0) } ?: Basis(1, linked = false) }
     }
 

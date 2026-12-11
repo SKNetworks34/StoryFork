@@ -2,9 +2,7 @@ package ai.storyfork.content.world.client
 
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
-import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.service.dto.WorkAccessResult
-import java.util.Optional
 import java.util.UUID
 
 /**
@@ -14,10 +12,11 @@ import java.util.UUID
 interface WorkAccessClient {
     fun get(id: String): WorkAccessResult
     fun own(id: String, owner: String): WorkAccessResult
-    fun findById(id: String): Optional<WorkEntity>
-    fun saveAndFlush(entity: WorkEntity): WorkEntity
-    fun findAllByWorldStudioIdIn(worldStudioIds: Collection<UUID>): List<WorkEntity>
-    fun lastPublishedOfPublicWorks(ids: Collection<String>): List<Array<Any>>
+    fun worldStudioId(workId: String): UUID?
+    /** 샘플 시더가 확인한 세계관을 작품에 연결한다(world_studio_id 기록). */
+    fun recordSampleWorldLink(workId: String, worldId: UUID)
+    fun linkedWorkIds(worldIds: Collection<UUID>): Map<UUID, String>
+    fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int>
     fun publishedEpisodes(id: String): PublishedEpisodeListResponse
     fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse
     fun existsByCodeAndActiveTrue(code: String): Boolean

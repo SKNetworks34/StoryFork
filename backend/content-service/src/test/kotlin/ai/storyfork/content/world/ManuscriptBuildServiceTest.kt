@@ -79,7 +79,7 @@ class ManuscriptBuildServiceTest {
         `when`(snapshot.readPublished(anyString(),anyWanted())).thenReturn(ManuscriptBuildInput(sources))
         `when`(resultStore.read(job.id,owner)).thenReturn(extractions.mapIndexed { i,node -> ManuscriptExtractionVerifier.verify(sources[i],node,mapper) })
         `when`(snapshot.read(workId,owner.toString())).thenReturn(ManuscriptBuildInput(sources))
-        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=worldId)))
+        `when`(access.worldStudioId(workId)).thenReturn(worldId)
         `when`(results.findByJobIdAndKindAndEpisode(job.id,"payload",0)).thenReturn(saved(job,"payload",0,json(fixture.path("payload"))))
         `when`(results.findByJobIdAndKindAndEpisode(job.id,"identity",0)).thenReturn(saved(job,"identity",0,json(fixture.path("identity"))))
         sources.forEach { `when`(results.findByJobIdAndKindAndEpisode(job.id,"extraction",it.number)).thenReturn(saved(job,"extraction",it.number,emptyMap())) }
@@ -118,7 +118,7 @@ class ManuscriptBuildServiceTest {
     }
     @Test fun `a work linked to another world fails the job as WORLD_LINK_CHANGED`() {
         val (job,token)=readyToLoad()
-        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=UUID.randomUUID())))
+        `when`(access.worldStudioId(workId)).thenReturn(UUID.randomUUID())
         assertThrows(WorldConflict::class.java) { service.load(job.id,token) }
         verify(execution).fail(job.id,owner,token,"WORLD_LINK_CHANGED")
         verifyNoInteractions(studio)
@@ -148,7 +148,7 @@ class ManuscriptBuildServiceTest {
 
     private fun unlinkedWork(title:String) {
         `when`(access.own(workId,owner.toString())).thenReturn(WorkAccessResult(workId,owner.toString(),title,"",1,worldId.toString(),"private",false,false,null))
-        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title=title)))
+        `when`(access.worldStudioId(workId)).thenReturn(null)
         `when`(worlds.findById(worldId)).thenReturn(Optional.empty())
     }
     private val request=ManuscriptBuildRequest(worldId,"key-1",true)
@@ -327,7 +327,7 @@ class ManuscriptBuildServiceTest {
 
     private fun linkedWork() {
         `when`(access.own(workId,owner.toString())).thenReturn(WorkAccessResult(workId,owner.toString(),"작품","",1,worldId.toString(),"private",false,false,null))
-        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=worldId)))
+        `when`(access.worldStudioId(workId)).thenReturn(worldId)
         `when`(worlds.findById(worldId)).thenReturn(Optional.of(StudioWorld(id=worldId,ownerSubject=owner)))
         `when`(studio.draft(worldId,owner)).thenReturn(updateBasis)
     }
@@ -347,7 +347,7 @@ class ManuscriptBuildServiceTest {
     }
     @Test fun `an update job is refused when the work is not linked to the world`() {
         linkedWork()
-        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품")))
+        `when`(access.worldStudioId(workId)).thenReturn(null)
         assertThrows(WorldConflict::class.java) { service.prepareUpdate(UUID.randomUUID(),workId,owner,ManuscriptBuildRequest(worldId,"publish:ev-1",true),ManuscriptBuildInput(sources)) }
         verify(jobs,never()).saveAndFlush(any(ManuscriptBuildJob::class.java))
     }

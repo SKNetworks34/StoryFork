@@ -121,7 +121,7 @@ class WorldCardLinkExitsTest {
     private fun link(published: Int) {
         val result = WorkAccessResult("work", owner, "연결된 소설", "", 1, "legacy-world", "public", false, false, null)
         val episodes = PublishedEpisodeListResponse((1..published).map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문") })
-        `when`(content.findAllByWorldStudioIdIn(listOf(worldId))).thenReturn(listOf(linkedWork))
+        `when`(content.linkedWorkIds(listOf(worldId))).thenReturn(mapOf(worldId to "work"))
         `when`(works.findById("work")).thenReturn(Optional.of(linkedWork))
         `when`(access.get("work")).thenReturn(result)
         `when`(content.get("work")).thenReturn(result)

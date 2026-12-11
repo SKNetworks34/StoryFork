@@ -4,12 +4,10 @@ import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
 import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
-import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.GenreRepository
 import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
-import java.util.Optional
 import java.util.UUID
 import org.springframework.stereotype.Component
 
@@ -23,12 +21,18 @@ class LocalWorkAccessClient(
 ) : WorkAccessClient {
     override fun get(id: String): WorkAccessResult = access.get(id)
     override fun own(id: String, owner: String): WorkAccessResult = access.own(id, owner)
-    override fun findById(id: String): Optional<WorkEntity> = works.findById(id)
-    override fun saveAndFlush(entity: WorkEntity): WorkEntity = works.saveAndFlush(entity)
-    override fun findAllByWorldStudioIdIn(worldStudioIds: Collection<UUID>): List<WorkEntity> =
-        works.findAllByWorldStudioIdIn(worldStudioIds)
-    override fun lastPublishedOfPublicWorks(ids: Collection<String>): List<Array<Any>> =
-        works.lastPublishedOfPublicWorks(ids)
+    override fun worldStudioId(workId: String): UUID? = works.findById(workId).orElse(null)?.worldStudioId
+    override fun recordSampleWorldLink(workId: String, worldId: UUID) {
+        val row = works.findById(workId).orElseThrow()
+        row.worldStudioId = worldId
+        works.saveAndFlush(row)
+    }
+    override fun linkedWorkIds(worldIds: Collection<UUID>): Map<UUID, String> =
+        if (worldIds.isEmpty()) emptyMap()
+        else works.findAllByWorldStudioIdIn(worldIds).mapNotNull { work -> work.worldStudioId?.let { it to work.id } }.toMap()
+    override fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int> =
+        if (ids.isEmpty()) emptyMap()
+        else works.lastPublishedOfPublicWorks(ids).associate { it[0] as String to (it[1] as Number).toInt() }
     override fun publishedEpisodes(id: String): PublishedEpisodeListResponse =
         publication.publishedEpisodes(id)
     override fun list(id: String, owner: String, summary: Boolean): EpisodeListResponse =

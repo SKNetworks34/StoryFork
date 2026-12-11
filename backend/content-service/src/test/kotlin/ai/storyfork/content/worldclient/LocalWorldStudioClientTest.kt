@@ -17,6 +17,7 @@ import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -42,17 +43,21 @@ class LocalWorldStudioClientTest {
     private val edit = mock(EditWorldDraftRequest::class.java)
 
     @Test
-    fun `studio repository methods delegate with the same arguments`() {
-        val row = mock(StudioWorld::class.java)
+    fun `ownerSubject and worldCounts return serializable values`() {
+        val row = StudioWorld(world, subject)
         `when`(studios.findById(world)).thenReturn(Optional.of(row))
         `when`(studios.worldCounts()).thenReturn(listOf(arrayOf("genre-01", 2)))
-        assertSame(row, client.findById(world).get())
-        val counts = client.worldCounts()
-        assertEquals(1, counts.size)
-        assertEquals("genre-01", counts[0][0])
-        assertEquals(2, counts[0][1])
+        assertEquals(subject, client.ownerSubject(world))
+        assertEquals(mapOf("genre-01" to 2), client.worldCounts())
         verify(studios).findById(world)
         verify(studios).worldCounts()
+    }
+
+    @Test
+    fun `ownerSubject is null for deleted worlds`() {
+        val row = StudioWorld(world, subject, deletedAt = java.time.Instant.now())
+        `when`(studios.findById(world)).thenReturn(Optional.of(row))
+        assertNull(client.ownerSubject(world))
     }
 
     @Test
