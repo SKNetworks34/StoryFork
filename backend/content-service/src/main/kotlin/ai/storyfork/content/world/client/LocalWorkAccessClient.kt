@@ -17,6 +17,7 @@ import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content._common.exception.ContentFailure
 import java.util.UUID
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 
 @Component
 class LocalWorkAccessClient(
@@ -72,6 +73,8 @@ class LocalWorkAccessClient(
     override fun worksWithCover(workIds: Collection<String>): Set<String> =
         if (workIds.isEmpty()) emptySet() else images.workIdsWithCover(workIds).toSet()
 
+    // own()의 PESSIMISTIC_WRITE 잠금과 episodeIds를 한 트랜잭션으로 고정한다(계약 §9.1). readOnly 금지.
+    @Transactional(transactionManager = "contentTransactionManager")
     override fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode> {
         val visible = list(workId, owner).items.dropLastWhile { it.versions.isEmpty() }
         if (visible.isEmpty()) throw ContentFailure(422, "저장한 회차가 있어야 세계관을 만들 수 있어요.")
