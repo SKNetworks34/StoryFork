@@ -62,11 +62,12 @@ class PlanController(
         @RequestBody body: PlanSubscribeRequest,
     ): MemberPlanResponse {
         val me = member(jwt)
-        return try {
+        val plan = try {
             subscriptions.subscribe(me, body)
         } catch (_: DataIntegrityViolationException) {
             subscriptions.subscribe(me, body)
         }
+        return plan.copy(mcpUsedToday = mcpRateLimits.usedToday(me))
     }
 
     @ExceptionHandler(IllegalArgumentException::class)

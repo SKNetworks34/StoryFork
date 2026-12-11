@@ -10,6 +10,13 @@ export type PlanCatalogItem = {
   mcpPerDay: number
 }
 
+/** 요금제 표(목업·안내 문구). 서버 `PlanCatalog`와 같음. */
+export const PLAN_CATALOG: PlanCatalogItem[] = [
+  { code: 'free', name: 'Free', priceKrw: 0, credits: 0, mcpPerMinute: 10, mcpPerDay: 300 },
+  { code: 'pro', name: 'Pro', priceKrw: 9900, credits: 1100, mcpPerMinute: 30, mcpPerDay: 3000 },
+  { code: 'max', name: 'Max', priceKrw: 29900, credits: 3600, mcpPerMinute: 60, mcpPerDay: 10000 },
+]
+
 export type MemberPlan = {
   plan: PlanCode
   startedAt: string | null

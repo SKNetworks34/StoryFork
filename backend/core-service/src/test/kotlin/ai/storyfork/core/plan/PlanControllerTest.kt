@@ -54,8 +54,20 @@ class PlanControllerTest {
         `when`(subscriptions.subscribe(anyMember(), anyBody(), anyTime()))
             .thenThrow(DataIntegrityViolationException("duplicate order_key"))
             .thenReturn(replay)
+        `when`(mcpRateLimits.usedToday(anyMember(), anyTime())).thenReturn(0)
 
         assertEquals(replay, controller.subscribe(jwt, body))
         verify(subscriptions, times(2)).subscribe(anyMember(), anyBody(), anyTime())
+    }
+
+    @Test
+    fun `subscribe response fills mcpUsedToday from usedToday`() {
+        val body = PlanSubscribeRequest("pro", "ord")
+        val subscribed = MemberPlanResponse("pro", Instant.parse("2026-12-11T01:00:00Z"), Instant.parse("2027-01-10T01:00:00Z"), mcpUsedToday = 0)
+        `when`(subscriptions.subscribe(anyMember(), anyBody(), anyTime())).thenReturn(subscribed)
+        `when`(mcpRateLimits.usedToday(anyMember(), anyTime())).thenReturn(17)
+
+        assertEquals(17, controller.subscribe(jwt, body).mcpUsedToday)
+        verify(mcpRateLimits).usedToday(anyMember(), anyTime())
     }
 }

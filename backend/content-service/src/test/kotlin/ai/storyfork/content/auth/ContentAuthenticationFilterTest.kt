@@ -92,34 +92,36 @@ class ContentAuthenticationFilterTest {
         }
     }
 
-    @Test fun `api-key credential on api v1 is rejected with 401`() {
+    @Test fun `api-key is rejected with 401 when allowApiKey is false including encoded paths`() {
         val id = UUID.randomUUID()
-        val request = mock(HttpServletRequest::class.java)
-        val response = mock(HttpServletResponse::class.java)
-        val chain = mock(FilterChain::class.java)
-        `when`(request.requestURI).thenReturn("/api/v1/works")
-        `when`(request.getHeader("Authorization")).thenReturn("Bearer sfk_test")
-        `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
-        val client = object : CoreAuthClient {
-            override fun verify(authorization: String) = VerifiedMemberResponse(id, false, "api-key")
-            override fun nicknames(request: NicknamesPayload): NicknamesResponse = throw UnsupportedOperationException("verify only")
-            override fun verifyScheduledMember(request: ScheduledMemberPayload) = error("scheduled verification is unused")
-            override fun reserveCredit(request: CreditReservePayload) = error("credit is unused")
-            override fun settleCredit(request: CreditSettlePayload) = error("credit is unused")
-            override fun releaseCredit(request: CreditReleasePayload) = error("credit is unused")
-        }
-        try {
-            ContentAuthenticationFilter(CoreAuthVerificationService(client), JsonMapper.builder().build())
-                .doFilter(request, response, chain)
-            verify(response).setStatus(401)
-            verifyNoInteractions(chain)
-            assertNull(SecurityContextHolder.getContext().authentication)
-        } finally {
-            SecurityContextHolder.clearContext()
+        for (uri in listOf("/api/v1/works", "/%61pi/v1/works", "/mcp")) {
+            val request = mock(HttpServletRequest::class.java)
+            val response = mock(HttpServletResponse::class.java)
+            val chain = mock(FilterChain::class.java)
+            `when`(request.requestURI).thenReturn(uri)
+            `when`(request.getHeader("Authorization")).thenReturn("Bearer sfk_test")
+            `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
+            val client = object : CoreAuthClient {
+                override fun verify(authorization: String) = VerifiedMemberResponse(id, false, "api-key")
+                override fun nicknames(request: NicknamesPayload): NicknamesResponse = throw UnsupportedOperationException("verify only")
+                override fun verifyScheduledMember(request: ScheduledMemberPayload) = error("scheduled verification is unused")
+                override fun reserveCredit(request: CreditReservePayload) = error("credit is unused")
+                override fun settleCredit(request: CreditSettlePayload) = error("credit is unused")
+                override fun releaseCredit(request: CreditReleasePayload) = error("credit is unused")
+            }
+            try {
+                ContentAuthenticationFilter(CoreAuthVerificationService(client), JsonMapper.builder().build(), allowApiKey = false)
+                    .doFilter(request, response, chain)
+                verify(response).setStatus(401)
+                verifyNoInteractions(chain)
+                assertNull(SecurityContextHolder.getContext().authentication, uri)
+            } finally {
+                SecurityContextHolder.clearContext()
+            }
         }
     }
 
-    @Test fun `api-key credential on mcp is accepted`() {
+    @Test fun `api-key is accepted when allowApiKey is true`() {
         val id = UUID.randomUUID()
         val request = mock(HttpServletRequest::class.java)
         val response = mock(HttpServletResponse::class.java)
@@ -137,7 +139,7 @@ class ContentAuthenticationFilterTest {
             override fun releaseCredit(request: CreditReleasePayload) = error("credit is unused")
         }
         try {
-            ContentAuthenticationFilter(CoreAuthVerificationService(client), JsonMapper.builder().build())
+            ContentAuthenticationFilter(CoreAuthVerificationService(client), JsonMapper.builder().build(), allowApiKey = true)
                 .doFilter(request, response, chain)
             assertEquals(id.toString(), seen?.name)
             assertEquals("api-key", seen?.credentials)
