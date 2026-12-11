@@ -617,7 +617,7 @@ class ComposeSplitTest(unittest.TestCase):
                          'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
-                         'WORLD_SERVICE_TOKEN', 'WEB_PORT'):
+                         'WORLD_SERVICE_TOKEN', 'CONTENT_WORLD_SERVICE_TOKEN', 'WEB_PORT'):
             self.assertIn('${' + variable + ':?', source)
         self.assertIn('AUTH_COOKIE_SECURE: "true"', source)
         self.assertIn('127.0.0.1:${WEB_PORT:?', source)
@@ -789,6 +789,18 @@ class ComposeSplitTest(unittest.TestCase):
             with self.subTest(file=name):
                 required = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*):\?', read('infrastructure/' + name)))
                 self.assertEqual(set(), required - provided)
+
+    def test_system_job_supplies_every_required_local_compose_value(self):
+        # system compose up은 local 오버레이의 :? 필수값을 workflow/system env로 채운다(.env.example 빈 값은 제외).
+        workflow = read('.github/workflows/ci.yml')
+        top = workflow.split('\njobs:\n', 1)[0]
+        job = workflow.split('\n  system:\n', 1)[1].split('\n    steps:\n', 1)[0]
+        example = dict(line.split('=', 1) for line in read('.env.example').splitlines() if line and not line.startswith('#'))
+        provided = (set(re.findall(r'(?m)^ {2}([A-Z][A-Z0-9_]*):', top))
+                    | set(re.findall(r'(?m)^ {6}([A-Z][A-Z0-9_]*):', job))
+                    | {key for key, value in example.items() if value})
+        required = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*):\?', read('infrastructure/docker-compose.local.yaml')))
+        self.assertEqual(set(), required - provided)
 
     def test_example_lists_the_native_operations_settings_blank(self):
         example = dict(line.split('=', 1) for line in read('.env.example').splitlines() if line and not line.startswith('#'))
