@@ -1343,7 +1343,7 @@ class WorldStudioServiceTest {
         assertEquals("public",existing.fields.visibility)
         assertEquals("applied",step.status);assertEquals("completed",job.status)
         assertEquals(receipt,service.editManuscriptAddition(world,actor,step.id))
-        verify(events).publishEvent(ai.storyfork.content.world.service.ManuscriptBuildFinished(job.id,job.lockVersion,"work",world,actor))
+        verify(events).publishEvent(ai.storyfork.content.preprocessing.ManuscriptBuildFinished(job.id,job.lockVersion,"work",world,actor))
         assertEquals(listOf(id.toString()),receipt["cardIds"],"영수증의 카드 ID에 맞춘 기존 카드도 든다")
         verify(cards,never()).saveAndFlush(any())
     }

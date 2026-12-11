@@ -1,7 +1,7 @@
 package ai.storyfork.content.world
 
 import ai.storyfork.content.world.service.ManuscriptBuildExecution
-import ai.storyfork.content.world.service.ManuscriptBuildFinished
+import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
 import org.springframework.context.ApplicationEventPublisher
 import ai.storyfork.content.world.studio.entity.*
 import ai.storyfork.content.world.studio.repository.*

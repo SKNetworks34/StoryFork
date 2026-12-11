@@ -1,6 +1,7 @@
 package ai.storyfork.world.client
 
 import ai.storyfork.world.client.dto.EpisodeListResponse
+import ai.storyfork.world.client.dto.ManuscriptBuildContinueUpdateRequest
 import ai.storyfork.world.client.dto.PublishedBuildEpisode
 import ai.storyfork.world.client.dto.PublishedEpisodeListResponse
 import ai.storyfork.world.client.dto.WorkAccessResult
@@ -93,6 +94,13 @@ class HttpWorkAccessClient(private val client: RestClient) : WorkAccessClient {
     override fun legacySettingRevision(workId: String, owner: String): Int = call {
         client.get().uri("/internal/v1/world-port/works/{workId}/legacy-setting-revision?owner={owner}", workId, owner)
             .retrieve().body(RevisionBody::class.java)!!.revision
+    }
+
+    override fun continueManuscriptBuildUpdate(request: ManuscriptBuildContinueUpdateRequest) {
+        call {
+            client.post().uri("/internal/v1/world-port/manuscript-build/continue-update")
+                .body(request).retrieve().toBodilessEntity()
+        }
     }
 
     private data class WorldIdBody(val worldId: UUID?)

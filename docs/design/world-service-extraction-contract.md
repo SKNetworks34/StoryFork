@@ -245,6 +245,14 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | GET | `/internal/v1/content-port/manuscript-build/request-key` | `work`,`key` | `{exists}` | `requestKeyExists` |
 | GET | `/internal/v1/content-port/manuscript-build/prep-jobs` | `status?`,`page`,`size` | `{ids,total}` | `prepJobIds` |
 | POST | `/internal/v1/content-port/manuscript-build/load-review` | `{workWorldStudioId?,failed[]}` | `{required}` | `requiresLoadReview` |
+| POST | `/internal/v1/content-port/world-studios/{id}/analyses` | `subject` + `InitialWorldAnalysisRequest` | `InitialWorldAnalysisRead` | `WorldStudioClient.analyzeInitialWorld` |
+| GET | `/internal/v1/content-port/world-studios/{id}/analyses` | `subject` | `List<InitialWorldAnalysisResponse>` | `listInitialWorldAnalyses` |
+| GET | `/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}` | `subject` | `InitialWorldAnalysisRead` | `getInitialWorldAnalysis` |
+| GET | `/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/candidates` | `subject` | `List<InitialWorldStoredCandidate>` | `initialWorldAnalysisCandidates` |
+| POST | `/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/candidates/{candidateId}/decisions` | `subject` + `InitialWorldDecisionRequest` | `InitialWorldDecisionRecord` | `decideInitialWorldCandidate` |
+| POST | `/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications` | `subject` + `InitialWorldApplicationRequest` | `InitialWorldApplicationResponse` | `applyInitialWorldAnalysis` |
+| GET | `/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications/{applicationId}` | `subject` | `InitialWorldApplicationResponse` | `getInitialWorldApplication` |
+| POST | `/internal/v1/content-port/world-studios/{id}/sample-manual-choice` | — | 204 | `rememberSampleManualChoice` |
 | * | `/internal/v1/ai/manuscript-build/{id}/**` | 현 `ManuscriptBuildController`와 동일 | 동일 | AI 콜백(P3-2b) |
 | * | 옛 설정집 `/internal/v1/content-port/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | P3-3 |
 
@@ -290,6 +298,7 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | GET | `/internal/v1/world-port/works/{workId}/legacy-setting-revision` | query `owner` | `{revision}` | `legacySettingRevision` |
 | GET | `/internal/v1/world-port/works/with-cover` | `ids` | `Set<String>` | `worksWithCover` |
 | POST | `/internal/v1/world-port/events` | `ContentEventRequest`(`idempotencyKey` 포함) | 202 새 저장·200 같은 키(`ContentEventResponse`) | `EventClient.save` |
+| POST | `/internal/v1/world-port/manuscript-build/continue-update` | `{jobId,jobVersion,workId,worldId,owner}` | 204 | `WorkAccessClient.continueManuscriptBuildUpdate` |
 
 예시 event:
 

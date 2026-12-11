@@ -1,8 +1,19 @@
 package ai.storyfork.world.controller
 
+import ai.storyfork.world.service.InitialWorldAnalysisRead
+import ai.storyfork.world.service.InitialWorldAnalysisService
+import ai.storyfork.world.service.InitialWorldApplicationService
+import ai.storyfork.world.service.SampleWorldLinker
 import ai.storyfork.world.service.WorldCoverService
 import ai.storyfork.world.service.WorldStudioService
 import ai.storyfork.world.service.dto.CreateWorldRequest
+import ai.storyfork.world.service.dto.InitialWorldAnalysisRequest
+import ai.storyfork.world.service.dto.InitialWorldAnalysisResponse
+import ai.storyfork.world.service.dto.InitialWorldApplicationRequest
+import ai.storyfork.world.service.dto.InitialWorldApplicationResponse
+import ai.storyfork.world.service.dto.InitialWorldDecisionRecord
+import ai.storyfork.world.service.dto.InitialWorldDecisionRequest
+import ai.storyfork.world.service.dto.InitialWorldStoredCandidate
 import ai.storyfork.world.service.dto.EditWorldDraftRequest
 import ai.storyfork.world.service.dto.PublicationRequest
 import ai.storyfork.world.service.dto.PublicationResponse
@@ -26,6 +37,9 @@ class InternalWorldStudioPortController(
     private val studios: StudioWorldRepository,
     private val covers: WorldCoverService,
     private val cardDrafts: SettingCardDraftRepository,
+    private val analyses: InitialWorldAnalysisService,
+    private val applications: InitialWorldApplicationService,
+    private val sampleLinker: SampleWorldLinker,
 ) {
     @GetMapping("/internal/v1/content-port/world-studios/{id}/owner-subject")
     fun ownerSubject(@PathVariable id: UUID): OwnerSubjectResponse {
@@ -110,6 +124,62 @@ class InternalWorldStudioPortController(
 
     @GetMapping("/internal/v1/content-port/storage-items")
     fun storageItems(@RequestParam owner: UUID): List<StorageItem> = cardDrafts.storageItems(owner)
+
+    @PostMapping("/internal/v1/content-port/world-studios/{id}/analyses")
+    fun analyzeInitialWorld(
+        @PathVariable id: UUID,
+        @RequestParam subject: UUID,
+        @RequestBody request: InitialWorldAnalysisRequest,
+    ): InitialWorldAnalysisRead = analyses.analyze(id, subject, request)
+
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/analyses")
+    fun listInitialWorldAnalyses(@PathVariable id: UUID, @RequestParam subject: UUID): List<InitialWorldAnalysisResponse> =
+        analyses.list(id, subject)
+
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}")
+    fun getInitialWorldAnalysis(
+        @PathVariable id: UUID,
+        @PathVariable analysisId: UUID,
+        @RequestParam subject: UUID,
+    ): InitialWorldAnalysisRead = analyses.get(id, subject, analysisId)
+
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/candidates")
+    fun initialWorldAnalysisCandidates(
+        @PathVariable id: UUID,
+        @PathVariable analysisId: UUID,
+        @RequestParam subject: UUID,
+    ): List<InitialWorldStoredCandidate> = analyses.candidates(id, subject, analysisId)
+
+    @PostMapping("/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/candidates/{candidateId}/decisions")
+    fun decideInitialWorldCandidate(
+        @PathVariable id: UUID,
+        @PathVariable analysisId: UUID,
+        @PathVariable candidateId: UUID,
+        @RequestParam subject: UUID,
+        @RequestBody request: InitialWorldDecisionRequest,
+    ): InitialWorldDecisionRecord = analyses.decide(id, subject, analysisId, candidateId, request)
+
+    @PostMapping("/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications")
+    fun applyInitialWorldAnalysis(
+        @PathVariable id: UUID,
+        @PathVariable analysisId: UUID,
+        @RequestParam subject: UUID,
+        @RequestBody request: InitialWorldApplicationRequest,
+    ): InitialWorldApplicationResponse = applications.apply(id, subject, analysisId, request)
+
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications/{applicationId}")
+    fun getInitialWorldApplication(
+        @PathVariable id: UUID,
+        @PathVariable analysisId: UUID,
+        @PathVariable applicationId: UUID,
+        @RequestParam subject: UUID,
+    ): InitialWorldApplicationResponse = applications.get(id, subject, analysisId, applicationId)
+
+    @PostMapping("/internal/v1/content-port/world-studios/{id}/sample-manual-choice")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun rememberSampleManualChoice(@PathVariable id: UUID) {
+        sampleLinker.rememberManualChoice(id)
+    }
 
     data class OwnerSubjectResponse(val ownerSubject: UUID)
     data class ExistsResponse(val exists: Boolean)

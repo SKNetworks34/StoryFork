@@ -22,7 +22,7 @@ import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.worldclient.PrepJobPage
 import ai.storyfork.content.worldclient.WorldPrepStatus
-import ai.storyfork.content.world.service.ManuscriptBuildFinished
+import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.ManuscriptBuildSource

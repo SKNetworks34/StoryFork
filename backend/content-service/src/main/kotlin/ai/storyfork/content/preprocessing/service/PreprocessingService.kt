@@ -18,8 +18,8 @@ import ai.storyfork.content.preprocessing.service.dto.PreprocessingUpdateRespons
 import ai.storyfork.content.work.domain.workPage
 import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.WorkRepository
+import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.ManuscriptBuildVersion
@@ -37,7 +37,6 @@ import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
@@ -144,9 +143,7 @@ class PreprocessingService(
         return if (last == null || last.status == PreprocessingStatus.FAILED) works.findById(workId).orElse(null)?.worldStudioId else null
     }
 
-    /** WorldStudio의 최종 적재·실패 커밋 뒤, 기존 트랜잭션 자원을 잠시 분리해 접수한다. */
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.NOT_SUPPORTED, transactionManager = "worldStudioTransactionManager")
+    /** World 구축 update 완료·실패 커밋 뒤 World→Content 포트로 접수한다. */
     fun continueUpdate(event: ManuscriptBuildFinished) {
         val result = enqueueUpdate(event.workId, event.owner.toString(), "continue:${event.jobId}:${event.jobVersion}", event.worldId)
         log.info("세계관 후속 업데이트 접수: work={} result={}", event.workId, result)

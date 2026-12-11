@@ -3,6 +3,13 @@ package ai.storyfork.content.worldclient
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.storage.service.dto.StorageItem
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
+import ai.storyfork.content.world.service.dto.InitialWorldAnalysisRequest
+import ai.storyfork.content.world.service.dto.InitialWorldAnalysisResponse
+import ai.storyfork.content.world.service.dto.InitialWorldApplicationRequest
+import ai.storyfork.content.world.service.dto.InitialWorldApplicationResponse
+import ai.storyfork.content.world.service.dto.InitialWorldDecisionRecord
+import ai.storyfork.content.world.service.dto.InitialWorldDecisionRequest
+import ai.storyfork.content.world.service.dto.InitialWorldStoredCandidate
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
 import ai.storyfork.content.world.service.dto.PublicationRequest
 import ai.storyfork.content.world.service.dto.PublicationResponse
@@ -155,6 +162,93 @@ class HttpWorldStudioClient(
             client.get().uri("/internal/v1/content-port/storage-items?owner={owner}", owner)
                 .retrieve().body(object : ParameterizedTypeReference<List<StorageItem>>() {})!!
         }
+
+    override fun analyzeInitialWorld(worldId: UUID, subject: UUID, request: InitialWorldAnalysisRequest): InitialWorldAnalysisRead =
+        callWorld {
+            longClient.post()
+                .uri("/internal/v1/content-port/world-studios/{id}/analyses?subject={subject}", worldId, subject)
+                .body(request).retrieve().body(InitialWorldAnalysisRead::class.java)!!
+        }
+
+    override fun listInitialWorldAnalyses(worldId: UUID, subject: UUID): List<InitialWorldAnalysisResponse> =
+        callWorld {
+            client.get()
+                .uri("/internal/v1/content-port/world-studios/{id}/analyses?subject={subject}", worldId, subject)
+                .retrieve().body(object : ParameterizedTypeReference<List<InitialWorldAnalysisResponse>>() {})!!
+        }
+
+    override fun getInitialWorldAnalysis(worldId: UUID, subject: UUID, analysisId: UUID): InitialWorldAnalysisRead =
+        callWorld {
+            client.get()
+                .uri(
+                    "/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}?subject={subject}",
+                    worldId, analysisId, subject,
+                )
+                .retrieve().body(InitialWorldAnalysisRead::class.java)!!
+        }
+
+    override fun initialWorldAnalysisCandidates(worldId: UUID, subject: UUID, analysisId: UUID): List<InitialWorldStoredCandidate> =
+        callWorld {
+            client.get()
+                .uri(
+                    "/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/candidates?subject={subject}",
+                    worldId, analysisId, subject,
+                )
+                .retrieve().body(object : ParameterizedTypeReference<List<InitialWorldStoredCandidate>>() {})!!
+        }
+
+    override fun decideInitialWorldCandidate(
+        worldId: UUID,
+        subject: UUID,
+        analysisId: UUID,
+        candidateId: UUID,
+        request: InitialWorldDecisionRequest,
+    ): InitialWorldDecisionRecord =
+        callWorld {
+            client.post()
+                .uri(
+                    "/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/candidates/{candidateId}/decisions?subject={subject}",
+                    worldId, analysisId, candidateId, subject,
+                )
+                .body(request).retrieve().body(InitialWorldDecisionRecord::class.java)!!
+        }
+
+    override fun applyInitialWorldAnalysis(
+        worldId: UUID,
+        subject: UUID,
+        analysisId: UUID,
+        request: InitialWorldApplicationRequest,
+    ): InitialWorldApplicationResponse =
+        callWorld {
+            client.post()
+                .uri(
+                    "/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications?subject={subject}",
+                    worldId, analysisId, subject,
+                )
+                .body(request).retrieve().body(InitialWorldApplicationResponse::class.java)!!
+        }
+
+    override fun getInitialWorldApplication(
+        worldId: UUID,
+        subject: UUID,
+        analysisId: UUID,
+        applicationId: UUID,
+    ): InitialWorldApplicationResponse =
+        callWorld {
+            client.get()
+                .uri(
+                    "/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications/{applicationId}?subject={subject}",
+                    worldId, analysisId, applicationId, subject,
+                )
+                .retrieve().body(InitialWorldApplicationResponse::class.java)!!
+        }
+
+    override fun rememberSampleManualChoice(worldId: UUID) {
+        callWorld {
+            client.post().uri("/internal/v1/content-port/world-studios/{id}/sample-manual-choice", worldId)
+                .retrieve().toBodilessEntity()
+        }
+    }
 
     private data class OwnerSubjectBody(val ownerSubject: UUID)
     private data class ExistsBody(val exists: Boolean)

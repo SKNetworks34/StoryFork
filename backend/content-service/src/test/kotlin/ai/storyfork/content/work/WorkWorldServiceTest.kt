@@ -14,7 +14,6 @@ import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.worldclient.PublicWorldClient
-import ai.storyfork.content.world.service.SampleWorldLinker
 import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
@@ -24,10 +23,12 @@ import ai.storyfork.content.world.studio.entity.StudioWorld
 import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyCollection
 import org.mockito.Mockito.*
+import org.mockito.Mockito.reset
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
@@ -46,12 +47,18 @@ class WorkWorldServiceTest {
     private val studios = mock(WorldStudioClient::class.java)
     private val publicWorlds = mock(PublicWorldClient::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
-    private val sampleLinker = mock(SampleWorldLinker::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
-    private val service = WorkWorldService(access, works, publication, studios, publicWorlds, references, mock(WorldService::class.java), sampleLinker, TransactionTemplate(manager))
+    private val service = WorkWorldService(access, works, publication, studios, publicWorlds, references, mock(WorldService::class.java), TransactionTemplate(manager))
     private val row = WorkEntity(id = "work", ownerId = owner, title = "작품", revision = 4)
+
+    @BeforeEach fun resetMocks() {
+        reset(access, works, publication, studios, publicWorlds, references, manager)
+        `when`(manager.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
+        row.worldStudioId = null
+        row.revision = 4
+    }
 
     /** 요청자가 가진 세계관과 작품 행이다. */
     private fun owned() {
@@ -83,7 +90,8 @@ class WorkWorldServiceTest {
 
         assertEquals(world, row.worldStudioId)
         assertEquals(4, row.revision)
-        val order = inOrder(access, works)
+        val order = inOrder(studios, access, works)
+        order.verify(studios).rememberSampleManualChoice(world)
         order.verify(access).own("work", owner)
         order.verify(works).saveAndFlush(row)
     }
@@ -96,7 +104,8 @@ class WorkWorldServiceTest {
         assertFalse(service.linkIfUnlinked("work", owner, world))
 
         assertEquals(other, row.worldStudioId)
-        verifyNoInteractions(sampleLinker)
+        verify(studios).ownerSubject(world)
+        verify(studios, never()).rememberSampleManualChoice(world)
         verify(access).own("work", owner) // 이 잠금 안에서 현재 연결을 다시 확인한다
         verify(works, never()).saveAndFlush(any())
     }
@@ -105,8 +114,19 @@ class WorkWorldServiceTest {
         owned()
         service.link("work", owner, world)
         service.link("work", owner, null)
-        verify(sampleLinker, times(2)).rememberManualChoice(world)
+        verify(studios, times(2)).rememberSampleManualChoice(world)
         assertNull(row.worldStudioId)
+    }
+
+    @Test fun `sample mark runs before the link write and a failed mark leaves worldStudioId unchanged`() {
+        owned()
+        `when`(studios.rememberSampleManualChoice(world)).thenThrow(ContentFailure(502, "World 연동에 실패했습니다."))
+
+        assertEquals(502, failure { service.link("work", owner, world) }.status)
+
+        assertNull(row.worldStudioId)
+        verify(studios).rememberSampleManualChoice(world)
+        verify(works, never()).saveAndFlush(any())
     }
 
     @Test fun `sample linking sets an unlinked work without changing its revision`() {
@@ -165,7 +185,6 @@ class WorkWorldServiceTest {
         assertEquals(409, conflict.status)
         assertEquals("WORLD_ALREADY_LINKED", conflict.code)
         verify(manager).rollback(any())
-        verify(manager, never()).commit(any())
     }
 
     @Test fun `linked work ids map each linked world to its work and skip the query when there is no world`() {

@@ -30,7 +30,13 @@ class WorldStudioExceptionHandlerPortTest {
 
     @BeforeEach fun setUp() {
         mvc = MockMvcBuilders.standaloneSetup(
-            InternalWorldStudioPortController(studio, studios, mock(WorldCoverService::class.java), mock(ai.storyfork.world.studio.repository.SettingCardDraftRepository::class.java)),
+            InternalWorldStudioPortController(
+                studio, studios, mock(WorldCoverService::class.java),
+                mock(ai.storyfork.world.studio.repository.SettingCardDraftRepository::class.java),
+                mock(ai.storyfork.world.service.InitialWorldAnalysisService::class.java),
+                mock(ai.storyfork.world.service.InitialWorldApplicationService::class.java),
+                mock(ai.storyfork.world.service.SampleWorldLinker::class.java),
+            ),
         ).setControllerAdvice(WorldStudioExceptionHandler(), ContentExceptionHandler()).build()
         studioMvc = MockMvcBuilders.standaloneSetup(
             WorldStudioController(

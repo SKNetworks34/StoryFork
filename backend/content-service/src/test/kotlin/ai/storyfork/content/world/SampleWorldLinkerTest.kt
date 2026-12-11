@@ -128,7 +128,7 @@ class SampleWorldLinkerTest {
         val works = mock(WorkRepository::class.java)
         val service=ai.storyfork.content.work.service.WorkWorldService(workAccess,works,mock(ai.storyfork.content.publication.service.PublicationService::class.java),
             studios,mock(ai.storyfork.content.worldclient.PublicWorldClient::class.java),mock(ai.storyfork.content.fork.repository.ForkWorldReferenceRepository::class.java),
-            legacy,linker,TransactionTemplate(manager))
+            legacy,TransactionTemplate(manager))
         service.link(workId,owner.toString(),other)
         service.link(workId,owner.toString(),null)
         assertFalse(linker.link(sample,inputHash,revision))

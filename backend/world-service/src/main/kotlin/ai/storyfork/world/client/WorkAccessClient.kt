@@ -1,6 +1,7 @@
 package ai.storyfork.world.client
 
 import ai.storyfork.world.client.dto.EpisodeListResponse
+import ai.storyfork.world.client.dto.ManuscriptBuildContinueUpdateRequest
 import ai.storyfork.world.client.dto.PublishedBuildEpisode
 import ai.storyfork.world.client.dto.PublishedEpisodeListResponse
 import ai.storyfork.world.client.dto.WorkAccessResult
@@ -22,4 +23,5 @@ interface WorkAccessClient {
     fun worksWithCover(workIds: Collection<String>): Set<String>
     fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode>
     fun legacySettingRevision(workId: String, owner: String): Int
+    fun continueManuscriptBuildUpdate(request: ManuscriptBuildContinueUpdateRequest)
 }

@@ -1,6 +1,8 @@
 package ai.storyfork.content.world.controller
 
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
+import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
+import ai.storyfork.content.preprocessing.service.PreprocessingService
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
@@ -25,6 +27,7 @@ class WorldPortController(
     private val links: WorkLinkClient,
     private val access: WorkAccessClient,
     private val events: EventClient,
+    private val preprocessing: PreprocessingService,
 ) {
     @PostMapping("/works/{workId}/world-link")
     fun link(
@@ -102,6 +105,12 @@ class WorldPortController(
         @PathVariable workId: String,
         @RequestParam owner: String,
     ): LegacyRevisionResponse = LegacyRevisionResponse(access.legacySettingRevision(workId, owner))
+
+    @PostMapping("/manuscript-build/continue-update")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun continueManuscriptBuildUpdate(@RequestBody body: ManuscriptBuildFinished) {
+        preprocessing.continueUpdate(body)
+    }
 
     @PostMapping("/events")
     fun save(@RequestBody request: ContentEventRequest): ResponseEntity<ContentEventResponse> {

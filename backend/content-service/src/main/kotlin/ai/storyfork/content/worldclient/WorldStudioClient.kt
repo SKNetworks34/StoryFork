@@ -10,6 +10,13 @@ import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
+import ai.storyfork.content.world.service.dto.InitialWorldAnalysisRequest
+import ai.storyfork.content.world.service.dto.InitialWorldAnalysisResponse
+import ai.storyfork.content.world.service.dto.InitialWorldApplicationRequest
+import ai.storyfork.content.world.service.dto.InitialWorldApplicationResponse
+import ai.storyfork.content.world.service.dto.InitialWorldDecisionRecord
+import ai.storyfork.content.world.service.dto.InitialWorldDecisionRequest
+import ai.storyfork.content.world.service.dto.InitialWorldStoredCandidate
 import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import java.util.UUID
 
@@ -42,4 +49,18 @@ interface WorldStudioClient {
     fun read(worldId: UUID, subject: UUID, size: String? = null): WorldCoverImage
     /** 설정 카드 초안 용량 집계(§4 StorageUsage). */
     fun storageItems(owner: UUID): List<StorageItem>
+    fun analyzeInitialWorld(worldId: UUID, subject: UUID, request: InitialWorldAnalysisRequest): InitialWorldAnalysisRead
+    fun listInitialWorldAnalyses(worldId: UUID, subject: UUID): List<InitialWorldAnalysisResponse>
+    fun getInitialWorldAnalysis(worldId: UUID, subject: UUID, analysisId: UUID): InitialWorldAnalysisRead
+    fun initialWorldAnalysisCandidates(worldId: UUID, subject: UUID, analysisId: UUID): List<InitialWorldStoredCandidate>
+    fun decideInitialWorldCandidate(
+        worldId: UUID, subject: UUID, analysisId: UUID, candidateId: UUID, request: InitialWorldDecisionRequest,
+    ): InitialWorldDecisionRecord
+    fun applyInitialWorldAnalysis(
+        worldId: UUID, subject: UUID, analysisId: UUID, request: InitialWorldApplicationRequest,
+    ): InitialWorldApplicationResponse
+    fun getInitialWorldApplication(
+        worldId: UUID, subject: UUID, analysisId: UUID, applicationId: UUID,
+    ): InitialWorldApplicationResponse
+    fun rememberSampleManualChoice(worldId: UUID)
 }
