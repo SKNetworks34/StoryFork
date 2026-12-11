@@ -10,13 +10,17 @@ import ai.storyfork.world.studio.entity.StudioWorld
 import ai.storyfork.world.studio.repository.StudioWorldRepository
 import ai.storyfork.world.studio.repository.WorldDraftRepository
 import ai.storyfork.world.studio.repository.WorldRevisionRepository
+import java.time.Instant
 import java.util.UUID
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.never
+import org.mockito.Mockito.reset
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoMoreInteractions
@@ -25,6 +29,10 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 
 class InternalWorldStudioServiceD7Test {
+    private fun anyEvent(): ContentEventRequest {
+        org.mockito.Mockito.any(ContentEventRequest::class.java)
+        return request
+    }
     private val worlds = mock(StudioWorldRepository::class.java)
     private val revisions = mock(WorldRevisionRepository::class.java)
     private val drafts = mock(WorldDraftRepository::class.java)
@@ -36,6 +44,12 @@ class InternalWorldStudioServiceD7Test {
     private val service = InternalWorldStudioService(worlds, revisions, drafts, links, events, manager)
     private val worldId = UUID.randomUUID()
     private val request = ContentEventRequest("world-restriction:$worldId:restricted:1", "t", "o", "world", worldId.toString())
+
+    @BeforeEach
+    fun prepareMocks() {
+        reset(worlds, revisions, drafts, links, events)
+        `when`(links.linkedWorkIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(emptyMap())
+    }
 
     @Test fun `transient failures retry then keep restriction with 502`() {
         `when`(events.save(request)).thenThrow(
@@ -49,24 +63,103 @@ class InternalWorldStudioServiceD7Test {
         verifyNoMoreInteractions(worlds)
     }
 
-    @Test fun `definitive 4xx reverts restriction`() {
-        val world = StudioWorld(id = worldId, ownerSubject = UUID.randomUUID()).also { it.restricted = true }
+    @Test fun `definitive 4xx reverts restriction when change id matches`() {
+        val changeId = UUID.randomUUID()
+        val world = StudioWorld(id = worldId, ownerSubject = UUID.randomUUID()).also {
+            it.restricted = true
+            it.restrictionChangeId = changeId
+        }
         `when`(events.save(request)).thenThrow(EventSaveFailure(true, 422))
         `when`(worlds.lockLive(worldId)).thenReturn(world)
         `when`(worlds.saveAndFlush(world)).thenReturn(world)
-        val error = assertThrows(ContentFailure::class.java) { service.saveEventOrRevert(worldId, false, request) }
+        val error = assertThrows(ContentFailure::class.java) {
+            service.saveEventOrRevert(worldId, false, request, changeId)
+        }
         assertEquals(422, error.status)
         assertEquals(false, world.restricted)
+        assertNull(world.restrictionNotifyKey)
         verify(worlds).lockLive(worldId)
         verify(worlds).saveAndFlush(world)
     }
 
+    @Test fun `late definitive 4xx does not revert newer restriction change`() {
+        val attemptA = UUID.randomUUID()
+        val attemptC = UUID.randomUUID()
+        val world = StudioWorld(id = worldId, ownerSubject = UUID.randomUUID()).also {
+            it.restricted = false
+            it.restrictionChangeId = attemptC
+            it.restrictionNotifyKey = "world-restriction:$worldId:unrestricted:2"
+        }
+        `when`(events.save(request)).thenThrow(EventSaveFailure(true, 422))
+        `when`(worlds.lockLive(worldId)).thenReturn(world)
+        `when`(worlds.saveAndFlush(world)).thenReturn(world)
+        assertThrows(ContentFailure::class.java) {
+            service.saveEventOrRevert(worldId, true, request, attemptA)
+        }
+        assertEquals(false, world.restricted)
+        assertEquals(attemptC, world.restrictionChangeId)
+        assertEquals("world-restriction:$worldId:unrestricted:2", world.restrictionNotifyKey)
+    }
+
     @Test fun `success on second attempt stops retrying`() {
+        val changeId = UUID.randomUUID()
+        val world = StudioWorld(id = worldId, ownerSubject = UUID.randomUUID()).also {
+            it.restrictionChangeId = changeId
+            it.restrictionNotifyKey = request.idempotencyKey
+        }
         `when`(events.save(request))
             .thenThrow(EventSaveFailure(false, 503))
             .thenReturn(ContentEventResponse(UUID.randomUUID(), true))
-        service.saveEventOrRevert(worldId, false, request)
+        `when`(worlds.lockLive(worldId)).thenReturn(world)
+        `when`(worlds.saveAndFlush(world)).thenReturn(world)
+        service.saveEventOrRevert(worldId, false, request, changeId)
         verify(events, times(2)).save(request)
-        verifyNoMoreInteractions(worlds)
+        assertNull(world.restrictionNotifyKey)
+    }
+
+    @Test fun `502 then same-direction retry re-saves notification when notify key pending`() {
+        val owner = UUID.randomUUID()
+        val pendingKey = "world-restriction:$worldId:restricted:99"
+        val world = StudioWorld(id = worldId, ownerSubject = owner).also {
+            it.restricted = true
+            it.restrictionChangeId = UUID.randomUUID()
+            it.restrictionChangedAt = Instant.ofEpochMilli(99)
+            it.restrictionNotifyKey = pendingKey
+        }
+        `when`(worlds.lockLive(worldId)).thenReturn(world)
+        `when`(worlds.saveAndFlush(any())).thenAnswer { (it.arguments[0] as StudioWorld) }
+        `when`(drafts.findById(worldId)).thenReturn(java.util.Optional.empty())
+        `when`(events.save(anyEvent())).thenReturn(ContentEventResponse(UUID.randomUUID(), true))
+
+        service.restrict(worldId, true)
+
+        verify(events, times(1)).save(
+            ContentEventRequest(
+                pendingKey,
+                "content.operator.world-restricted",
+                owner.toString(),
+                "world",
+                worldId.toString(),
+            ),
+        )
+        assertNull(world.restrictionNotifyKey)
+    }
+
+    @Test fun `first restrict 502 leaves notify key for retry`() {
+        val owner = UUID.randomUUID()
+        val world = StudioWorld(id = worldId, ownerSubject = owner)
+        `when`(worlds.lockLive(worldId)).thenReturn(world)
+        `when`(worlds.saveAndFlush(any())).thenAnswer { (it.arguments[0] as StudioWorld) }
+        `when`(drafts.findById(worldId)).thenReturn(java.util.Optional.empty())
+        `when`(events.save(anyEvent())).thenThrow(
+            EventSaveFailure(false, 503),
+            EventSaveFailure(false, 503),
+            EventSaveFailure(false, 503),
+        )
+
+        val error = assertThrows(ContentFailure::class.java) { service.restrict(worldId, true) }
+        assertEquals(502, error.status)
+        assertTrue(world.restricted)
+        assertTrue(world.restrictionNotifyKey != null)
     }
 }
