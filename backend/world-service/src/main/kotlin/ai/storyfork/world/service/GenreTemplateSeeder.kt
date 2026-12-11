@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper
 @Component
 class GenreTemplateSeeder(
     private val service: WorldStudioService, private val mapper: JsonMapper,
-    @Value("\${app.worldstudio.seeders-enabled:false}") private val enabled: Boolean,
+    @Value("\${app.worldstudio.seeders-enabled:true}") private val enabled: Boolean,
 ) {
     private val log = LoggerFactory.getLogger(GenreTemplateSeeder::class.java)
 

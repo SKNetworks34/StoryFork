@@ -1,6 +1,6 @@
 # WorldStudio 독립 초기 migration
 
-> **현재(플래그 제거 후):** WorldStudio는 기능 플래그 없이 항상 켜지고, 전용 schema는 Content 서버 시작 시 `WorldStudioConfig`가 Flyway로 migrate·validate한다. 별도 `worldstudio-migrate` 명령·`WORLDSTUDIO_CD_MIGRATION_ENABLED` 승인 변수·`APP_WORLDSTUDIO_ENABLED`는 삭제됐다. 아래의 opt-in·명시 실행 설명은 과거 기록이다.
+> **현재:** world-service 시작 시 `ai.storyfork.world.WorldStudioConfig`가 `world_studio_schema_history`로 migrate·validate한다. Content는 이 leaf를 migrate하지 않는다. 아래 opt-in·명시 실행 설명은 과거 기록이다.
 
 이 디렉터리는 기존 독립 V1 바이트와 additive `V2__neo4j_current_relationship_state.sql`을 둔다. 이전 Content 확장 V1/V2는 저장소의 `docs/archive/worldstudio-content-extension/`에 원본 바이트로 보존했다. 자동 import·기존 Content 테이블 변경·기존 관계 데이터 삭제는 하지 않는다.
 

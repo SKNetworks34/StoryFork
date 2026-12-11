@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper
 @ConditionalOnProperty(name = ["app.worldstudio.sample-world-link-enabled"], havingValue = "true")
 class SampleWorldSeeder(
     private val studio: WorldStudioService, private val links: WorkLinkClient, private val linker: SampleWorldLinker, private val mapper: JsonMapper,
-    @Value("\${app.worldstudio.sample-world-link-enabled:false}") private val enabled: Boolean,
+    @Value("\${app.worldstudio.sample-world-link-enabled:true}") private val enabled: Boolean,
 ) {
     private val log = LoggerFactory.getLogger(SampleWorldSeeder::class.java)
 

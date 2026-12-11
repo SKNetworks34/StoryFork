@@ -78,6 +78,8 @@
 
 ### World로 옮길 Flyway leaf(이력 표 포함)
 
+**기동(P3-2b 이후):** world-service `WorldStudioConfig`가 `world_studio_schema_history`로 migrate한다. Content는 이 leaf를 migrate하지 않는다(샘플 행 예약만 `content_schema_history`·V16).
+
 | Leaf / 이력 | 주요 테이블 | 비고 |
 |---|---|---|
 | `db/migration/worldstudio` · `world_studio_schema_history` | `worldstudio.world`·draft·card*·relationship*·revision*·`relationship_state`·initial_*·`manuscript_build_*`·`world_review_result`·`card_category`·cover/image·seed markers 등 | Neo4j 관계 포함 |
