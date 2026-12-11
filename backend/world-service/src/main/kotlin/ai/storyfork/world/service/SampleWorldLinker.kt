@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * 샘플 작품·시더 결과를 잠그고 연결한다.
- * ponytail: 옛 설정집 revision 검사는 P3-3 이관 전까지 생략(WorldService 미복사).
+ * 옛 설정집 revision은 Content world-port `legacySettingRevision`으로 확인한다.
  */
 @Service
 @ConditionalOnProperty(name = ["app.worldstudio.sample-world-link-enabled"], havingValue = "true")
@@ -32,7 +32,8 @@ class SampleWorldLinker(
     internal fun link(sample: SampleWorld, inputHash: String, revision: UUID): Boolean = checkNotNull(transaction.execute {
         val work = access.own(sample.workId, sample.ownerId)
         if (access.worldStudioId(sample.workId) != null || work.ownerId != sample.ownerId || !work.publiclyVisible() ||
-            work.revision != 0 || work.worldId != sample.workId
+            work.revision != 0 || work.worldId != sample.workId ||
+            access.legacySettingRevision(sample.workId, sample.ownerId) != 0
         ) {
             return@execute false
         }

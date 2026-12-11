@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*
 
 /** Content → ManuscriptBuild 포트(§9.1). */
 @RestController
-@RequestMapping("/internal/v1/manuscript-build")
+@RequestMapping("/internal/v1/content-port/manuscript-build")
 class InternalManuscriptBuildPortController(private val builds: ManuscriptBuildService) {
     @PostMapping("/{id}/matches")
     fun matches(

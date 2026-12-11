@@ -31,4 +31,11 @@ interface WorkAccessClient {
     fun replacementContentVersions(workId: String, selected: Map<Int, String>): Map<Int, String>
     /** [workIds] 중 표지(회차 0 content_image)가 있는 작품 id. */
     fun worksWithCover(workIds: Collection<String>): Set<String>
+    /**
+     * 원고 구축 스냅샷용 저장본을 한 트랜잭션에서 고정한다(list+episodeIds).
+     * World가 HTTP를 두 번 치지 않도록 한다.
+     */
+    fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode>
+    /** 옛 설정집(WorldService) revision. 샘플 연결 전용. */
+    fun legacySettingRevision(workId: String, owner: String): Int
 }

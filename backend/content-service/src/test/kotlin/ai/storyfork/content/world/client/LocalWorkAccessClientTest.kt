@@ -13,6 +13,7 @@ import ai.storyfork.content.work.repository.GenreRepository
 import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
+import ai.storyfork.content.world.service.WorldService
 import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -33,7 +34,8 @@ class LocalWorkAccessClientTest {
     private val versions = mock(EpisodeVersionRepository::class.java)
     private val publications = mock(PublicationEventRepository::class.java)
     private val images = mock(ContentImageRepository::class.java)
-    private val client = LocalWorkAccessClient(access, works, publication, episodes, genres, current, versions, publications, images)
+    private val legacyWorlds = mock(WorldService::class.java)
+    private val client = LocalWorkAccessClient(access, works, publication, episodes, genres, current, versions, publications, images, legacyWorlds)
     private val world = UUID.randomUUID()
     private val work = WorkEntity(id = "work", ownerId = "owner", title = "제목", worldStudioId = world)
     private val owned = WorkAccessResult("work", "owner", "제목", "", 1, "legacy", "public", false, false, null)

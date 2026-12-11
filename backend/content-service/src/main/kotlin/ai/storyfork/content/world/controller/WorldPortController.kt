@@ -91,6 +91,18 @@ class WorldPortController(
     @GetMapping("/works/with-cover")
     fun worksWithCover(@RequestParam ids: List<String>): Set<String> = access.worksWithCover(ids)
 
+    @GetMapping("/works/{workId}/manuscript-build-sources")
+    fun manuscriptBuildSources(
+        @PathVariable workId: String,
+        @RequestParam owner: String,
+    ): List<PublishedBuildEpisode> = access.manuscriptBuildSources(workId, owner)
+
+    @GetMapping("/works/{workId}/legacy-setting-revision")
+    fun legacySettingRevision(
+        @PathVariable workId: String,
+        @RequestParam owner: String,
+    ): LegacyRevisionResponse = LegacyRevisionResponse(access.legacySettingRevision(workId, owner))
+
     @PostMapping("/events")
     fun save(@RequestBody request: ContentEventRequest): ResponseEntity<ContentEventResponse> {
         val saved = events.save(request)
@@ -100,4 +112,5 @@ class WorldPortController(
     data class WorldLinkBody(val worldId: UUID?)
     data class WorldStudioIdResponse(val worldId: UUID?)
     data class ActiveGenreResponse(val active: Boolean)
+    data class LegacyRevisionResponse(val revision: Int)
 }

@@ -30,20 +30,17 @@ class WorldAuthenticationFilterTest {
     private val mapper = JsonMapper.builder().build()
 
     @Test
-    fun `missing authorization is rejected with 401 before the chain`() {
+    fun `missing authorization continues anonymously without calling Core`() {
         val request = mock(HttpServletRequest::class.java)
         val response = mock(HttpServletResponse::class.java)
         val chain = mock(FilterChain::class.java)
         `when`(request.getHeader("Authorization")).thenReturn(null)
-        `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
         val client = mock(CoreAuthClient::class.java)
 
         try {
             WorldAuthenticationFilter(CoreAuthVerificationService(client), mapper)
                 .doFilter(request, response, chain)
-            verify(response).setStatus(401)
-            verify(response).setHeader("WWW-Authenticate", "Bearer")
-            verifyNoInteractions(chain)
+            verify(chain).doFilter(request, response)
             verifyNoInteractions(client)
             assertNull(SecurityContextHolder.getContext().authentication)
         } finally {

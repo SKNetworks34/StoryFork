@@ -985,6 +985,21 @@ class ConfigurationTest(unittest.TestCase):
                 with self.subTest(route=route, forwarded=forwarded):
                     self.assertEqual('', key(route + '|' + forwarded))
 
+    def test_prod_world_shares_content_database_credentials_and_attachment_settings(self):
+        # world는 Content DB·첨부 저장소를 같이 쓴다. CONTENT_DATABASE_USER/PASSWORD 우선과 AWS_*·REGION을 content와 같게 둔다.
+        prod = read('infrastructure/docker-compose.prod.yaml')
+        world = service_block(prod, 'world-service')
+        content = service_block(prod, 'content-service')
+        for line in (
+            'DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}',
+            'DATABASE_PASSWORD: ${CONTENT_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}',
+            'ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}',
+            'AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}',
+            'AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}',
+        ):
+            self.assertIn(line, world)
+            self.assertIn(line, content)
+
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()

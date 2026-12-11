@@ -13,6 +13,8 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
+import ai.storyfork.content.world.service.WorldService
+import ai.storyfork.content._common.exception.ContentFailure
 import java.util.UUID
 import org.springframework.stereotype.Component
 
@@ -27,6 +29,7 @@ class LocalWorkAccessClient(
     private val versions: EpisodeVersionRepository,
     private val publications: PublicationEventRepository,
     private val images: ContentImageRepository,
+    private val legacyWorlds: WorldService,
 ) : WorkAccessClient {
     override fun get(id: String): WorkAccessResult = access.get(id)
     override fun own(id: String, owner: String): WorkAccessResult = access.own(id, owner)
@@ -68,4 +71,20 @@ class LocalWorkAccessClient(
     }
     override fun worksWithCover(workIds: Collection<String>): Set<String> =
         if (workIds.isEmpty()) emptySet() else images.workIdsWithCover(workIds).toSet()
+
+    override fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode> {
+        val visible = list(workId, owner).items.dropLastWhile { it.versions.isEmpty() }
+        if (visible.isEmpty()) throw ContentFailure(422, "저장한 회차가 있어야 세계관을 만들 수 있어요.")
+        val ids = episodeIds(workId)
+        return visible.map { episode ->
+            if (episode.inherited) throw ContentFailure(422, "Fork로 이어받은 회차가 있는 작품은 원고로 세계관을 만들 수 없어요.")
+            val saved = episode.versions.lastOrNull()
+                ?: throw ContentFailure(422, "${episode.number}화에 저장한 원고가 없어요. 모든 회차의 원고를 저장한 뒤 다시 시작해 주세요.")
+            require(saved.episode == episode.number)
+            PublishedBuildEpisode(episode.number, requireNotNull(ids[episode.number]), saved.id, saved.id, saved.title, saved.body)
+        }
+    }
+
+    override fun legacySettingRevision(workId: String, owner: String): Int =
+        legacyWorlds.read(workId, owner).revision
 }

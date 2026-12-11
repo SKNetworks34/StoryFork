@@ -36,6 +36,7 @@ class CardCategoryControllersTest {
     @Test fun `the public list is open to anonymous GET and the internal paths stay on the operations token chain`() {
         val security = Files.readString(Path.of("src/main/kotlin/ai/storyfork/world/auth/config/WorldSecurityConfig.kt"))
         assertTrue(security.contains("/api/v1/public/card-categories"))
-        assertFalse(security.contains("/internal/v1/card-categories"), "내부 카드 카테고리 API는 기존 /internal/v1/** 운영 체인이 그대로 덮는다")
+        assertTrue(security.contains("\"/internal/v1/card-categories\""), "운영 체인이 card-categories를 명시한다")
+        assertTrue(security.contains("/internal/v1/content-port/"), "Content 포트는 content-port 접두사다")
     }
 }

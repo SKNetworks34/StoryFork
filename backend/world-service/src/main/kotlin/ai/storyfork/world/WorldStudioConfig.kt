@@ -9,7 +9,8 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Primary
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
-import org.springframework.jdbc.datasource.DriverManagerDataSource
+import com.zaxxer.hikari.HikariDataSource
+import org.springframework.boot.jdbc.DataSourceBuilder
 import org.springframework.orm.jpa.JpaTransactionManager
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter
@@ -37,7 +38,8 @@ class WorldStudioConfig {
         @Value("\${DATABASE_PASSWORD}") password: String,
     ): DataSource {
         require(url.startsWith("jdbc:postgresql:")) { "WorldStudio requires PostgreSQL" }
-        return DriverManagerDataSource(url, user, password)
+        return DataSourceBuilder.create().type(HikariDataSource::class.java)
+            .url(url).username(user).password(password).build()
     }
 
     @Bean

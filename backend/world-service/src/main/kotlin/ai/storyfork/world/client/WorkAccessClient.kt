@@ -20,4 +20,6 @@ interface WorkAccessClient {
     fun publishedBuildEpisodes(workId: String): List<PublishedBuildEpisode>
     fun replacementContentVersions(workId: String, selected: Map<Int, String>): Map<Int, String>
     fun worksWithCover(workIds: Collection<String>): Set<String>
+    fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode>
+    fun legacySettingRevision(workId: String, owner: String): Int
 }

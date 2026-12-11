@@ -197,43 +197,45 @@
 
 ### 9.1 Content → World
 
+Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/internal/v1/world-studios`·카드카테고리와 분리, P3-2a).
+
 포트 `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`와 1:1. HTTP는 P3-2b에서 World에 연다(지금은 Local 위임). 엔티티·`Optional`·`Array<Any>` 없음.
 
 | Method | Path | 요청 | 응답 | 포트 메서드 |
 |---|---|---|---|---|
-| GET | `/internal/v1/world-studios/{id}/owner-subject` | — | `{ownerSubject}` 또는 404 | `WorldStudioClient.ownerSubject` |
-| GET | `/internal/v1/genre-world-counts` | — | `Map<code,Int>` | `WorldStudioClient.worldCounts` |
-| GET | `/internal/v1/world-studios` | `subject` | `List<WorldStudioSummaryResponse>` | `list` |
-| POST | `/internal/v1/world-studios` | `subject` + `CreateWorldRequest` | `WorldDraftResponse` | `create` |
-| PUT | `/internal/v1/world-studios/{id}/draft` | `subject` + `EditWorldDraftRequest`·`summary?` | `WorldDraftResponse` | `edit` |
-| DELETE | `/internal/v1/world-studios/{id}` | `subject`, query `linked` | 204 | `delete` |
-| GET | `/internal/v1/world-studios/{id}/cards/{cardId}/exists` | `subject` | `{exists}` | `hasCard` |
-| GET | `/internal/v1/world-studios/{id}/draft` | `subject`, `episode?`, `allowIncomplete?`, `summary?` | `WorldDraftResponse` | `draft` |
-| POST | `/internal/v1/world-studios/{id}/save` | `subject` + `SaveWorldRequest` | `WorldRevisionResponse` | `save` |
-| PUT | `/internal/v1/world-studios/{id}/publication` | `subject` + `PublicationRequest` | `PublicationResponse` | `publication` |
-| GET | `/internal/v1/world-studios/{id}/revisions` | `subject` | `List<WorldRevisionSummaryResponse>` | `revisionSummaries` |
-| GET | `/internal/v1/world-studios/{id}/revisions/{revisionId}` | `subject` | `WorldRevisionResponse` | `revision` |
-| GET | `/internal/v1/world-studios/{id}/revisions/{revisionId}/summary` | `subject` | `WorldRevisionSummaryResponse` | `revisionSummary` |
-| GET | `/internal/v1/world-studios/{id}/cover` | `subject?`, `size?` | `WorldCoverImage` | `read` |
-| GET | `/internal/v1/public-worlds/search-entries` | — | `List<PublicWorldSearchEntry>` | `PublicWorldClient.searchEntries` |
-| GET | `/internal/v1/public-worlds` | `genre?`·`q?`·`page?`·`size?`·`withRelations?` | `PublicWorldPageResponse` | `list` |
-| GET | `/internal/v1/public-worlds/cards` | `q?`·`page?`·`size?` | `PublicWorldCardSearchResponse` | `cards` |
-| GET | `/internal/v1/public-worlds/{id}` | `withRelations?` | `PublicWorldResponse` | `detail` |
-| GET | `/internal/v1/works/{workId}/reader-cards` | `worldId`, `upto`, `withRelations?` | `ReaderWorldCardsResponse` | `readerCards` |
-| GET | `/internal/v1/works/{workId}/reader-card-list` | `worldId`, `upto` | `ReaderWorldCardListResponse` | `readerCardList` |
-| GET | `/internal/v1/public-worlds/{id}/relationships` | `upto`, `card` | `PublicWorldRelationshipsResponse` | `readerRelationships` |
-| GET | `/internal/v1/works/{workId}/inherited-world` | `worldId`, `upto` | `InheritedWorldResponse` | `inheritedWorld` |
-| GET | `/internal/v1/works/{workId}/inherited-source` | `worldId`, `upto` | `InheritedSource` | `inheritedSource` |
-| GET | `/internal/v1/public-worlds/{id}/card-images/{imageId}` | `upto` | `WorldCoverImage` | `readerCardImage` |
-| GET | `/internal/v1/world-studios/{id}/hidden-card-titles` | `upto` | `List<String>` | `hiddenCardTitles` |
-| POST | `/internal/v1/manuscript-build/{id}/matches` | `owner` + `ManuscriptBuildRequest` | `{matches}` | `ManuscriptBuildClient.matches` |
-| GET | `/internal/v1/manuscript-build/{id}/status` | `owner` | `ManuscriptBuildResponse?` | `status` |
-| POST | `/internal/v1/manuscript-build/require-enabled` | — | 204 / 503 | `requireEnabled` |
-| POST | `/internal/v1/manuscript-build/{id}/fail-queued` | `owner`, `code` | 204 | `failQueued` |
-| POST | `/internal/v1/manuscript-build/{id}/prepare` | `workId`,`owner`,`ManuscriptBuildRequest`,`ManuscriptBuildInput` | 204 | `prepare` |
-| POST | `/internal/v1/manuscript-build/{id}/prepare-update` | 동일 | 204 | `prepareUpdate` |
+| GET | `/internal/v1/content-port/world-studios/{id}/owner-subject` | — | `{ownerSubject}` 또는 404 | `WorldStudioClient.ownerSubject` |
+| GET | `/internal/v1/content-port/genre-world-counts` | — | `Map<code,Int>` | `WorldStudioClient.worldCounts` |
+| GET | `/internal/v1/content-port/world-studios` | `subject` | `List<WorldStudioSummaryResponse>` | `list` |
+| POST | `/internal/v1/content-port/world-studios` | `subject` + `CreateWorldRequest` | `WorldDraftResponse` | `create` |
+| PUT | `/internal/v1/content-port/world-studios/{id}/draft` | `subject` + `EditWorldDraftRequest`·`summary?` | `WorldDraftResponse` | `edit` |
+| DELETE | `/internal/v1/content-port/world-studios/{id}` | `subject`, query `linked` | 204 | `delete` |
+| GET | `/internal/v1/content-port/world-studios/{id}/cards/{cardId}/exists` | `subject` | `{exists}` | `hasCard` |
+| GET | `/internal/v1/content-port/world-studios/{id}/draft` | `subject`, `episode?`, `allowIncomplete?`, `summary?` | `WorldDraftResponse` | `draft` |
+| POST | `/internal/v1/content-port/world-studios/{id}/save` | `subject` + `SaveWorldRequest` | `WorldRevisionResponse` | `save` |
+| PUT | `/internal/v1/content-port/world-studios/{id}/publication` | `subject` + `PublicationRequest` | `PublicationResponse` | `publication` |
+| GET | `/internal/v1/content-port/world-studios/{id}/revisions` | `subject` | `List<WorldRevisionSummaryResponse>` | `revisionSummaries` |
+| GET | `/internal/v1/content-port/world-studios/{id}/revisions/{revisionId}` | `subject` | `WorldRevisionResponse` | `revision` |
+| GET | `/internal/v1/content-port/world-studios/{id}/revisions/{revisionId}/summary` | `subject` | `WorldRevisionSummaryResponse` | `revisionSummary` |
+| GET | `/internal/v1/content-port/world-studios/{id}/cover` | `subject?`, `size?` | `WorldCoverImage` | `read` |
+| GET | `/internal/v1/content-port/public-worlds/search-entries` | — | `List<PublicWorldSearchEntry>` | `PublicWorldClient.searchEntries` |
+| GET | `/internal/v1/content-port/public-worlds` | `genre?`·`q?`·`page?`·`size?`·`withRelations?` | `PublicWorldPageResponse` | `list` |
+| GET | `/internal/v1/content-port/public-worlds/cards` | `q?`·`page?`·`size?` | `PublicWorldCardSearchResponse` | `cards` |
+| GET | `/internal/v1/content-port/public-worlds/{id}` | `withRelations?` | `PublicWorldResponse` | `detail` |
+| GET | `/internal/v1/content-port/works/{workId}/reader-cards` | `worldId`, `upto`, `withRelations?` | `ReaderWorldCardsResponse` | `readerCards` |
+| GET | `/internal/v1/content-port/works/{workId}/reader-card-list` | `worldId`, `upto` | `ReaderWorldCardListResponse` | `readerCardList` |
+| GET | `/internal/v1/content-port/public-worlds/{id}/relationships` | `upto`, `card` | `PublicWorldRelationshipsResponse` | `readerRelationships` |
+| GET | `/internal/v1/content-port/works/{workId}/inherited-world` | `worldId`, `upto` | `InheritedWorldResponse` | `inheritedWorld` |
+| GET | `/internal/v1/content-port/works/{workId}/inherited-source` | `worldId`, `upto` | `InheritedSource` | `inheritedSource` |
+| GET | `/internal/v1/content-port/public-worlds/{id}/card-images/{imageId}` | `upto` | `WorldCoverImage` | `readerCardImage` |
+| GET | `/internal/v1/content-port/world-studios/{id}/hidden-card-titles` | `upto` | `List<String>` | `hiddenCardTitles` |
+| POST | `/internal/v1/content-port/manuscript-build/{id}/matches` | `owner` + `ManuscriptBuildRequest` | `{matches}` | `ManuscriptBuildClient.matches` |
+| GET | `/internal/v1/content-port/manuscript-build/{id}/status` | `owner` | `ManuscriptBuildResponse?` | `status` |
+| POST | `/internal/v1/content-port/manuscript-build/require-enabled` | — | 204 / 503 | `requireEnabled` |
+| POST | `/internal/v1/content-port/manuscript-build/{id}/fail-queued` | `owner`, `code` | 204 | `failQueued` |
+| POST | `/internal/v1/content-port/manuscript-build/{id}/prepare` | `workId`,`owner`,`ManuscriptBuildRequest`,`ManuscriptBuildInput` | 204 | `prepare` |
+| POST | `/internal/v1/content-port/manuscript-build/{id}/prepare-update` | 동일 | 204 | `prepareUpdate` |
 | * | `/internal/v1/ai/manuscript-build/{id}/**` | 현 `ManuscriptBuildController`와 동일 | 동일 | AI 콜백(P3-2b) |
-| * | 옛 설정집 `/internal/v1/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | P3-3 |
+| * | 옛 설정집 `/internal/v1/content-port/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | P3-3 |
 
 예시 `WorldDraftResponse`(필드 축소 없음, 일부):
 
@@ -273,6 +275,8 @@
 | GET | `/internal/v1/world-port/works/{workId}/episode-ids` | — | `Map<Int,String>` | `episodeIds` |
 | GET | `/internal/v1/world-port/works/{workId}/published-build-episodes` | — | `List<PublishedBuildEpisode>` | `publishedBuildEpisodes` |
 | POST | `/internal/v1/world-port/works/{workId}/replacement-versions` | `Map<Int,String>` selected | `Map<Int,String>` | `replacementContentVersions` |
+| GET | `/internal/v1/world-port/works/{workId}/manuscript-build-sources` | query `owner` | `List<PublishedBuildEpisode>` (저장본 한 트랜잭션) | `WorkAccessClient.manuscriptBuildSources` |
+| GET | `/internal/v1/world-port/works/{workId}/legacy-setting-revision` | query `owner` | `{revision}` | `legacySettingRevision` |
 | GET | `/internal/v1/world-port/works/with-cover` | `ids` | `Set<String>` | `worksWithCover` |
 | POST | `/internal/v1/world-port/events` | `ContentEventRequest`(`idempotencyKey` 포함) | 202 새 저장·200 같은 키(`ContentEventResponse`) | `EventClient.save` |
 

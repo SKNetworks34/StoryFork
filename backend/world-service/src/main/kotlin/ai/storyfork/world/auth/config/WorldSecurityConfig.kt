@@ -38,26 +38,14 @@ class WorldSecurityConfig {
         return http.build()
     }
 
-    /** Content → World 내부 API(D9): CONTENT_WORLD_SERVICE_TOKEN. */
+    /** Content → World 포트(§9.1, D9): /internal/v1/content-port/ 접두사만. */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 2)
     fun contentInternalSecurityFilterChain(
         http: HttpSecurity,
         @Value("\${CONTENT_WORLD_SERVICE_TOKEN:}") token: String,
     ): SecurityFilterChain {
-        http.securityMatcher(
-            "/internal/v1/world-studios",
-            "/internal/v1/world-studios/**",
-            "/internal/v1/genre-world-counts",
-            "/internal/v1/public-worlds",
-            "/internal/v1/public-worlds/**",
-            "/internal/v1/works/*/reader-cards",
-            "/internal/v1/works/*/reader-card-list",
-            "/internal/v1/works/*/inherited-world",
-            "/internal/v1/works/*/inherited-source",
-            "/internal/v1/manuscript-build",
-            "/internal/v1/manuscript-build/**",
-        ).csrf { it.disable() }.cors { it.disable() }
+        http.securityMatcher("/internal/v1/content-port/**").csrf { it.disable() }.cors { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { it.anyRequest().hasAuthority("CONTENT_SERVICE") }
             .addFilterBefore(
@@ -68,13 +56,19 @@ class WorldSecurityConfig {
         return http.build()
     }
 
+    /** 운영 → World: 제한·카드 카테고리(기존 경로 유지). Content 포트와 겹치지 않는다. */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 3)
     fun operationsInternalSecurityFilterChain(
         http: HttpSecurity,
         @Value("\${OPERATIONS_SERVICE_TOKEN:}") token: String,
     ): SecurityFilterChain {
-        http.securityMatcher("/internal/v1/**").csrf { it.disable() }.cors { it.disable() }
+        http.securityMatcher(
+            "/internal/v1/world-studios",
+            "/internal/v1/world-studios/**",
+            "/internal/v1/card-categories",
+            "/internal/v1/card-categories/**",
+        ).csrf { it.disable() }.cors { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { it.anyRequest().hasAuthority("OPERATIONS_SERVICE") }
             .addFilterBefore(OperationsServiceTokenFilter(token), AnonymousAuthenticationFilter::class.java)

@@ -2,11 +2,7 @@ package ai.storyfork.world
 
 import ai.storyfork.world._common.exception.ContentFailure
 import ai.storyfork.world.client.WorkAccessClient
-import ai.storyfork.world.client.dto.DraftResponse
-import ai.storyfork.world.client.dto.EpisodeListResponse
-import ai.storyfork.world.client.dto.EpisodeResponse
 import ai.storyfork.world.client.dto.PublishedBuildEpisode
-import ai.storyfork.world.client.dto.VersionResponse
 import ai.storyfork.world.service.ManuscriptBuildSnapshot
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -15,22 +11,18 @@ import org.mockito.Mockito.*
 class ManuscriptBuildSnapshotTest {
     private val access = mock(WorkAccessClient::class.java)
     private val service = ManuscriptBuildSnapshot(access)
-    private fun row(number: Int) = EpisodeResponse(
-        number, DraftResponse("미저장 제목", "미저장 원문", 4),
-        listOf(VersionResponse("saved-$number", "${number}화", "저장된 원문 $number", 3, number, "2026-11-17T00:00:00Z")),
-        null, false, null,
-    )
-    init {
-        `when`(access.episodeIds("work")).thenReturn((1..4).associateWith { "episode-$it" })
-    }
 
     @Test fun `four unpublished saved episodes preserve original IDs and do not read unsaved draft`() {
-        `when`(access.list("work", "owner")).thenReturn(EpisodeListResponse((1..4).map(::row)))
+        `when`(access.manuscriptBuildSources("work", "owner")).thenReturn(
+            (1..4).map { PublishedBuildEpisode(it, "episode-$it", "saved-$it", "saved-$it", "${it}화", "저장된 원문 $it") },
+        )
         val input = service.read("work", "owner")
         assertEquals((1..4).toList(), input.episodes.map { it.number })
         assertEquals("saved-1", input.episodes.first().versionId)
         assertEquals("episode-1", input.episodes.first().episodeId)
         assertEquals("저장된 원문 1", input.episodes.first().body)
+        verify(access, times(1)).manuscriptBuildSources("work", "owner")
+        verifyNoMoreInteractions(access)
     }
 
     @Test fun `published reads only the bodies selected by number and content version id`() {
@@ -47,8 +39,6 @@ class ManuscriptBuildSnapshotTest {
     }
 
     @Test fun `replacement candidates delegate to access port`() {
-        val input = service.readPublished("work") { _, _ -> true }
-        // empty published → null
         `when`(access.publishedBuildEpisodes("work")).thenReturn(emptyList())
         assertNull(service.readPublished("work") { _, _ -> true })
         `when`(access.publishedBuildEpisodes("work")).thenReturn(
@@ -60,7 +50,7 @@ class ManuscriptBuildSnapshotTest {
     }
 
     @Test fun `empty saved work is 422`() {
-        `when`(access.list("work", "owner")).thenReturn(EpisodeListResponse(listOf(row(1).copy(versions = emptyList()))))
+        `when`(access.manuscriptBuildSources("work", "owner")).thenThrow(ContentFailure(422, "저장한 회차가 있어야 세계관을 만들 수 있어요."))
         assertEquals(422, assertThrows(ContentFailure::class.java) { service.read("work", "owner") }.status)
     }
 }

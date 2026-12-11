@@ -24,25 +24,25 @@ class InternalWorldStudioPortController(
     private val studios: StudioWorldRepository,
     private val covers: WorldCoverService,
 ) {
-    @GetMapping("/internal/v1/world-studios/{id}/owner-subject")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/owner-subject")
     fun ownerSubject(@PathVariable id: UUID): OwnerSubjectResponse {
         val owner = studios.findById(id).orElse(null)?.takeIf { it.deletedAt == null }?.ownerSubject
             ?: throw ai.storyfork.world.domain.WorldNotFound()
         return OwnerSubjectResponse(owner)
     }
 
-    @GetMapping("/internal/v1/genre-world-counts")
+    @GetMapping("/internal/v1/content-port/genre-world-counts")
     fun worldCounts(): Map<String, Int> =
         studios.worldCounts().associate { it[0] as String to (it[1] as Number).toInt() }
 
-    @GetMapping("/internal/v1/world-studios")
+    @GetMapping("/internal/v1/content-port/world-studios")
     fun list(@RequestParam subject: UUID): List<WorldStudioSummaryResponse> = studio.list(subject)
 
-    @PostMapping("/internal/v1/world-studios")
+    @PostMapping("/internal/v1/content-port/world-studios")
     fun create(@RequestParam subject: UUID, @RequestBody request: CreateWorldRequest): WorldDraftResponse =
         studio.create(subject, request)
 
-    @PutMapping("/internal/v1/world-studios/{id}/draft")
+    @PutMapping("/internal/v1/content-port/world-studios/{id}/draft")
     fun edit(
         @PathVariable id: UUID,
         @RequestParam subject: UUID,
@@ -50,17 +50,17 @@ class InternalWorldStudioPortController(
         @RequestBody request: EditWorldDraftRequest,
     ): WorldDraftResponse = studio.edit(id, subject, request, summary)
 
-    @DeleteMapping("/internal/v1/world-studios/{id}")
+    @DeleteMapping("/internal/v1/content-port/world-studios/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(@PathVariable id: UUID, @RequestParam subject: UUID, @RequestParam linked: Boolean) {
         studio.delete(id, subject, linked)
     }
 
-    @GetMapping("/internal/v1/world-studios/{id}/cards/{cardId}/exists")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/cards/{cardId}/exists")
     fun hasCard(@PathVariable id: UUID, @PathVariable cardId: UUID, @RequestParam subject: UUID): ExistsResponse =
         ExistsResponse(studio.hasCard(id, subject, cardId))
 
-    @GetMapping("/internal/v1/world-studios/{id}/draft")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/draft")
     fun draft(
         @PathVariable id: UUID,
         @RequestParam subject: UUID,
@@ -69,36 +69,36 @@ class InternalWorldStudioPortController(
         @RequestParam(defaultValue = "false") summary: Boolean,
     ): WorldDraftResponse = studio.draft(id, subject, episode, allowIncomplete, summary)
 
-    @PostMapping("/internal/v1/world-studios/{id}/save")
+    @PostMapping("/internal/v1/content-port/world-studios/{id}/save")
     fun save(@PathVariable id: UUID, @RequestParam subject: UUID, @RequestBody request: SaveWorldRequest): WorldRevisionResponse =
         studio.save(id, subject, request)
 
-    @PutMapping("/internal/v1/world-studios/{id}/publication")
+    @PutMapping("/internal/v1/content-port/world-studios/{id}/publication")
     fun publication(
         @PathVariable id: UUID,
         @RequestParam subject: UUID,
         @RequestBody request: PublicationRequest,
     ): PublicationResponse = studio.publication(id, subject, request)
 
-    @GetMapping("/internal/v1/world-studios/{id}/revisions")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/revisions")
     fun revisionSummaries(@PathVariable id: UUID, @RequestParam subject: UUID): List<WorldRevisionSummaryResponse> =
         studio.revisionSummaries(id, subject)
 
-    @GetMapping("/internal/v1/world-studios/{id}/revisions/{revisionId}")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/revisions/{revisionId}")
     fun revision(
         @PathVariable id: UUID,
         @PathVariable revisionId: UUID,
         @RequestParam subject: UUID,
     ): WorldRevisionResponse = studio.revision(id, subject, revisionId)
 
-    @GetMapping("/internal/v1/world-studios/{id}/revisions/{revisionId}/summary")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/revisions/{revisionId}/summary")
     fun revisionSummary(
         @PathVariable id: UUID,
         @PathVariable revisionId: UUID,
         @RequestParam subject: UUID,
     ): WorldRevisionSummaryResponse = studio.revisionSummary(id, subject, revisionId)
 
-    @GetMapping("/internal/v1/world-studios/{id}/cover")
+    @GetMapping("/internal/v1/content-port/world-studios/{id}/cover")
     fun read(
         @PathVariable id: UUID,
         @RequestParam(required = false) subject: UUID?,

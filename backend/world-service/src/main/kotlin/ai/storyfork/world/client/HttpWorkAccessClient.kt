@@ -84,8 +84,19 @@ class HttpWorkAccessClient(private val client: RestClient) : WorkAccessClient {
         }
     }
 
+    override fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode> = call {
+        client.get().uri("/internal/v1/world-port/works/{workId}/manuscript-build-sources?owner={owner}", workId, owner)
+            .retrieve().body(object : ParameterizedTypeReference<List<PublishedBuildEpisode>>() {})!!
+    }
+
+    override fun legacySettingRevision(workId: String, owner: String): Int = call {
+        client.get().uri("/internal/v1/world-port/works/{workId}/legacy-setting-revision?owner={owner}", workId, owner)
+            .retrieve().body(RevisionBody::class.java)!!.revision
+    }
+
     private data class WorldIdBody(val worldId: UUID?)
     private data class ActiveBody(val active: Boolean)
+    private data class RevisionBody(val revision: Int)
 
     private fun <T> call(block: () -> T): T = try {
         block()
