@@ -120,7 +120,7 @@ export function AccountMenu({ anchor, onClose, creditLedger, shortcuts }: { anch
           {mobile}
           {role === 'admin' && <Item onSelect={go('/admin')}>운영자 대시보드</Item>}
           <Item onSelect={go('/lib')}>내 서재</Item><Item onSelect={go('/content?view=reports')}>내 제보·수정 제안</Item><Item onSelect={go('/me/pay')}>결제 내역</Item><hr />
-          <Item onSelect={go('/me/inquiry')}>문의하기</Item><Item onSelect={go('/reports')}>내 신고</Item><Item onSelect={go('/me/notice')}>공지사항</Item><Item onSelect={go('/me/event')}>이벤트</Item><ThemeRow /><hr />
+          <Item onSelect={go('/docs')}>도움말</Item><Item onSelect={go('/me/inquiry')}>문의하기</Item><Item onSelect={go('/reports')}>내 신고</Item><Item onSelect={go('/me/notice')}>공지사항</Item><Item onSelect={go('/me/event')}>이벤트</Item><ThemeRow /><hr />
           <button type="button" role="menuitem" onClick={() => { void logout().then((ok) => { if (ok) onClose() }) }}>로그아웃</button>
         </>
       ) : (
@@ -128,7 +128,7 @@ export function AccountMenu({ anchor, onClose, creditLedger, shortcuts }: { anch
           <div className="who"><span className="meav g">?</span><span className="who-text"><b>로그인해 주세요</b><small>읽기·쓰기를 한 계정으로</small></span></div>
           <Item onSelect={go('/login')} id="menuLogin" className="pri">로그인</Item><Item onSelect={go('/me/signup')}>회원가입</Item><hr />
           {mobile}
-          <Item onSelect={go('/me/notice')}>공지사항</Item><Item onSelect={go('/me/event')}>이벤트</Item><Item onSelect={go('/me/inquiry')}>문의하기</Item><ThemeRow />
+          <Item onSelect={go('/docs')}>도움말</Item><Item onSelect={go('/me/notice')}>공지사항</Item><Item onSelect={go('/me/event')}>이벤트</Item><Item onSelect={go('/me/inquiry')}>문의하기</Item><ThemeRow />
         </>
       )}
     </div>,

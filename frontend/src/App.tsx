@@ -47,6 +47,7 @@ const IfsPage = lazy(() => import('./presentation/features/reading/view/ExploreP
 const RankPage = lazy(() => import('./presentation/features/reading/view/ExplorePages').then((m) => ({ default: m.RankPage })))
 const SearchPage = lazy(() => import('./presentation/features/reading/view/ExplorePages').then((m) => ({ default: m.SearchPage })))
 const TagPage = lazy(() => import('./presentation/features/reading/view/ExplorePages').then((m) => ({ default: m.TagPage })))
+const DocsPage = lazy(() => import('./presentation/features/docs/view/DocsPage').then((m) => ({ default: m.DocsPage })))
 
 class RouteErrorBoundary extends Component<{ pathname: string; children: ReactNode }> {
   state = { failed: false, pathname: this.props.pathname }
@@ -154,6 +155,7 @@ function App() {
             <Route path="/chat/:wid/:cn?" element={mockup ? <RequireRole><ChatPage /></RequireRole> : <ChatPage />} />
             <Route path="/admin" element={<RequireRole admin><AdminPage /></RequireRole>} />
             <Route path="/me/:sub?" element={<AccountPage />} />
+            <Route path="/docs" element={<DocsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

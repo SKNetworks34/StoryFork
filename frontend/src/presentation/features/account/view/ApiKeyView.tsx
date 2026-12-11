@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { API_KEY_NAME_MAX } from '../../../../domain/entities/apiKey'
+import { Go } from '../../../shared/Go'
 import { kstDateTime } from '../../../shared/format'
 import { Sheet } from '../../../shared/Sheet'
 import { useApiKeyViewModel } from '../viewmodel/useApiKeyViewModel'
@@ -47,6 +48,7 @@ export function ApiKeyView() {
         <p className="small muted">요금제별 한도: Free 10/분·300/일 · Pro 30/분·3,000/일 · Max 60/분·10,000/일</p>
         <p className="small muted" style={{ marginTop: 8 }}>Claude Desktop·Cursor 설정 예시</p>
         <pre className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{example}</pre>
+        <p className="small" style={{ marginTop: 8 }}><Go to="/docs#mcp">사용 안내 · MCP 연결</Go></p>
       </section>
       <section className="tcard mecard" aria-labelledby="api-key-issue-title" aria-busy={vm.pending}>
         <h3 id="api-key-issue-title">새 키 발급</h3>

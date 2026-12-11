@@ -139,6 +139,7 @@ View 이벤트 → ViewModel handler → UseCase 메서드 호출
 - 실제 API가 없는 기능은 메모리 Repository(`data/mock`, `--mode mockup`의 `registerMockupServices`)로 화면만 시연한다.
   데모 입력·이동을 서버 저장 성공으로 표시하지 않고, 미연결 동작은 준비 중으로 비활성화한다.
 - 서버 기능이 없는데 형식적인 UseCase·Repository 계층을 추가하지 않는다. 버튼 숨김으로 서버 권한 검사를 대신하지 않는다.
+- 공개 사용 안내 `/docs`(비로그인, Gnb·Footer)는 정적 상수·FAQ 검색만 두고 UseCase·Repository를 만들지 않는다.
 
 ## 검증
 
