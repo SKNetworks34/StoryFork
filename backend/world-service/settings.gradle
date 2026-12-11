@@ -1,1 +1,9 @@
+pluginManagement {
+    repositories {
+        // CI만 MAVEN_MIRROR를 준다(Maven Central 429 회피). 없으면 기본 플러그인 포털 그대로.
+        def mirror = System.getenv('MAVEN_MIRROR')
+        if (mirror) maven { url = mirror }
+        gradlePluginPortal()
+    }
+}
 rootProject.name = 'storyfork-world-service'

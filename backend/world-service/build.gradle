@@ -20,7 +20,11 @@ kotlin {
     }
 }
 
-repositories { mavenCentral() }
+repositories {
+    def mirror = System.getenv('MAVEN_MIRROR')
+    if (mirror) maven { url = mirror }
+    mavenCentral()
+}
 
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'

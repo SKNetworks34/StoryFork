@@ -227,7 +227,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
     def test_ci_maven_mirror_is_preferred_when_set(self):
         # CI만 MAVEN_MIRROR로 Google Maven Central 미러를 앞에 둔다. 없으면 기본 저장소만 써서 로컬 동작은 그대로다.
         mirror = "https://maven-central.storage-download.googleapis.com/maven2"
-        for service in ("core-service", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service", "world-service"):
             with self.subTest(service=service):
                 settings = (ROOT / "backend" / service / "settings.gradle").read_text(encoding="utf-8")
                 self.assertIn("System.getenv('MAVEN_MIRROR')", settings)
@@ -240,7 +240,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
                 dependencies, _ = builder.split("COPY src ./src\n", 1)
                 self.assertIn("ARG MAVEN_MIRROR", dependencies)
         overlay = (ROOT / "infrastructure/ci/compose.test.yaml").read_text(encoding="utf-8")
-        for service in ("core-service", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service", "world-service"):
             with self.subTest(compose=service):
                 before_cache = overlay.split(f"\n  {service}:\n", 1)[1].split("cache_from:", 1)[0]
                 self.assertIn("MAVEN_MIRROR", before_cache)

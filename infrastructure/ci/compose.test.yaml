@@ -66,6 +66,8 @@ services:
   world-service:
     ports: !reset []
     build:
+      args:
+        MAVEN_MIRROR: "${MAVEN_MIRROR:-}"
       cache_from: ["type=gha,scope=world-service"]
       cache_to: ["type=gha,scope=world-service,mode=max"]
 
