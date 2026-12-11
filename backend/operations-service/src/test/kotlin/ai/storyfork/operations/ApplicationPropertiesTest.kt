@@ -48,6 +48,7 @@ class ApplicationPropertiesTest {
         assertEquals("\${DATABASE_PASSWORD:}", properties.getProperty("spring.datasource.password"))
         assertEquals("\${OPERATIONS_CORE_BASE_URL:http://127.0.0.1:8080}", properties.getProperty("app.operations.core-base-url"))
         assertEquals("\${OPERATIONS_CONTENT_BASE_URL:http://127.0.0.1:8081}", properties.getProperty("app.operations.content-base-url"))
+        assertEquals("\${OPERATIONS_WORLD_BASE_URL:http://127.0.0.1:8083}", properties.getProperty("app.operations.world-base-url"))
     }
 
     @Test
