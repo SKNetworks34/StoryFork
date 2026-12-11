@@ -91,6 +91,17 @@ class WorldStudioService(
     internal fun createTemplate(request:CreateWorldRequest,genre:String?=null):WorldDraftResponse =
         create(GenreTemplateSeeder.TEMPLATE_OWNER,request,true,genre)
 
+    /** Content 예약에 맞춰 worldstudio 행이 없으면 같은 id로 만든다(멱등). */
+    internal fun ensureSampleReservation(sample:SampleWorld,inputHash:String) {
+        val owner=UUID.fromString(sample.ownerId);val marker=sampleCreationHash(inputHash)
+        tx<Unit> {
+            if(worlds.findById(sample.worldId).isPresent) return@tx
+            worlds.saveAndFlush(StudioWorld(id=sample.worldId,ownerSubject=owner))
+            drafts.saveAndFlush(WorldDraft(worldId=sample.worldId,name=sample.name,description=sample.description))
+            states.saveAndFlush(WorldRelationshipState(sample.worldId,creationHash=marker,requestKey=sampleCreateKey(sample.worldId),requestHash=marker))
+        }
+    }
+
     /** V16이 예약한 세계관만 동일 입력·영수증으로 재개한다. */
     internal fun resumeSample(sample:SampleWorld,inputHash:String):SampleSeedPosition? {
         val owner=UUID.fromString(sample.ownerId);val id=sample.worldId

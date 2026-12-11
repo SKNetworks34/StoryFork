@@ -4,6 +4,7 @@ import ai.storyfork.world.client.dto.EpisodeListResponse
 import ai.storyfork.world.client.dto.ManuscriptBuildContinueUpdateRequest
 import ai.storyfork.world.client.dto.PublishedBuildEpisode
 import ai.storyfork.world.client.dto.PublishedEpisodeListResponse
+import ai.storyfork.world.client.dto.SampleWorldReservation
 import ai.storyfork.world.client.dto.WorkAccessResult
 import java.util.UUID
 
@@ -13,6 +14,7 @@ interface WorkAccessClient {
     fun own(id: String, owner: String): WorkAccessResult
     fun worldStudioId(workId: String): UUID?
     fun recordSampleWorldLink(workId: String, worldId: UUID)
+    fun sampleWorldReservations(): List<SampleWorldReservation>
     fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int>
     fun publishedEpisodes(id: String): PublishedEpisodeListResponse
     fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse

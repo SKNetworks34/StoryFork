@@ -12,6 +12,7 @@ import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.client.dto.ContentEventRequest
 import ai.storyfork.content.world.client.dto.ContentEventResponse
 import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
+import ai.storyfork.content.world.client.dto.SampleWorldReservation
 import java.util.UUID
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -58,6 +59,9 @@ class WorldPortController(
     fun recordSampleWorldLink(@PathVariable workId: String, @RequestBody body: WorldLinkBody) {
         access.recordSampleWorldLink(workId, requireNotNull(body.worldId))
     }
+
+    @GetMapping("/sample-world-reservations")
+    fun sampleWorldReservations(): List<SampleWorldReservation> = access.sampleWorldReservations()
 
     @GetMapping("/works/last-published")
     fun lastPublishedOfPublicWorks(@RequestParam ids: List<String>): Map<String, Int> =

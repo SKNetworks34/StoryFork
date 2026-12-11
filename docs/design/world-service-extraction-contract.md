@@ -193,7 +193,9 @@
 | D9 내부 인증 | 호출 서비스마다 전용 토큰(§12). Content→World: `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`(Core용 `CONTENT_CORE_AUTH_TOKEN`과 분리해 World가 Core 크레딧 자격을 갖지 않게 한다). World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
 | D10 첨부 | `setting_attachment`·CardAttachment **Content**. Nginx에서 attachments만 Content로 | 첨부는 AttachmentService 재사용 | 첨부까지 World 이관(MinIO 클라이언트 복제) |
 
-타임아웃(제안): Content↔World 연결 1s · 읽기 3s(일반), draft/inherited/public detail 12s, manuscript load/build 75s. Core 닉네임과 동일 계열.
+타임아웃: Content↔World 연결 1s · 읽기 3s(일반), draft/inherited/public detail 12s, **초기 분석(analyze) 20s**(World→AI 12s보다 길어 World 오류가 먼저 도착), manuscript load/build 75s. Core 닉네임과 동일 계열.
+
+한계(고치지 않음): World 5xx는 Content가 그대로 통과한다(502로 덮지 않음). `WorkWorldService` 재연결은 prior 읽기와 marker·두 번째 트랜잭션 사이에 prior를 다시 보지 않아 경합 시 marker를 건너뛸 수 있다. WorldPort 구축 완료 통지 뒤 후속 업데이트 접수 실패는 로그만 남긴다(원래도 결과 코드 로그, 다음 발행이 다시 접수; 연결 실패만 새 경로).
 
 ---
 
@@ -216,7 +218,7 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | PUT | `/internal/v1/content-port/world-studios/{id}/draft` | `subject` + `EditWorldDraftRequest`·`summary?` | `WorldDraftResponse` | `edit` |
 | DELETE | `/internal/v1/content-port/world-studios/{id}` | `subject`, query `linked` | 204 | `delete` |
 | GET | `/internal/v1/content-port/world-studios/{id}/cards/{cardId}/exists` | `subject` | `{exists}` | `hasCard` |
-| GET | `/internal/v1/content-port/world-studios/{id}/draft` | `subject`, `episode?`, `allowIncomplete?`, `summary?` | `WorldDraftResponse` | `draft` |
+| GET | `/internal/v1/content-port/world-studios/{id}/draft` | `subject`, `episode?`, `allowIncomplete?`, `summary?` (+ Content가 운영자 GET이면 `X-Operator-Reading: true`) | `WorldDraftResponse` | `draft` |
 | POST | `/internal/v1/content-port/world-studios/{id}/save` | `subject` + `SaveWorldRequest` | `WorldRevisionResponse` | `save` |
 | PUT | `/internal/v1/content-port/world-studios/{id}/publication` | `subject` + `PublicationRequest` | `PublicationResponse` | `publication` |
 | GET | `/internal/v1/content-port/world-studios/{id}/revisions` | `subject` | `List<WorldRevisionSummaryResponse>` | `revisionSummaries` |
@@ -289,6 +291,7 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | GET | `/internal/v1/world-port/works/{id}/access` | `memberId?`(없으면 get, 있으면 own) | `WorkAccessResult` | `WorkAccessClient.get`/`own` |
 | GET | `/internal/v1/world-port/works/{workId}/world-studio-id` | — | `{worldId?}` | `worldStudioId` |
 | POST | `/internal/v1/world-port/works/{workId}/sample-world-link` | `{worldId}` | 204 | `recordSampleWorldLink` |
+| GET | `/internal/v1/world-port/sample-world-reservations` | — | `List<{worldId,workId,ownerId}>` | `sampleWorldReservations` |
 | GET | `/internal/v1/world-port/works/last-published` | `ids` | `Map<String,Int>` | `lastPublishedOfPublicWorks` |
 | GET | `/internal/v1/world-port/works/{id}/published-episodes` | — | `PublishedEpisodeListResponse` | `publishedEpisodes` |
 | GET | `/internal/v1/world-port/works/{id}/episodes` | `owner`, `summary?` | `EpisodeListResponse` | `list` |
@@ -372,7 +375,7 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | # | 질문 | 결정 |
 |---|---|---|
 | 1 | 포트·Compose 이름 | 8083, `world-service`(골격 PR) |
-| 2 | 옛 설정집 SQL 이력 | `db/migration/world` SQL을 world-service로 **옮기고 새 이력 표**로 적용한다. Content 이력에서 빠지므로 개발·시연 DB는 **다시 적재(데이터 폐기 승인)**. baseline·repair 없음. WorldStudio SQL도 같은 원칙(world-service 소유 이력) |
+| 2 | 옛 설정집 SQL 이력 | `db/migration/world` SQL을 world-service로 **옮기고 새 이력 표**로 적용한다(P3-3). Content 이력에서 빠지므로 그 이관 시 개발·시연 DB는 **다시 적재(데이터 폐기 승인)**. baseline·repair 없음. **WorldStudio**는 같은 `world_studio_schema_history`를 world-service가 이어받아 추가 버전만 적용하므로 **기존 Mac/시연 DB 재적재는 필요 없다**(새 빈 DB만 world-service가 V1부터 적용). |
 | 3 | 작품 하위 옛 설정집 경로 | **Content가 받아 world-service 내부 API로 프록시**(Nginx `/api/v1/works`는 그대로 Content) |
 | 4 | 카드 첨부 경로 | Nginx에서 `/api/v1/world-studios/{id}/cards/{cardId}/attachments`만 **Content로 예외 location**(D10) |
 | 5 | MinIO·모더레이션 | world-service가 **직접**(Content와 같은 S3 SDK·클라이언트 모양 복제, 새 의존성 없음) |
