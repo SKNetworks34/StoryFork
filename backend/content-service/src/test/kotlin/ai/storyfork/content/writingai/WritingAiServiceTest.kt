@@ -12,7 +12,7 @@ import ai.storyfork.content.episode.service.dto.EpisodeResponse
 import ai.storyfork.content.fork.repository.ForkRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.writingai.client.WritingAiClient
 import ai.storyfork.content.writingai.service.WritingAiService
 import ai.storyfork.content.writingai.service.dto.WritingAiAttachment
@@ -38,7 +38,7 @@ class WritingAiServiceTest {
     private val episodes = mock(EpisodeService::class.java)
     private val forks = mock(ForkRepository::class.java)
     private val workWorlds = mock(WorkWorldService::class.java)
-    private val worlds = mock(WorldStudioService::class.java)
+    private val worlds = mock(WorldStudioClient::class.java)
     private val service = WritingAiService(scopes, grants, client, access, episodes, forks, workWorlds, worlds)
     private val result = JsonMapper.builder().build().readTree("""{"status":"completed"}""")
     private val ask = WritingAiRequest(request = "길드 규칙은?", episode = 2, episodeVersionId = "r2")

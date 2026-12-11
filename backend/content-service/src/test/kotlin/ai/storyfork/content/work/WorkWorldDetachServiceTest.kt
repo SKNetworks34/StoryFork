@@ -15,9 +15,9 @@ import ai.storyfork.content.world.domain.Setting
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldStudioFailure
-import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.CardPayload
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
@@ -26,7 +26,6 @@ import ai.storyfork.content.world.service.dto.InheritedWorldResponse
 import ai.storyfork.content.world.service.dto.ReadingDocumentResponse
 import ai.storyfork.content.world.service.dto.RelationshipPayload
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
-import ai.storyfork.content.world.studio.repository.StudioWorldRepository
 import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
@@ -65,7 +64,7 @@ class WorkWorldDetachServiceTest {
     private var failDelete: RuntimeException? = null
     /** 새 세계관 초안을 저장하는 동안(WorldStudio 쓰기 중) 다른 요청이 끼어드는 상황을 흉내 낸다. */
     private var during: () -> Unit = {}
-    private val worldStudio = mock(WorldStudioService::class.java) { call ->
+    private val worldStudio = mock(WorldStudioClient::class.java) { call ->
         assertEquals(0, openTransactions, "WorldStudio는 Content 트랜잭션 밖에서 부른다")
         when (call.method.name) {
             "create" -> {
@@ -86,9 +85,9 @@ class WorkWorldDetachServiceTest {
     private val access = mock(WorkAccessService::class.java)
     private val works = mock(WorkRepository::class.java)
     private val references = mock(ForkWorldReferenceRepository::class.java)
-    private val publicWorlds = mock(PublicWorldService::class.java)
+    private val publicWorlds = mock(PublicWorldClient::class.java)
     private val legacyWorlds = mock(WorldService::class.java)
-    private val service = WorkWorldService(access, works, mock(PublicationService::class.java), mock(StudioWorldRepository::class.java), publicWorlds, references, worldStudio, legacyWorlds, mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
+    private val service = WorkWorldService(access, works, mock(PublicationService::class.java), worldStudio, publicWorlds, references, legacyWorlds, mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
 
     private val fork = WorkEntity(id = "fork", ownerId = ownerId, title = "분기", revision = 1)
     private val original = WorkEntity(id = "original", ownerId = UUID.randomUUID().toString(), title = "원작", revision = 1).also { it.worldStudioId = sourceWorld }

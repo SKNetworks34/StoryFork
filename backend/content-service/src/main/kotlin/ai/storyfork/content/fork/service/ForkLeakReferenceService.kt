@@ -7,7 +7,7 @@ import ai.storyfork.content.episode_version.repository.CheckpointRepository
 import ai.storyfork.content.fork.repository.ForkRepository
 import ai.storyfork.content.fork.service.dto.LeakReferencesResponse
 import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.worldclient.PublicWorldClient
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
@@ -23,7 +23,7 @@ private fun String.squash() = trim().replace(SPACES, " ")
 
 /**
  * 운영 서비스 전용 정보 누설 비교 기준(DEC-55)이다. Fork 작품이면 Fork 독자에게 보이면 안 되는 원작 쪽 제목을 준다:
- * 원작 연결 세계관의 카드 중 Fork 기준 회차에 안 보이는 것(작가 전용·기준 회차 뒤, DEC-53 [PublicWorldService.hiddenCardTitles])과 기준 회차 뒤 원작 회차다.
+ * 원작 연결 세계관의 카드 중 Fork 기준 회차에 안 보이는 것(작가 전용·기준 회차 뒤, DEC-53 [PublicWorldClient.hiddenCardTitles])과 기준 회차 뒤 원작 회차다.
  * 독자가 이미 읽을 수 있는 Fork 본문(기준 회차까지 물려받은 원작 발행본과 Fork가 직접 발행한 회차의 현재 발행본)에 그대로 나오는 제목은 뺀다.
  * Fork가 아니면 비어 있고 없는·삭제된 작품은 404다. Content와 WorldStudio 트랜잭션은 겹치지 않게 차례로 연다.
  * ponytail: 회차 제목은 현재 초안과 발행본만 본다(이전 저장 버전의 옛 제목은 뺀다). 개명이 잦아 놓치면 저장 버전 제목까지 넓힌다.
@@ -36,7 +36,7 @@ class ForkLeakReferenceService(
     private val checkpoints: CheckpointRepository,
     private val episodes: EpisodeRepository,
     private val current: EpisodeCurrentRepository,
-    private val publicWorlds: PublicWorldService,
+    private val publicWorlds: PublicWorldClient,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     /** Fork의 원작·고정 기준 회차·원작 연결 세계관, 기준 회차 뒤 원작 회차 제목, 독자가 이미 읽을 수 있는 Fork 본문이다. */

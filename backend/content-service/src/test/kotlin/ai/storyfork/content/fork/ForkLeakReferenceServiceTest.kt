@@ -12,7 +12,7 @@ import ai.storyfork.content.fork.service.ForkLeakReferenceService
 import ai.storyfork.content.fork.service.dto.LeakReferencesResponse
 import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.world.service.PublicWorldService
+import ai.storyfork.content.worldclient.PublicWorldClient
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
@@ -35,7 +35,7 @@ class ForkLeakReferenceServiceTest {
     private val checkpoints = mock(CheckpointRepository::class.java)
     private val episodes = mock(EpisodeRepository::class.java)
     private val current = mock(EpisodeCurrentRepository::class.java)
-    private val publicWorlds = mock(PublicWorldService::class.java)
+    private val publicWorlds = mock(PublicWorldClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }

@@ -6,7 +6,7 @@ import ai.storyfork.content.work.repository.GenreRepository
 import ai.storyfork.content.work.repository.WorkGenreRepository
 import ai.storyfork.content.work.service.GenreService
 import ai.storyfork.content.work.service.dto.*
-import ai.storyfork.content.world.studio.repository.StudioWorldRepository
+import ai.storyfork.content.worldclient.WorldStudioClient
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate
 class GenreServiceTest {
     private val genres = mock(GenreRepository::class.java)
     private val workGenres = mock(WorkGenreRepository::class.java)
-    private val worlds = mock(StudioWorldRepository::class.java)
+    private val worlds = mock(WorldStudioClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }

@@ -8,9 +8,8 @@ import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.client.dto.AttachmentObjectResult
 import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.attachment.service.AttachmentService
-import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content._common.exception.ContentFailure
 import java.time.Instant
 import java.util.UUID
@@ -31,8 +30,8 @@ class ImageJobServiceTest {
  private val manager=mock(PlatformTransactionManager::class.java).also { `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() } }
  private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
  private val client=mock(ImageJobClient::class.java)
- private val references=ImageReferences(mock(AttachmentService::class.java),mock(WorldCoverService::class.java))
- private val service=ImageJobService(jobs,client,storage,mock(WorkAccessService::class.java),mock(WorldStudioService::class.java),mapper,TransactionTemplate(manager),references)
+ private val references=ImageReferences(mock(AttachmentService::class.java),mock(WorldStudioClient::class.java))
+ private val service=ImageJobService(jobs,client,storage,mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),mapper,TransactionTemplate(manager),references)
  @Test fun `another owner cannot see job or bytes`() {
   val id=UUID.randomUUID()
   `when`(jobs.lock(id)).thenReturn(ImageJob(id=id,owner="alice",status="succeeded"))

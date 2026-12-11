@@ -19,7 +19,7 @@ import ai.storyfork.content.preprocessing.service.dto.PreprocessingUpdateRespons
 import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.ManuscriptBuildService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
 import ai.storyfork.content.world.service.ManuscriptBuildSource
@@ -52,7 +52,7 @@ class PreprocessingServiceTest {
     private val jobs = mock(PreprocessingJobRepository::class.java)
     private val ai = mock(PreprocessingAiClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java)
-    private val build = mock(ManuscriptBuildService::class.java)
+    private val build = mock(WorldStudioClient::class.java)
     private val worlds = mock(WorkWorldService::class.java)
     private val service = PreprocessingService(works, episodes, jobs, ai, build, worlds, TransactionTemplate(manager))
     private val work = WorkEntity(id = "work", ownerId = "00000000-0000-0000-0000-000000000001", title = "메밀꽃 필 무렵", worldStudioId = world)

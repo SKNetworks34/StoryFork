@@ -7,7 +7,7 @@ import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.fork.repository.ForkRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.writingai.client.WritingAiClient
 import ai.storyfork.content.writingai.controller.WritingAiController
 import ai.storyfork.content.writingai.service.WritingAiService
@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper
 class WritingAiLimitTest {
     private val client = mock(WritingAiClient::class.java)
     private val service = WritingAiService(mock(QaScopeService::class.java), QaScopeGrants(), client, mock(WorkAccessService::class.java),
-        mock(EpisodeService::class.java), mock(ForkRepository::class.java), mock(WorkWorldService::class.java), mock(WorldStudioService::class.java))
+        mock(EpisodeService::class.java), mock(ForkRepository::class.java), mock(WorkWorldService::class.java), mock(WorldStudioClient::class.java))
     private val controller = WritingAiController(service)
     // 발행 회차가 없는 초안 대화: 소유·범위 확인이 모두 대역이라 새 턴 한 번이 곧 AI 호출 한 건이다.
     private val turn = WritingAiRequest(request = "길드 규칙은?", episode = 1)

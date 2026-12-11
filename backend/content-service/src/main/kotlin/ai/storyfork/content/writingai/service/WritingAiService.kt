@@ -12,7 +12,7 @@ import ai.storyfork.content.fork.repository.ForkRepository
 import ai.storyfork.content.proposal.domain.WritingSelection
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.writingai.client.WritingAiClient
 import ai.storyfork.content.writingai.service.dto.ChatSessionCreated
 import ai.storyfork.content.writingai.service.dto.WritingAiPage
@@ -44,7 +44,7 @@ internal class WritingAiService(
     private val episodes: EpisodeService,
     private val forks: ForkRepository,
     private val workWorlds: WorkWorldService,
-    private val worlds: WorldStudioService,
+    private val worlds: WorldStudioClient,
 ) {
     private val limiter = MemberLimiter()
 

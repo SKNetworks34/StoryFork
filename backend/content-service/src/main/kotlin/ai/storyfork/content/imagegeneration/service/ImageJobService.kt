@@ -8,7 +8,7 @@ import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.client.dto.AttachmentObjectPayload
 import ai.storyfork.content.attachment.helper.AttachmentUploadHelper
 import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.time.Instant
 import java.util.UUID
 import java.io.ByteArrayInputStream
@@ -27,7 +27,7 @@ private const val MAX_ACTIVE_JOBS=3
 /** 작업·권한의 정본. 원격 호출은 잠금 밖에서 실행한다. */
 @Service
 class ImageJobService(private val jobs:ImageJobRepository,private val client:ImageJobClient,
- private val storage:AttachmentStorageClient,private val access:WorkAccessService,private val worlds:WorldStudioService,
+ private val storage:AttachmentStorageClient,private val access:WorkAccessService,private val worlds:WorldStudioClient,
  private val mapper:JsonMapper,@Qualifier("contentTransactions") private val tx:TransactionTemplate,
  private val references:ImageReferences) {
  private val log=LoggerFactory.getLogger(javaClass)

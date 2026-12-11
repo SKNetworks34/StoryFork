@@ -9,7 +9,7 @@ import ai.storyfork.content.episode.service.dto.EpisodeWorldBasisRequest
 import ai.storyfork.content.episode.service.dto.EpisodeWorldBasisResponse
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.service.WorldStudioService
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
@@ -20,7 +20,7 @@ class EpisodeWorldBasisService(
     private val access: WorkAccessService,
     private val episodes: EpisodeRepository,
     private val current: EpisodeCurrentRepository,
-    private val worlds: WorldStudioService,
+    private val worlds: WorldStudioClient,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     fun read(workId: String, owner: UUID, number: Int): EpisodeWorldBasisResponse {
