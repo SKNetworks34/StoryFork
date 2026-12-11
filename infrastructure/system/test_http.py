@@ -197,6 +197,42 @@ def test_content_core_auth_timeout_is_not_an_invalid_user_or_cached_success(draf
     assert client.get(path).status_code == 200
 
 
+def test_world_initial_build(draft_work, signed_in):
+    """작품·회차 저장 → 세계관(nginx) 연결 → 원고 구축 접수·조회. Content preprocessing_job과 World build 상태를 함께 검증한다."""
+    client, work_id = draft_work["client"], draft_work["id"]
+    refresh_csrf(client)
+    created = client.post("/api/v1/world-studios", json={"name": "CI 원고 구축", "description": "시스템 시나리오"})
+    assert created.status_code == 200
+    draft = created.json()
+    world = str(uuid.UUID(draft["worldId"]))
+    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.world_draft WHERE world_id='{world}'") == "1"
+    refresh_csrf(client)
+    linked = client.put(f"/api/v1/works/{work_id}/world-studio", json={"worldId": world})
+    assert linked.status_code == 200
+    assert linked.json()["worldId"] == world
+    assert scalar("storyfork_content", f"SELECT world_studio_id::text FROM work WHERE id='{work_id}'") == world
+    build_request = {"worldId": world, "key": "ci-system-build", "consent": True}
+    refresh_csrf(client)
+    started = client.post(f"/api/v1/works/{work_id}/world-preprocessing", json=build_request)
+    assert started.status_code == 202, started.text
+    job = started.json()
+    job_id = str(uuid.UUID(job["id"]))
+    assert job["workId"] == work_id
+    assert job["status"] in {"queued", "running", "loading"}
+    assert scalar("storyfork_content", f"SELECT count(*) FROM preprocessing_job WHERE id='{job_id}' AND work_id='{work_id}'") == "1"
+    assert scalar("storyfork_content", f"SELECT world_id::text FROM preprocessing_job WHERE id='{job_id}'") == world
+    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.manuscript_build_job WHERE id='{job_id}' AND world_id='{world}'") == "1"
+    latest = client.get(f"/api/v1/works/{work_id}/world-preprocessing")
+    assert latest.status_code == 200
+    body = latest.json()
+    assert body["id"] == job_id
+    build = body.get("build")
+    assert build is not None and str(uuid.UUID(build["jobId"])) == job_id
+    assert build["requestKey"] == build_request["key"]
+    assert str(uuid.UUID(build["worldId"])) == world
+    assert client.get(f"/api/v1/world-studios/{world}").status_code == 200
+
+
 def test_ai_failure(draft_work):
     # CI overlay가 키·모델을 빈 값으로 고정한다. 실제 AI 경계를 거치되 유료 제공사는 호출하지 않는다.
     client, work_id = draft_work["client"], draft_work["id"]

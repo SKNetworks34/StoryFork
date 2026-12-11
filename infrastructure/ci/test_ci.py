@@ -211,15 +211,21 @@ class SelectionTest(unittest.TestCase):
                 self.assertFalse(plan["infra"])
 
     def test_world_changes_select_only_its_unit_tests(self):
-        for suffix in ("build.gradle", "src/main/resources/application.properties",
-                       "src/main/kotlin/ai/storyfork/world/auth/config/WorldSecurityConfig.kt",
-                       "src/test/kotlin/ai/storyfork/world/auth/WorldAuthenticationFilterTest.kt",
-                       "gradlew", "gradle/wrapper/gradle-wrapper.jar"):
+        for suffix in ("src/test/kotlin/ai/storyfork/world/auth/WorldAuthenticationFilterTest.kt",):
             with self.subTest(path=suffix):
                 plan = ci.select([f"backend/world-service/{suffix}"])
                 self.assertEqual([{"service": "world", "scope": "all"}], plan["unit"])
                 self.assertEqual(plan["unit"], plan["integration"])
                 self.assertEqual([], plan["system"])
+        for suffix in ("build.gradle", "src/main/resources/application.properties",
+                       "src/main/kotlin/ai/storyfork/world/auth/config/WorldSecurityConfig.kt",
+                       "gradlew", "gradle/wrapper/gradle-wrapper.jar"):
+            with self.subTest(path=suffix):
+                plan = ci.select([f"backend/world-service/{suffix}"])
+                self.assertEqual([{"service": "web", "scope": "all"}, {"service": "content", "scope": "all"},
+                                  {"service": "world", "scope": "all"}], plan["unit"])
+                self.assertEqual(plan["unit"], plan["integration"])
+                self.assertEqual(["health", "world"], plan["system"])
                 self.assertFalse(plan["infra"])
         self.assertTrue(ci.select(["backend/world-service/Dockerfile"])["infra"])
 
@@ -877,7 +883,7 @@ class SystemContractTest(unittest.TestCase):
         source = (ci.ROOT / 'infrastructure/system/test_http.py').read_text()
         module = ast.parse(source)
         names = {node.name for node in module.body if isinstance(node, ast.FunctionDef)}
-        self.assertTrue({'test_health', 'test_auth', 'test_content', 'test_ai_failure'} <= names)
+        self.assertTrue({'test_health', 'test_auth', 'test_content', 'test_ai_failure', 'test_world_initial_build'} <= names)
         self.assertIn('import httpx2', source)
         self.assertIn('@pytest.fixture', source)
         self.assertIn('GITHUB_ACTIONS', source)
@@ -933,7 +939,7 @@ class SystemContractTest(unittest.TestCase):
                             self.assertGreater(index, 0)
                             self.assertEqual(f'refresh_csrf({call.func.value.id})', ast.unparse(function.body[index - 1]))
                         mutations += 1
-        self.assertEqual(30, mutations)  # Anonymous missing-CSRF rejection stays intentionally unrefreshed.
+        self.assertEqual(33, mutations)  # Anonymous missing-CSRF rejection stays intentionally unrefreshed.
 
 
 class ConfigurationTest(unittest.TestCase):
