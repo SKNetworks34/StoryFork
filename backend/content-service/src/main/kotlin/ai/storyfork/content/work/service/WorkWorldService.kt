@@ -201,6 +201,9 @@ class WorkWorldService(
      */
     private fun <T> studioCall(call: () -> T): T = try {
         call()
+    } catch (error: ContentFailure) {
+        // Http 포트가 이미 상태·code·detail을 맞춘다.
+        throw error
     } catch (error: RuntimeException) {
         val answer = when (error) {
             is WorldStudioFailure -> studioErrors.failure(error)
@@ -218,6 +221,8 @@ class WorkWorldService(
     private fun discard(world: UUID, subject: UUID) {
         try {
             studios.delete(world, subject, false)
+        } catch (error: ContentFailure) {
+            if (error.status != 404) log.warn("Fork 독립에 실패한 세계관 {}을 지우지 못했어요: {}", world, error.status)
         } catch (_: WorldNotFound) {
             // 세계관을 만들기 전에 실패했다.
         } catch (error: RuntimeException) {

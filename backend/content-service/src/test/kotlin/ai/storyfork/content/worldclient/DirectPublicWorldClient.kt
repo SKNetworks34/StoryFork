@@ -12,11 +12,9 @@ import ai.storyfork.content.world.service.dto.ReaderWorldCardListResponse
 import ai.storyfork.content.world.service.dto.ReaderWorldCardsResponse
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import java.util.UUID
-import org.springframework.stereotype.Component
 
-/** 같은 프로세스의 PublicWorldService에 위임한다. */
-@Component
-class LocalPublicWorldClient(private val worlds: PublicWorldService) : PublicWorldClient {
+/** 단위 테스트용: 아직 Content에 남은 PublicWorldService에 직접 위임한다. */
+class DirectPublicWorldClient(private val worlds: PublicWorldService) : PublicWorldClient {
     override fun searchEntries(): List<PublicWorldSearchEntry> = worlds.searchEntries()
     override fun list(genre: String?, q: String?, page: String?, size: String?, withRelations: Boolean): PublicWorldPageResponse =
         worlds.list(genre, q, page, size, withRelations)

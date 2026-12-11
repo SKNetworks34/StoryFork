@@ -13,7 +13,7 @@ import ai.storyfork.content.world.service.dto.WorldStudioSummaryResponse
 import java.util.UUID
 
 /**
- * Content가 WorldStudio·표지에 쓰는 포트다. 지금은 같은 프로세스 위임이고, 이후 world-service HTTP로 바뀐다.
+ * Content가 WorldStudio·표지에 쓰는 포트다. 구현은 world-service HTTP(content-port).
  * 원고 구축은 [ManuscriptBuildClient]다(WorkWorldService 생성자 순환 방지).
  */
 interface WorldStudioClient {

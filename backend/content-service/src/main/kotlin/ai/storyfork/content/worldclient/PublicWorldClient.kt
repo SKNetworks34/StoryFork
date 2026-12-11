@@ -13,7 +13,7 @@ import ai.storyfork.content.world.service.dto.WorldCoverImage
 import java.util.UUID
 
 /**
- * Content가 공개·독자·이어받기·검색 색인용 세계관 읽기에 쓰는 포트다. 지금은 같은 프로세스 위임이고, 이후 world-service HTTP로 바뀐다.
+ * Content가 공개·독자·이어받기·검색 색인용 세계관 읽기에 쓰는 포트다. 구현은 world-service HTTP.
  */
 interface PublicWorldClient {
     fun searchEntries(): List<PublicWorldSearchEntry>

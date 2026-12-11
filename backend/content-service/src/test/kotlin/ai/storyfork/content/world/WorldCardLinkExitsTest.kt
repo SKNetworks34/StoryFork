@@ -79,10 +79,10 @@ class WorldCardLinkExitsTest {
     }
     private val publicWorlds = PublicWorldService(worlds, revisions, revisionCards, cardVersions, mock(SettingCardImageRepository::class.java), states, mock(ExpandedSeedProgressRepository::class.java), graph,
         mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), content, links, SearchCandidates(null), manager)
-    private val workWorlds = WorkWorldService(access, works, publication, mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), references, mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
+    private val workWorlds = WorkWorldService(access, works, publication, mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), ai.storyfork.content.worldclient.DirectPublicWorldClient(publicWorlds), references, mock(WorldService::class.java), mock(ai.storyfork.content.world.service.SampleWorldLinker::class.java), TransactionTemplate(manager))
     private val specs = SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(
         WorkMcpTools(mock(WorkService::class.java), workWorlds, mock(WorkNoticeService::class.java), mock(ForkService::class.java), mock(ContextService::class.java), mock(ProposalService::class.java), mock(McpChangeNotice::class.java)),
-        WorldStudioMcpTools(mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), workWorlds, ai.storyfork.content.worldclient.LocalPublicWorldClient(publicWorlds), mock(InitialWorldAnalysisService::class.java), mock(InitialWorldApplicationService::class.java), mock(McpChangeNotice::class.java)),
+        WorldStudioMcpTools(mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java), workWorlds, ai.storyfork.content.worldclient.DirectPublicWorldClient(publicWorlds), mock(InitialWorldAnalysisService::class.java), mock(InitialWorldApplicationService::class.java), mock(McpChangeNotice::class.java)),
     ))
 
     @AfterEach fun clear() = SecurityContextHolder.clearContext()
