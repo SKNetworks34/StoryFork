@@ -9,10 +9,21 @@ import org.springframework.http.HttpHeaders
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import org.springframework.web.filter.OncePerRequestFilter
 import tools.jackson.databind.json.JsonMapper
 
 const val OPERATOR_AUTHORITY = "ROLE_OPERATOR"
+
+/**
+ * 처리 중 요청이 운영자의 조회(GET·HEAD)면 true다. 운영자는 소유권 없이 열람만 하고 쓰기는 소유자만 한다.
+ */
+fun operatorReading(): Boolean {
+    val method = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.method
+    return (method == "GET" || method == "HEAD") &&
+        SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true
+}
 
 /** 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다. Bearer 없으면 401. */
 class WorldAuthenticationFilter(
