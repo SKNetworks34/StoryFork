@@ -21,7 +21,7 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
-import ai.storyfork.content.worldclient.WorldStudioClient
+import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import java.time.Instant
@@ -47,7 +47,7 @@ class PreprocessingService(
     private val episodes: EpisodeRepository,
     private val jobs: PreprocessingJobRepository,
     private val ai: PreprocessingAiClient,
-    private val build: WorldStudioClient,
+    private val build: ManuscriptBuildClient,
     private val worlds: WorkWorldService,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {

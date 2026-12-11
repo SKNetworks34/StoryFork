@@ -1,14 +1,9 @@
 package ai.storyfork.content.worldclient
 
-import ai.storyfork.content.world.service.ManuscriptBuildInput
-import ai.storyfork.content.world.service.ManuscriptBuildService
-import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.WorldCoverService
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
-import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
-import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
 import ai.storyfork.content.world.service.dto.WorldCoverImage
 import ai.storyfork.content.world.service.dto.WorldDraftResponse
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
@@ -29,8 +24,7 @@ class LocalWorldStudioClientTest {
     private val studio = mock(WorldStudioService::class.java)
     private val studios = mock(StudioWorldRepository::class.java)
     private val covers = mock(WorldCoverService::class.java)
-    private val build = mock(ManuscriptBuildService::class.java)
-    private val client = LocalWorldStudioClient(studio, studios, covers, build)
+    private val client = LocalWorldStudioClient(studio, studios, covers)
 
     private val world = UUID.randomUUID()
     private val subject = UUID.randomUUID()
@@ -41,9 +35,6 @@ class LocalWorldStudioClientTest {
     private val cover = WorldCoverImage(byteArrayOf(1), "image/png")
     private val request = CreateWorldRequest("n", "", world)
     private val edit = mock(EditWorldDraftRequest::class.java)
-    private val buildRequest = ManuscriptBuildRequest(world, "k", true)
-    private val buildStatus = mock(ManuscriptBuildResponse::class.java)
-    private val input = mock(ManuscriptBuildInput::class.java)
 
     @Test
     fun `studio repository methods delegate with the same arguments`() {
@@ -81,28 +72,9 @@ class LocalWorldStudioClientTest {
     }
 
     @Test
-    fun `cover and manuscript build methods delegate with the same arguments`() {
-        val excluded = setOf(ManuscriptBuildVersion(1, "v"))
+    fun `cover read delegates with the same arguments`() {
         `when`(covers.read(world, subject, null)).thenReturn(cover)
-        `when`(build.matches("id", subject, buildRequest)).thenReturn(true)
-        `when`(build.status(world, subject)).thenReturn(buildStatus)
-        `when`(build.freeze("w", subject.toString())).thenReturn(input)
-        `when`(build.freezeUpdate("w", excluded, null)).thenReturn(input)
         assertSame(cover, client.read(world, subject))
-        assertTrue(client.matches("id", subject, buildRequest))
-        assertSame(buildStatus, client.status(world, subject))
-        assertSame(input, client.freeze("w", subject.toString()))
-        assertSame(input, client.freezeUpdate("w", excluded))
-        client.prepare(world, "w", subject, buildRequest, input)
-        client.prepareUpdate(world, "w", subject, buildRequest, input)
-        client.failQueued(world, subject, "AI_INTAKE_FAILED")
         verify(covers).read(world, subject, null)
-        verify(build).matches("id", subject, buildRequest)
-        verify(build).status(world, subject)
-        verify(build).freeze("w", subject.toString())
-        verify(build).freezeUpdate("w", excluded, null)
-        verify(build).prepare(world, "w", subject, buildRequest, input)
-        verify(build).prepareUpdate(world, "w", subject, buildRequest, input)
-        verify(build).failQueued(world, subject, "AI_INTAKE_FAILED")
     }
 }
