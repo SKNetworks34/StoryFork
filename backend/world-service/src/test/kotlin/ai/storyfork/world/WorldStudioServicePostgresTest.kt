@@ -113,7 +113,7 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.world.client.WorkAccessClient::class.java),
                 ctx.getBean(ai.storyfork.world.studio.repository.ManuscriptBuildJobRepository::class.java), ctx.getBean(ai.storyfork.world.studio.repository.ManuscriptBuildLoadStepRepository::class.java),
                 ctx.getBean(ai.storyfork.world.studio.repository.CardCategoryRepository::class.java), ctx)
-            val seeder=ExpandedTemplateSeeder(service,ctx.getBean(JsonMapper::class.java,true),true)
+            val seeder=ExpandedTemplateSeeder(service,ctx.getBean(JsonMapper::class.java),true)
             assertThrows(WorldStudioFailure::class.java) { seeder.seedWorld(world,chunks) }
             val entity=ctx.getBean(StudioWorldRepository::class.java).findById(id).orElseThrow()
             assertEquals("private",entity.visibility);assertNull(entity.currentRevisionId)
@@ -266,7 +266,7 @@ class WorldStudioServicePostgresTest {
             val world=ExpandedWorld("race",id,"확장","",listOf("one.json"))
             val chunk=ExpandedChunk(current.cards.map { it.copy(body="새 본문") },emptyList())
             Executors.newSingleThreadExecutor().use { pool ->
-                val running=pool.submit<Throwable?> { runCatching { ExpandedTemplateSeeder(guarded,ctx.getBean(JsonMapper::class.java,true),true).seedWorld(world,listOf(chunk),null,base,current) }.exceptionOrNull() }
+                val running=pool.submit<Throwable?> { runCatching { ExpandedTemplateSeeder(guarded,ctx.getBean(JsonMapper::class.java),true).seedWorld(world,listOf(chunk),null,base,current) }.exceptionOrNull() }
                 try { assertTrue(entered.await(10,TimeUnit.SECONDS));assertThrows(WorldConflict::class.java) { ordinary.publication(id,owner,PublicationRequest("private",null)) } }
                 finally { release.countDown() }
                 assertNull(running.get(10,TimeUnit.SECONDS))
@@ -388,7 +388,7 @@ class WorldStudioServicePostgresTest {
             val world=ExpandedWorld("concurrent",id,"확장 세계","",listOf("one.json","two.json"))
             val chunks=listOf(ExpandedChunk(listOf(current.cards.single().copy(body="새 본문")),emptyList()),
                 ExpandedChunk(listOf(GenreTemplateCard(UUID.randomUUID(),"추가","본문","other")),emptyList()))
-            val seeder=ExpandedTemplateSeeder(service,ctx.getBean(JsonMapper::class.java,true),true)
+            val seeder=ExpandedTemplateSeeder(service,ctx.getBean(JsonMapper::class.java),true)
             val start=CountDownLatch(1)
             Executors.newFixedThreadPool(2).use { pool ->
                 val jobs=List(2) { pool.submit<Throwable?> { start.await();runCatching { seeder.seedWorld(world,chunks,null,base,current) }.exceptionOrNull() } }

@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
-@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+/** Content 원본과 같이 HIGHEST. WorldStudioExceptionHandler도 HIGHEST라 겹치지 않는 예외만 맡는다. */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(basePackages = ["ai.storyfork.world"])
 class ContentExceptionHandler {
     @ExceptionHandler(ContentFailure::class)

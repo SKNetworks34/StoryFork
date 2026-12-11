@@ -9,8 +9,11 @@ import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.TransactionException
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
 /** 비공개 입력·SQL·Cypher·드라이버 오류를 응답이나 로그에 노출하지 않는다. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -20,6 +23,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
     InternalWorldStudioPortController::class, InternalPublicWorldPortController::class, InternalManuscriptBuildPortController::class,
 ])
 class WorldStudioExceptionHandler {
+    /** UUID 경로·본문 형식 오류는 ContentExceptionHandler와 같이 400. assignableTypes 범위에서도 동일하게 맞춘다. */
+    @ExceptionHandler(
+        MethodArgumentTypeMismatchException::class,
+        HttpMessageNotReadableException::class,
+        MissingServletRequestParameterException::class,
+    )
+    fun binding() = ResponseEntity.badRequest().body(WorldStudioErrorResponse("WORLD_INPUT_INVALID", "요청 형식과 필수 항목을 확인해 주세요."))
     @ExceptionHandler(ai.storyfork.world.service.InitialWorldReviewConflict::class)
     fun reviewConflict(error:ai.storyfork.world.service.InitialWorldReviewConflict)=ResponseEntity.status(409).body(WorldStudioErrorResponse(error.code,
         if(error.code=="ANALYSIS_STALE") "원본이 변경되었습니다. 재분석 후 검토하세요." else "완료된 분석 후보만 처리할 수 있습니다."))

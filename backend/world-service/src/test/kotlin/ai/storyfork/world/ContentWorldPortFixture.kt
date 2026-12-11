@@ -18,7 +18,9 @@ class ContentWorldPortFixture(
                 val path = exchange.requestURI.path.removePrefix("/internal/v1/world-port")
                 val body = when {
                     path == "/world-links" || path.startsWith("/world-links") -> "{}"
-                    path.matches(Regex("/genres/[^/]+/active")) -> """{"active":true}"""
+                    // Content 장르 코드는 genre-NN. 그 외(romcom 등)는 비활성 → 공개 설정 422.
+                    path.matches(Regex("/genres/genre-\\d+/active")) -> """{"active":true}"""
+                    path.matches(Regex("/genres/[^/]+/active")) -> """{"active":false}"""
                     path == "/works/last-published" || path.startsWith("/works/last-published") -> "{}"
                     path == "/works/with-cover" || path.startsWith("/works/with-cover") -> "[]"
                     path == "/events" && exchange.requestMethod == "POST" ->
