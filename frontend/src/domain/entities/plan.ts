@@ -14,6 +14,8 @@ export type MemberPlan = {
   plan: PlanCode
   startedAt: string | null
   expiresAt: string | null
+  /** 오늘(KST) MCP API Key 호출 수. */
+  mcpUsedToday: number
 }
 
 const RANK: Record<PlanCode, number> = { free: 0, pro: 1, max: 2 }

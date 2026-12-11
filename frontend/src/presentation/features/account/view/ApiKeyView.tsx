@@ -27,10 +27,27 @@ export function ApiKeyView() {
     }
   }
 
+  const mcpUrl = `${typeof location !== 'undefined' ? location.origin : ''}/mcp`
+  const example = JSON.stringify({
+    mcpServers: {
+      storyfork: {
+        url: mcpUrl,
+        headers: { Authorization: 'Bearer sfk_...' },
+      },
+    },
+  }, null, 2)
+
   return (
     <>
       <h2>API Key</h2>
       <p className="note2">MCP 서버 접속에만 쓰여요.</p>
+      <section className="tcard mecard" aria-labelledby="api-key-connect-title">
+        <h3 id="api-key-connect-title">MCP 연결</h3>
+        <p className="small">엔드포인트 <code>{mcpUrl}</code></p>
+        <p className="small muted">요금제별 한도: Free 10/분·300/일 · Pro 30/분·3,000/일 · Max 60/분·10,000/일</p>
+        <p className="small muted" style={{ marginTop: 8 }}>Claude Desktop·Cursor 설정 예시</p>
+        <pre className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{example}</pre>
+      </section>
       <section className="tcard mecard" aria-labelledby="api-key-issue-title" aria-busy={vm.pending}>
         <h3 id="api-key-issue-title">새 키 발급</h3>
         <form className="auth-form" noValidate onSubmit={(e) => {

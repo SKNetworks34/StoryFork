@@ -18,6 +18,7 @@ const memberSchema = z.object({
   plan: planCode,
   startedAt: at.nullable(),
   expiresAt: at.nullable(),
+  mcpUsedToday: z.number().int().nonnegative(),
 })
 
 /** 인증된 Core 요금제 API. 실패 시 서버 detail을 그대로 던진다. */

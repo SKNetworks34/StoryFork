@@ -1,5 +1,6 @@
 package ai.storyfork.core.plan.controller
 
+import ai.storyfork.core.plan.service.McpRateLimitService
 import ai.storyfork.core.plan.service.PlanChangeNotAllowedException
 import ai.storyfork.core.plan.service.PlanOrderKeyConflictException
 import ai.storyfork.core.plan.service.PlanSubscriptionService
@@ -25,7 +26,10 @@ import org.springframework.web.server.ResponseStatusException
 
 /** 요금제 표·내 요금제·모의 구독(로그인 회원). */
 @RestController
-class PlanController(private val subscriptions: PlanSubscriptionService) {
+class PlanController(
+    private val subscriptions: PlanSubscriptionService,
+    private val mcpRateLimits: McpRateLimitService,
+) {
     private fun member(jwt: Jwt): UUID = try {
         UUID.fromString(jwt.subject)
     } catch (_: IllegalArgumentException) {
@@ -39,9 +43,13 @@ class PlanController(private val subscriptions: PlanSubscriptionService) {
         return subscriptions.listPlans()
     }
 
-    /** 현재 요금제(만료면 free). */
+    /** 현재 요금제(만료면 free)와 오늘 MCP 사용 수. */
     @GetMapping("/api/v1/me/plan")
-    fun me(@AuthenticationPrincipal jwt: Jwt): MemberPlanResponse = subscriptions.currentPlan(member(jwt))
+    fun me(@AuthenticationPrincipal jwt: Jwt): MemberPlanResponse {
+        val id = member(jwt)
+        val current = subscriptions.currentPlan(id)
+        return current.copy(mcpUsedToday = mcpRateLimits.usedToday(id))
+    }
 
     /**
      * 모의 구독. 상위만 허용, orderKey 멱등.

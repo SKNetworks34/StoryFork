@@ -1,9 +1,13 @@
 package ai.storyfork.content.mcp
 
+import ai.storyfork.content.auth.service.CoreMcpRateLimitService
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper
+import io.modelcontextprotocol.server.McpStatelessServerFeatures
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -27,4 +31,31 @@ class ContentMcpConfig {
             .messageEndpoint(properties.mcpEndpoint)
             .contextExtractor { mcpCallerContext() }
             .build()
+
+    /**
+     * 자동 구성 `toolSpecs` 목록의 callHandler를 감싸 API Key 금지 도구·속도 한도를 도구 파일 수정 없이 거른다.
+     */
+    @Bean
+    fun apiKeyToolGuardPostProcessor(rateLimits: ObjectProvider<CoreMcpRateLimitService>): BeanPostProcessor =
+        object : BeanPostProcessor {
+            override fun postProcessAfterInitialization(bean: Any, beanName: String): Any {
+                if (beanName != "toolSpecs" || bean !is List<*>) return bean
+                if (bean.isEmpty() || bean.first() !is McpStatelessServerFeatures.SyncToolSpecification) return bean
+                @Suppress("UNCHECKED_CAST")
+                val specs = bean as List<McpStatelessServerFeatures.SyncToolSpecification>
+                val limits = rateLimits.ifAvailable
+                return specs.map { spec ->
+                    val toolName = spec.tool().name()
+                    val original = spec.callHandler()
+                    McpStatelessServerFeatures.SyncToolSpecification(spec.tool()) { ctx, req ->
+                        try {
+                            guardApiKeyToolCall(ctx, toolName, limits)
+                            original.apply(ctx, req)
+                        } catch (error: McpToolFailure) {
+                            mcpToolFailureResult(error)
+                        }
+                    }
+                }
+            }
+        }
 }

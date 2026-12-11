@@ -43,8 +43,8 @@ class ContentSecurityConfig {
         return http.build()
     }
 
-    // MCP 창구(#163): 내부 전용 `/mcp`. 공개 도구는 인증 없이, 사용자 도구는 Bearer를 기존 필터로 검증한 회원으로 호출되며
-    // 인증 요구는 도구가 정하므로 여기서는 permitAll이다. 브라우저 쿠키가 아닌 서비스 간 Bearer 호출이라 이 체인에서만 CSRF·CORS를 끈다.
+    // MCP 창구(#163·#12): 공개 진입점 `/mcp`. 공개 도구는 인증 없이, 사용자 도구는 세션·API Key Bearer를 기존 필터로 검증한 회원으로 호출되며
+    // 인증 요구는 도구가 정하므로 여기서는 permitAll이다. 브라우저 쿠키가 아닌 Bearer 호출이라 이 체인에서만 CSRF·CORS를 끈다.
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     fun mcpSecurityFilterChain(http: HttpSecurity, service: CoreAuthVerificationService, mapper: JsonMapper): SecurityFilterChain {

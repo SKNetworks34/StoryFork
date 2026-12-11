@@ -98,4 +98,26 @@ class WorldAuthenticationFilterTest {
             SecurityContextHolder.clearContext()
         }
     }
+
+    @Test
+    fun `api-key credential is rejected with 401`() {
+        val request = mock(HttpServletRequest::class.java)
+        val response = mock(HttpServletResponse::class.java)
+        val chain = mock(FilterChain::class.java)
+        `when`(request.getHeader("Authorization")).thenReturn("Bearer sfk_test")
+        `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
+        val client = object : CoreAuthClient {
+            override fun verify(authorization: String) =
+                VerifiedMemberResponse(UUID.randomUUID(), false, "api-key")
+        }
+        try {
+            WorldAuthenticationFilter(CoreAuthVerificationService(client), mapper)
+                .doFilter(request, response, chain)
+            verify(response).setStatus(401)
+            verifyNoInteractions(chain)
+            assertNull(SecurityContextHolder.getContext().authentication)
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
+    }
 }

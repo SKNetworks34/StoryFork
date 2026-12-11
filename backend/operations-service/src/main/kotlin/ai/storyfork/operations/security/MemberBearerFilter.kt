@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException
 import tools.jackson.databind.json.JsonMapper
 
 /** Core-verified member; `operator` is the Core ADMIN role. Business permissions live in `admin_permission`. */
-data class OperationsMember(val memberId: UUID, val operator: Boolean)
+data class OperationsMember(val memberId: UUID, val operator: Boolean, val credential: String = "session")
 
 /** Only a Core-verified Bearer becomes the principal; user ID headers or cookies are never trusted. */
 class MemberBearerFilter(private val core: CoreClient, private val mapper: JsonMapper) : OncePerRequestFilter() {
@@ -31,6 +31,11 @@ class MemberBearerFilter(private val core: CoreClient, private val mapper: JsonM
                 403 -> OperationsErrorResponse("FORBIDDEN", "Access denied.")
                 else -> OperationsErrorResponse("UPSTREAM_FAILED", "Upstream service request failed.")
             })
+            return
+        }
+        if (member.credential == "api-key") {
+            SecurityContextHolder.clearContext()
+            response.writeError(mapper, 401, OperationsErrorResponse("API_KEY_NOT_ALLOWED", "API Key는 MCP 접속에만 쓸 수 있어요."))
             return
         }
         val context = SecurityContextHolder.createEmptyContext()

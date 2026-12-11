@@ -11,8 +11,8 @@ Content 안의 `/mcp` 창구가 사용자가 프론트에서 할 수 있는 세�
 |---|---|
 | 목적 | AI가 사용자와 같은 권한으로 Content 작업을 하는 MCP 창구 |
 | 소유 서비스 | Content(`ai.storyfork.content.mcp`, 어댑터) · 호출자 AI(`app/content_mcp/`) |
-| 주요 API/저장소 | Stateless Streamable HTTP `/mcp`(내부 전용, 공개 진입점 미노출) · 도구 `<영역>_<동작>` = 기존 API의 Service·DTO · `CONTENT_SERVICE_BASE_URL` |
-| 핵심 규칙 | 새 비즈니스 로직·인가·저장소 없음 · 회원 ID는 검증된 토큰에서만 · 오류는 `isError`, 첫 줄 `HTTP <상태>[ <코드>]` · CSRF는 `/mcp` 체인에서만 끔 · 쓰기 성공 뒤 변경 알림 사건 |
+| 주요 API/저장소 | Stateless Streamable HTTP `/mcp`(Nginx·Vite 공개 진입점) · 도구 `<영역>_<동작>` = 기존 API의 Service·DTO · `CONTENT_SERVICE_BASE_URL` |
+| 핵심 규칙 | 새 비즈니스 로직·인가·저장소 없음 · 회원 ID는 검증된 토큰에서만 · API Key는 `/mcp`만·요금제 속도 제한·금지 도구 · 오류는 `isError`, 첫 줄 `HTTP <상태>[ <코드>]` · CSRF는 `/mcp` 체인에서만 끔 · 쓰기 성공 뒤 변경 알림 사건 |
 | 관련 DEC | DEC-49, DEC-53, DEC-59 |
 | 미구현/범위 밖 | 독자 피드백 계열 도구, 파일 업로드·다운로드, `Internal*` API, 화면 확인 단계, 전처리 `jobId` 인증 도구 |
 
@@ -37,12 +37,24 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | 항목 | 계약 |
 |---|---|
 | 라이브러리 | Spring AI MCP Server(`spring-ai-starter-mcp-server-webmvc`, 공식 MCP Java SDK 기반). 도구는 `@McpTool` |
-| 전송 | Stateless Streamable HTTP, 경로 `/mcp`. 공개 진입점(Nginx)에 노출하지 않는 내부 전용 |
+| 전송 | Stateless Streamable HTTP, 경로 `/mcp`. Nginx·Vite가 Content로 프록시(`proxy_buffering off`, `proxy_read_timeout 300s`, `Authorization` 전달). #12 |
 | 공개 도구 | 인증 없이 호출된다. 대응 Controller가 쓰는 공개 조회 Service 함수(공개 작품·발행 회차·기준 회차 이하로 공개된 카드 필터와 본문 링크 치환 포함, DEC-53)를 그대로 쓴다 |
-| 사용자 도구 | AI를 호출한 사용자의 `Authorization: Bearer <토큰>`을 그대로 전달받는다. 기존 `ContentAuthenticationFilter`(Core 검증)가 만든 회원 UUID·운영자 권한을 owner로 Service에 넘긴다. 토큰이 없으면 도구 오류(인증 필요)다 |
+| 사용자 도구 | 세션 `Authorization: Bearer <JWT>`(집필 AI 내부) 또는 API Key `Bearer sfk_…`. `ContentAuthenticationFilter`→Core verify의 회원 UUID·`credential`을 owner로 쓴다. 토큰이 없으면 도구 오류(인증 필요)다 |
+| API Key | MCP(`/mcp`)만. Content·World·Operations의 `/api/v1/**`는 `credential: "api-key"`면 401. 운영자 권한 없음 |
+| 속도 제한 | API Key 호출만. Core `POST /internal/v1/mcp-rate-limit/acquire {memberId}` → 200 `{allowed:true}` 또는 429 `MCP_RATE_LIMITED`+`Retry-After`. Free 10/분·300/일, Pro 30/3,000, Max 60/10,000(DEC-68 `PlanCatalog`). 일 한도 KST 자정. 세션 Bearer는 제한하지 않음 |
+| 금지 도구(API Key) | 삭제·발행·공개 전환·연결 해제류. 403 도구 오류 `API_KEY_TOOL_FORBIDDEN`. 목록은 `API_KEY_FORBIDDEN_TOOLS`(`ContentMcpAuth`). `*McpTools.kt`는 수정하지 않음 |
 | 신뢰 경계 | 회원 ID는 검증된 토큰에서만 얻는다. 도구 인자로 회원 ID를 받지 않으며 모델이 준 작품·세계관 ID는 Service의 소유권 검사를 거친다 |
 | CSRF | 브라우저 쿠키가 아닌 Bearer 서비스 간 호출이라 `/mcp` 체인에서만 끈다. 기존 `/api/v1/**` CSRF는 그대로다 |
-| 오류 | Service 예외는 성공으로 바꾸지 않고 도구 오류(`isError`)로 반환한다. 기존 HTTP 상태·코드·`detail`을 메시지에 담는다. 입력·원고 본문을 오류·로그에 넣지 않는다 |
+| 오류 | Service 예외는 성공으로 바꾸지 않고 도구 오류(`isError`)로 반환한다. 기존 HTTP 상태·코드·`detail`을 메시지에 담는다. 입력·원고 본문을 오류·로그에 넣지 않는다. Core 한도 확인 실패는 503 |
+
+### API Key 금지 도구
+
+| 도구 | 이유 |
+|---|---|
+| `work_delete` · `work_notice_delete` · `story_plan_delete` · `episode_delete` · `episode_delete_draft` | 삭제 |
+| `episode_publish` · `episode_publish_current` · `work_stop_fork_publication` · `episode_schedule_create` · `episode_schedule_update` · `episode_schedule_cancel` | 발행·예약 |
+| `episode_update_visibility` · `world_studio_update_publication` | 공개 전환 |
+| `work_link_world_studio` · `work_fork_world_change` | 연결 해제·세계관 변경 |
 
 ## 도구 목록
 

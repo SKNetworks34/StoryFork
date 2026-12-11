@@ -38,6 +38,16 @@ interface CoreAuthClient {
     fun releaseCredit(@RequestBody request: CreditReleasePayload): CreditReservationResponse?
 }
 
-/** Core의 내부 확인 응답이며 회원 UUID와 운영자 여부(`operator`, 없으면 일반 회원)만 읽는다. 공개 MemberResponse나 회원 정본 사본이 아니다. */
-data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false)
+/** Core의 내부 확인 응답. `credential`은 `"session"`\|`"api-key"`. */
+data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false, val credential: String = "session")
 data class ScheduledMemberPayload(val memberId: String)
+
+/** MCP API Key 호출의 요금제별 속도 제한. 허용이면 200, 초과면 Core가 429. */
+@HttpExchange(accept = [MediaType.APPLICATION_JSON_VALUE])
+interface CoreMcpRateLimitClient {
+    @PostExchange("/internal/v1/mcp-rate-limit/acquire", contentType = MediaType.APPLICATION_JSON_VALUE)
+    fun acquire(@RequestBody request: McpRateLimitAcquirePayload): McpRateLimitAcquireResponse?
+}
+
+data class McpRateLimitAcquirePayload(val memberId: UUID)
+data class McpRateLimitAcquireResponse(val allowed: Boolean, val code: String? = null, val retryAfterSeconds: Long? = null)

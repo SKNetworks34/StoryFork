@@ -14,4 +14,4 @@ interface CoreAuthClient {
     fun verify(@RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String): VerifiedMemberResponse
 }
 
-data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false)
+data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false, val credential: String = "session")

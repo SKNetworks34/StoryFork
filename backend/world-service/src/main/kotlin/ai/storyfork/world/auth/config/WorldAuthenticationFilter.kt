@@ -37,6 +37,11 @@ class WorldAuthenticationFilter(
             mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
             return
         }
+        if (member.credential == "api-key") {
+            SecurityContextHolder.clearContext()
+            writeUnauthorized(response, "API_KEY_NOT_ALLOWED", "API Key는 MCP 접속에만 쓸 수 있어요.")
+            return
+        }
         val context = SecurityContextHolder.createEmptyContext()
         val authorities = if (member.operator) listOf(SimpleGrantedAuthority(OPERATOR_AUTHORITY)) else emptyList()
         context.authentication = UsernamePasswordAuthenticationToken.authenticated(member.memberId.toString(), null, authorities)

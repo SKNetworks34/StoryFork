@@ -20,7 +20,8 @@ import org.springframework.web.filter.OncePerRequestFilter
 private const val SCHEDULED_VERIFICATION = "/internal/v1/auth/verify-scheduled-member"
 // Content가 AI 작업에 쓰는 크레딧 예약·정산·해제와 속도 제한(사용자 Bearer 없이 서비스 토큰만).
 private val CREDIT_PATHS = arrayOf("/internal/v1/credits/reservations", "/internal/v1/credits/reservations/settle",
-    "/internal/v1/credits/reservations/release", "/internal/v1/ai-rate-limit/acquire")
+    "/internal/v1/credits/reservations/release", "/internal/v1/ai-rate-limit/acquire",
+    "/internal/v1/mcp-rate-limit/acquire")
 private val CONTENT_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS)
 // World는 verify·닉네임만. Content 경로 집합(크레딧 포함) 전체에 붙이지 않는다.
 private val WORLD_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames")

@@ -35,7 +35,7 @@
 | `POST /api/v1/me/credit-purchases` | body `{ productCode, orderKey }` → 주문 `{ id, productCode, priceKrw, credits, status:'paid', orderKey, createdAt }` (201). 같은 `orderKey`는 처음 결과. 없는 상품 400 `UNKNOWN_CREDIT_PRODUCT` |
 | `GET /api/v1/me/credit-purchases` | 위 주문 배열, 최신순 |
 | `GET /api/v1/plans` | `[{ code, name, priceKrw, credits, mcpPerMinute, mcpPerDay }]` — Free·Pro·Max 상수 |
-| `GET /api/v1/me/plan` | `{ plan, startedAt, expiresAt }` — 없거나 만료면 `plan:'free'`, 날짜 null |
+| `GET /api/v1/me/plan` | `{ plan, startedAt, expiresAt, mcpUsedToday }` — 없거나 만료면 `plan:'free'`, 날짜 null. `mcpUsedToday`는 오늘(KST) MCP API Key 호출 수 |
 | `POST /api/v1/me/plan-subscriptions` | body `{ plan, orderKey }` → 위 현재 요금제(201). 같은 `orderKey`는 처음 결과. 같은/하위 409 `PLAN_CHANGE_NOT_ALLOWED`, 없는 요금제 400 `UNKNOWN_PLAN` |
 
 ### 모의 결제·주문(DEC-67, #8)
@@ -55,8 +55,8 @@
 
 - 기간 30일, 자동 갱신 없음. 만료·행 없음 → `free`. 구독 중 **상위**만 즉시 새 30일 + 요금제 크레딧(환불 없음). 같은·하위는 만료 뒤(409 `PLAN_CHANGE_NOT_ALLOWED`).
 - 구독 지급 크레딧은 `PURCHASE`·만료 없음(`CreditExpiry.never()`). 주문 상품 코드 `plan-pro`·`plan-max`(표 `credit_order` 재사용).
-- 요금제 정의·MCP 한도는 Core `PlanCatalog`. `PlanSubscriptionService.currentPlan(memberId, now)`이 만료를 반영해 공개한다(#12 MCP 속도 제한이 읽음. 내부 API는 #12).
-- 화면(`/me/pay` 위쪽 요금제 카드): 현재 요금제·만료일, 비교표, 상위만 `구독하기`(아니면 이유), 모의 결제 확인 뒤 요금제·잔액 다시 읽기.
+- 요금제 정의·MCP 한도는 Core `PlanCatalog`. `PlanSubscriptionService.currentPlan(memberId, now)`이 만료를 반영해 공개한다. #12가 `POST /internal/v1/mcp-rate-limit/acquire`로 분·일 한도를 적용하고 `GET /api/v1/me/plan`에 `mcpUsedToday`를 싣는다(메모리·단일 인스턴스, KST 자정).
+- 화면(`/me/pay` 위쪽 요금제 카드): 현재 요금제·만료일·오늘 MCP 호출 N/한도, 비교표, 상위만 `구독하기`(아니면 이유), 모의 결제 확인 뒤 요금제·잔액 다시 읽기.
 
 - `kind`는 `signup-trial`·`reward`·`event`·`operator`·`purchase`이며, 화면은 각각 가입 체험·보상·이벤트·운영자 지급·구매 크레딧으로 부른다. 모르는 코드는 그대로 보인다.
 - 사용처(#1016): 장부 행은 `(type, operation_key)`로 묶어 한 줄로 준다. 한 번의 사용이 여러 지급분에서 빠져도 한 줄(합계)이고 `amount`는 장부 부호 그대로(양수)다. `occurredAt`은 묶음의 가장 늦은 시각이다.

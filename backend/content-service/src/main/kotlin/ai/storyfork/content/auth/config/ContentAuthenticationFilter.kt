@@ -41,9 +41,21 @@ class ContentAuthenticationFilter(private val service: CoreAuthVerificationServi
                 mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
                 return
             }
+            // API Key는 Content `/mcp`만. `/api/v1/**`는 세션 Bearer만 받는다.
+            if (member.credential == "api-key" && request.requestURI.startsWith("/api/v1")) {
+                SecurityContextHolder.clearContext()
+                response.status = 401
+                response.contentType = "application/json"
+                response.characterEncoding = "UTF-8"
+                response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                mapper.writeValue(response.writer, VerificationErrorResponse("API Key는 MCP 접속에만 쓸 수 있어요.", "API_KEY_NOT_ALLOWED"))
+                return
+            }
             val context = SecurityContextHolder.createEmptyContext()
             val authorities = if (member.operator) listOf(SimpleGrantedAuthority(OPERATOR_AUTHORITY)) else emptyList()
-            context.authentication = UsernamePasswordAuthenticationToken.authenticated(member.memberId.toString(), null, authorities)
+            context.authentication = UsernamePasswordAuthenticationToken.authenticated(
+                member.memberId.toString(), member.credential, authorities,
+            )
             SecurityContextHolder.setContext(context)
         }
         chain.doFilter(request, response)

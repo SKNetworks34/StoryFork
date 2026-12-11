@@ -61,6 +61,7 @@
 | DEC-66 | **NovelBrain 핵심을 `backend/ai-service/novelbrain` 독립 패키지로 분리한다. StoryFork ai-service는 경로 의존성으로 쓰고, 외부 프로젝트는 `novelbrain-v*` 태그 git 의존성(`#subdirectory=backend/ai-service/novelbrain`)으로 설치한다. Content MCP·검색·추적·카드 링크·DEC-47 변환은 ai-service 어댑터(`app/novelbrain/`)에 남긴다. 별도 서버로 분리하지 않는다(순수 함수·턴마다 스냅샷 왕복 회피).** | `확정`(라이브러리 분리). 패키지 name `novelbrain` 0.1.0, 의존성 pydantic만. E5는 호출자가 `encoder`로 주입하며 없으면 명시적 오류다. |
 | DEC-67 | **추가 크레딧은 외부 PG 없는 모의 결제다.** 확인 → 주문 `paid` + `PURCHASE` 지급, 상품 3종(1,000원=100 / 5,000원=550 / 10,000원=1,200), 구매분 만료 없음, 환불은 범위 밖 | `확정`(2026-12-11 사용자 결정, #8). 구독은 DEC-68 |
 | DEC-68 | **요금제 Free(0원·0크레딧·MCP 10/분·300/일) · Pro(9,900원·1,100·30/분·3,000/일) · Max(29,900원·3,600·60/분·10,000/일).** 30일·자동 갱신 없음(만료→free), 상위만 즉시 변경+크레딧 지급, 같은/하위는 만료 뒤, 구독 크레딧은 PURCHASE·만료 없음, 주문은 `credit_order`(`plan-pro`·`plan-max`) | `확정`(2026-12-11 코디네이터 결정·사용자 위임, #31) |
+| DEC-69 | **Content `/mcp`를 공개 진입점으로 연다.** API Key(`sfk_…`)는 MCP만(REST `/api/v1/**`·World·Operations는 거절). 요금제별 MCP 속도 제한(DEC-68 값, API Key만, KST 일 한도). 삭제·발행·공개 전환·연결 해제 도구는 키 호출에서 403 `API_KEY_TOOL_FORBIDDEN` | `확정`(2026-12-11 사용자 결정, #12). 전처리 스킬은 범위 밖 |
 
 ### 이전 결정을 어떻게 읽을까
 

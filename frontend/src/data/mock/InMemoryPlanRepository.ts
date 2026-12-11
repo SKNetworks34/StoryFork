@@ -10,7 +10,7 @@ const CATALOG: PlanCatalogItem[] = [
 
 /** `--mode mockup` 대역: 요금제 구독을 메모리에만 둔다. */
 export class InMemoryPlanRepository implements PlanRepository {
-  private mine: MemberPlan = { plan: 'free', startedAt: null, expiresAt: null }
+  private mine: MemberPlan = { plan: 'free', startedAt: null, expiresAt: null, mcpUsedToday: 0 }
   private orders = new Map<string, MemberPlan>()
 
   async catalog() { return CATALOG }
@@ -25,7 +25,7 @@ export class InMemoryPlanRepository implements PlanRepository {
     if (!item || item.priceKrw <= 0) throw new Error('알 수 없는 요금제입니다.')
     const startedAt = new Date().toISOString()
     const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString()
-    this.mine = { plan, startedAt, expiresAt }
+    this.mine = { plan, startedAt, expiresAt, mcpUsedToday: this.mine.mcpUsedToday }
     this.orders.set(orderKey, { ...this.mine })
     return { ...this.mine }
   }
