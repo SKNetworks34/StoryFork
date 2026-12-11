@@ -28,7 +28,11 @@ allOpen {
     annotation('jakarta.persistence.Embeddable')
 }
 
-repositories { mavenCentral() }
+repositories {
+    def mirror = System.getenv('MAVEN_MIRROR')
+    if (mirror) maven { url = mirror }
+    mavenCentral()
+}
 
 // MCP 창구(#163, DEC-49). Spring AI 2.0.x는 Spring Boot 4.1.x 기준으로 빌드됐다(2.1.x는 Boot 4.2 기준이라 쓰지 않는다).
 dependencyManagement {

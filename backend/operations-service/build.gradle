@@ -25,6 +25,8 @@ allOpen {
 }
 
 repositories {
+    def mirror = System.getenv('MAVEN_MIRROR')
+    if (mirror) maven { url = mirror }
     mavenCentral()
 }
 
