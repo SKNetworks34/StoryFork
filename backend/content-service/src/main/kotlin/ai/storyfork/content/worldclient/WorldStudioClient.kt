@@ -1,5 +1,6 @@
 package ai.storyfork.content.worldclient
 
+import ai.storyfork.content.storage.service.dto.StorageItem
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
 import ai.storyfork.content.world.service.dto.PublicationRequest
@@ -39,4 +40,6 @@ interface WorldStudioClient {
     fun revision(worldId: UUID, subject: UUID, revisionId: UUID): WorldRevisionResponse
     fun revisionSummary(worldId: UUID, subject: UUID, revisionId: UUID): WorldRevisionSummaryResponse
     fun read(worldId: UUID, subject: UUID, size: String? = null): WorldCoverImage
+    /** 설정 카드 초안 용량 집계(§4 StorageUsage). */
+    fun storageItems(owner: UUID): List<StorageItem>
 }

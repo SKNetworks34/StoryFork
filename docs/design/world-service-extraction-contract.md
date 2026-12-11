@@ -203,7 +203,7 @@
 
 Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/internal/v1/world-studios`·카드카테고리와 분리, P3-2a).
 
-포트 `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`와 1:1. HTTP는 P3-2b에서 World에 연다(지금은 Local 위임). 엔티티·`Optional`·`Array<Any>` 없음.
+포트 `WorldStudioClient`·`PublicWorldClient`·`ManuscriptBuildClient`와 1:1. HTTP는 P3-2b에서 World에 연다(Local 위임 제거). 엔티티·`Optional`·`Array<Any>` 없음.
 
 | Method | Path | 요청 | 응답 | 포트 메서드 |
 |---|---|---|---|---|
@@ -221,6 +221,7 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | GET | `/internal/v1/content-port/world-studios/{id}/revisions/{revisionId}` | `subject` | `WorldRevisionResponse` | `revision` |
 | GET | `/internal/v1/content-port/world-studios/{id}/revisions/{revisionId}/summary` | `subject` | `WorldRevisionSummaryResponse` | `revisionSummary` |
 | GET | `/internal/v1/content-port/world-studios/{id}/cover` | `subject?`, `size?` | `WorldCoverImage` | `read` |
+| GET | `/internal/v1/content-port/storage-items` | `owner` | `List<StorageItem>` | `WorldStudioClient.storageItems` |
 | GET | `/internal/v1/content-port/public-worlds/search-entries` | — | `List<PublicWorldSearchEntry>` | `PublicWorldClient.searchEntries` |
 | GET | `/internal/v1/content-port/public-worlds` | `genre?`·`q?`·`page?`·`size?`·`withRelations?` | `PublicWorldPageResponse` | `list` |
 | GET | `/internal/v1/content-port/public-worlds/cards` | `q?`·`page?`·`size?` | `PublicWorldCardSearchResponse` | `cards` |
@@ -238,6 +239,12 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | POST | `/internal/v1/content-port/manuscript-build/{id}/fail-queued` | `owner`, `code` | 204 | `failQueued` |
 | POST | `/internal/v1/content-port/manuscript-build/{id}/prepare` | `workId`,`owner`,`ManuscriptBuildRequest`,`ManuscriptBuildInput` | 204 | `prepare` |
 | POST | `/internal/v1/content-port/manuscript-build/{id}/prepare-update` | 동일 | 204 | `prepareUpdate` |
+| GET | `/internal/v1/content-port/manuscript-build/world-prep` | `work`,`world` | `{open,reflectedVersions,failedUpdateVersions}` | `worldPrep` |
+| GET | `/internal/v1/content-port/manuscript-build/{id}/prep-snapshot` | `work`,`owner` | `{versions,expiredLease}?` | `frozenVersions`·`hasExpiredLease` |
+| POST | `/internal/v1/content-port/manuscript-build/{id}/requeue` | — | 204 / 409 | `requeueSnapshot` |
+| GET | `/internal/v1/content-port/manuscript-build/request-key` | `work`,`key` | `{exists}` | `requestKeyExists` |
+| GET | `/internal/v1/content-port/manuscript-build/prep-jobs` | `status?`,`page`,`size` | `{ids,total}` | `prepJobIds` |
+| POST | `/internal/v1/content-port/manuscript-build/load-review` | `{workWorldStudioId?,failed[]}` | `{required}` | `requiresLoadReview` |
 | * | `/internal/v1/ai/manuscript-build/{id}/**` | 현 `ManuscriptBuildController`와 동일 | 동일 | AI 콜백(P3-2b) |
 | * | 옛 설정집 `/internal/v1/content-port/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | P3-3 |
 

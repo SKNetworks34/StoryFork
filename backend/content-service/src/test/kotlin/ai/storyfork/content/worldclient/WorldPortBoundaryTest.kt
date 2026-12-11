@@ -23,7 +23,7 @@ class WorldPortBoundaryTest {
     /** 규칙 A 허용: 파일 경로(src/main/kotlin 기준) + import FQN. */
     private val allowA =
         setOf(
-            // 용량 집계가 옛 설정 문서를 아직 직접 읽음(이관 시 World usage API)
+            // 용량 집계가 옛 설정 문서를 아직 직접 읽음(옛 설정집 P3-3)
             "ai/storyfork/content/storage/service/StorageUsageService.kt" to
                 "ai.storyfork.content.world.repository.SettingDocumentRepository",
             // 작품 서비스가 옛 world.repository를 아직 직접 씀

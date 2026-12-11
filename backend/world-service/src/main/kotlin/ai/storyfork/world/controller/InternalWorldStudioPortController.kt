@@ -12,6 +12,8 @@ import ai.storyfork.world.service.dto.WorldDraftResponse
 import ai.storyfork.world.service.dto.WorldRevisionResponse
 import ai.storyfork.world.service.dto.WorldRevisionSummaryResponse
 import ai.storyfork.world.service.dto.WorldStudioSummaryResponse
+import ai.storyfork.world.storage.dto.StorageItem
+import ai.storyfork.world.studio.repository.SettingCardDraftRepository
 import ai.storyfork.world.studio.repository.StudioWorldRepository
 import java.util.UUID
 import org.springframework.http.HttpStatus
@@ -23,6 +25,7 @@ class InternalWorldStudioPortController(
     private val studio: WorldStudioService,
     private val studios: StudioWorldRepository,
     private val covers: WorldCoverService,
+    private val cardDrafts: SettingCardDraftRepository,
 ) {
     @GetMapping("/internal/v1/content-port/world-studios/{id}/owner-subject")
     fun ownerSubject(@PathVariable id: UUID): OwnerSubjectResponse {
@@ -104,6 +107,9 @@ class InternalWorldStudioPortController(
         @RequestParam(required = false) subject: UUID?,
         @RequestParam(required = false) size: String?,
     ): WorldCoverImage = covers.read(id, requireNotNull(subject), size)
+
+    @GetMapping("/internal/v1/content-port/storage-items")
+    fun storageItems(@RequestParam owner: UUID): List<StorageItem> = cardDrafts.storageItems(owner)
 
     data class OwnerSubjectResponse(val ownerSubject: UUID)
     data class ExistsResponse(val exists: Boolean)

@@ -1,6 +1,7 @@
 package ai.storyfork.content.worldclient
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.storage.service.dto.StorageItem
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.EditWorldDraftRequest
 import ai.storyfork.content.world.service.dto.PublicationRequest
@@ -147,6 +148,12 @@ class HttpWorldStudioClient(
                 if (size != null) b.queryParam("size", size)
                 b.build(worldId)
             }.retrieve().body(WorldCoverImage::class.java)!!
+        }
+
+    override fun storageItems(owner: UUID): List<StorageItem> =
+        callWorld {
+            client.get().uri("/internal/v1/content-port/storage-items?owner={owner}", owner)
+                .retrieve().body(object : ParameterizedTypeReference<List<StorageItem>>() {})!!
         }
 
     private data class OwnerSubjectBody(val ownerSubject: UUID)
