@@ -11,6 +11,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.security.config.Customizer.withDefaults
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.web.filter.OncePerRequestFilter
@@ -63,8 +64,9 @@ class InternalAuthSecurityConfig {
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests {
                 // 닉네임 조회는 사용자 JWT 없이 위 서비스 자격 필터만 통과하면 된다(필터가 403으로 걸러낸 요청은 여기 오지 않는다).
-                it.requestMatchers(HttpMethod.POST, "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS).permitAll()
-                    .requestMatchers(HttpMethod.POST, "/internal/v1/auth/verify", "/internal/v1/members/admins").authenticated()
+                // verify는 Bearer가 JWT·sfk_ 둘 다일 수 있어 서비스 자격만 통과시킨 뒤 AuthVerificationService가 판정한다.
+                it.requestMatchers(HttpMethod.POST, "/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS).permitAll()
+                    .requestMatchers(HttpMethod.POST, "/internal/v1/members/admins").authenticated()
                     .requestMatchers(HttpMethod.GET, "/internal/v1/members", "/internal/v1/members/stats").authenticated()
                     .requestMatchers(HttpMethod.PUT, "/internal/v1/members/*/restriction").authenticated()
                     .requestMatchers(HttpMethod.DELETE, "/internal/v1/members/*/restriction").authenticated()
@@ -73,7 +75,14 @@ class InternalAuthSecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/internal/v1/credits/members/*/grants", "/internal/v1/credits/members/*/revocations", "/internal/v1/credits/balances").authenticated()
                     .anyRequest().denyAll()
             }
-            .oauth2ResourceServer { it.jwt(withDefaults()) }
+            .oauth2ResourceServer {
+                // verify는 Bearer가 JWT·sfk_ 둘 다라 Resource Server가 JWT로 해석하지 않게 둔다.
+                it.jwt(withDefaults())
+                it.bearerTokenResolver { request ->
+                    if (request.requestURI == "/internal/v1/auth/verify") null
+                    else DefaultBearerTokenResolver().resolve(request)
+                }
+            }
             .addFilterBefore(serviceCredential, BearerTokenAuthenticationFilter::class.java)
             .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
         return http.build()

@@ -47,7 +47,7 @@
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
-| `POST /internal/v1/auth/verify` | Bearer + `X-Content-Service-Token` 또는 `X-Operations-Service-Token` | `{ memberId, operator }`. 없는 회원·제한 회원 401(403은 서비스 자격 오류) |
+| `POST /internal/v1/auth/verify` | Bearer(JWT 또는 `sfk_` API Key) + Content·운영·World 서비스 토큰 | `{ memberId, operator, credential }`(`credential`은 `"session"`\|`"api-key"`). API Key는 늘 `operator: false`. 없는 회원·제한 회원·폐기 키 401(403은 서비스 자격 오류). Content·World DTO는 `memberId`·`operator`만(`content-service/.../CoreAuthClient.kt:42`, `world-service/.../CoreAuthClient.kt:17`). Jackson 3.1.4 `DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES` 기본값 `false`(enum 정적 초기화 `iconst_0`)라 추가 `credential`은 깨지지 않음 |
 | `GET /internal/v1/members?role=ALL\|MEMBER\|ADMIN&q=&sort=newest\|oldest` | `q`: 닉네임·이메일 부분 일치(대소문자 무시) | `{ items: MemberItem[] }` 최대 200개 |
 | `PUT /internal/v1/members/{id}/restriction` | — | `MemberItem`. 자기 자신은 400, 없는 회원 404 |
 | `DELETE /internal/v1/members/{id}/restriction` | — | `MemberItem` |

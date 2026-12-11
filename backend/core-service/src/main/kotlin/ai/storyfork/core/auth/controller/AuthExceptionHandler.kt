@@ -24,6 +24,11 @@ class AuthExceptionHandler {
             problem.setProperty("code", "ACCOUNT_RESTRICTED")
             return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem)
         }
+        if (exception.reason == AuthException.Reason.API_KEY_LIMIT) {
+            val problem = ProblemDetail.forStatusAndDetail(status, "활성 API Key는 회원당 5개까지예요.")
+            problem.setProperty("code", "API_KEY_LIMIT")
+            return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem)
+        }
         response.sendError(status.value())
         return null
     }
@@ -33,7 +38,7 @@ class AuthExceptionHandler {
         AuthException.Reason.UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED
         AuthException.Reason.FORBIDDEN, AuthException.Reason.RESTRICTED -> HttpStatus.FORBIDDEN
         AuthException.Reason.NOT_FOUND -> HttpStatus.NOT_FOUND
-        AuthException.Reason.CONFLICT -> HttpStatus.CONFLICT
+        AuthException.Reason.CONFLICT, AuthException.Reason.API_KEY_LIMIT -> HttpStatus.CONFLICT
         AuthException.Reason.UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE
     }
 }

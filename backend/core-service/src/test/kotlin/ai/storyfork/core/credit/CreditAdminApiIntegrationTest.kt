@@ -3,6 +3,8 @@ package ai.storyfork.core.credit
 import ai.storyfork.core.auth.config.AuthSecurityConfig
 import ai.storyfork.core.auth.config.InternalAuthSecurityConfig
 import ai.storyfork.core.auth.entity.AuthMember
+import ai.storyfork.core.auth.helper.AuthTokenHelper
+import ai.storyfork.core.auth.repository.ApiKeyRepository
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.service.AuthVerificationService
 import ai.storyfork.core.credit.controller.CreditAdminController
@@ -52,7 +54,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     "CONTENT_CORE_AUTH_TOKEN=ci-content-core-auth-only-0123456789abcdef",
     "OPERATIONS_SERVICE_TOKEN=ci-operations-service-only-0123456789abcdef",
 ])
-@Import(AuthSecurityConfig::class, InternalAuthSecurityConfig::class, AuthVerificationService::class, CreditAdminService::class,
+@Import(AuthSecurityConfig::class, InternalAuthSecurityConfig::class, AuthVerificationService::class, AuthTokenHelper::class, CreditAdminService::class,
     CreditAdminApiIntegrationTest.Security::class)
 class CreditAdminApiIntegrationTest {
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
@@ -62,6 +64,7 @@ class CreditAdminApiIntegrationTest {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var encoder: JwtEncoder
     @MockitoBean lateinit var members: MemberRepository
+    @MockitoBean lateinit var apiKeys: ApiKeyRepository
     @MockitoBean lateinit var credits: CreditService
     private val contentToken = "ci-content-core-auth-only-0123456789abcdef"
     private val operationsToken = "ci-operations-service-only-0123456789abcdef"
