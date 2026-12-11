@@ -72,22 +72,7 @@
 
 ## DEC-65 WorldStudio·옛 설정집을 world-service로 분리(원본 #896)
 
-**상태: 확정 — 2026-12-11 사용자 결정.** 열린 질문의 답과 D9 보정은 [계약 §12](world-service-extraction-contract.md#12-확정된-답-2026-12-11-사용자-결정).
-
-Content에 있던 세계관(WorldStudio + 옛 설정집)을 별도 Kotlin/Spring Boot 프로세스 `world-service`로 옮긴다. 통신은 동기 내부 HTTP다. 분산 트랜잭션·새 메시지 브로커·새 production 의존성은 쓰지 않는다. 공개 URL·응답 JSON은 유지한다. DB는 같은 PostgreSQL·같은 `DATABASE_URL` 계열이고 소유는 Flyway 이력 표로 나눈다.
-
-### 확정안
-
-| 항목 | 권장 | 대안 |
-|---|---|---|
-| 공개 라우팅 | Nginx → world-service 직접 | Content 리버스 프록시 |
-| 작품↔세계관 1:1 | `work.world_studio_id` Content 잔류, World는 links API | link 복제(비권장) |
-| Tx 정합성 | 순차 HTTP + 보상 soft delete·outbox enqueue(기존 "겹치지 않음" 유지) | 단일 오케스트레이션 프록시 |
-| MCP | Content `/mcp` 유지, 세계관 도구만 World 위임(AI 무변경) | World 별도 MCP |
-| 내부 인증 | Content→World `X-Content-Service-Token`=기존 `CONTENT_CORE_AUTH_TOKEN`, World→Core·Content `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`, 운영·AI 토큰 체인 재사용 | 공용 `INTERNAL_TOKEN`만 |
-| 알림 | `content_event_outbox` Content 소유, World→Content `POST /internal/v1/events` | World가 outbox 테이블 직접 기록 |
-
-상세 조사·엔드포인트·이관 PR 순서·확정된 답: [world-service-extraction-contract.md](world-service-extraction-contract.md).
+**상태: 확정 — 2026-12-11 사용자 결정.** 결정 D1~D10은 [계약 §8](world-service-extraction-contract.md#8-결정-확정-2026-12-11-d9는-12-보정-적용), 확정된 답과 D9 보정은 [계약 §12](world-service-extraction-contract.md#12-확정된-답-2026-12-11-사용자-결정)다.
 
 ## 보존할 제품 규칙
 
