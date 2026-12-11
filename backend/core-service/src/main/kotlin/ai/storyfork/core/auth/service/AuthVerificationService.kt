@@ -42,15 +42,13 @@ class AuthVerificationService(
         val token = bearer(authorization) ?: throw AuthException(AuthException.Reason.UNAUTHENTICATED)
         if (token.startsWith("sfk_")) return verifyApiKey(token)
         return try {
-            verify(jwtDecoder.decode(token).subject, "session")
+            verify(jwtDecoder.decode(token).subject)
         } catch (_: JwtException) {
             throw AuthException(AuthException.Reason.UNAUTHENTICATED)
         }
     }
 
-    fun verify(subject: String?): VerifiedMemberResponse = verify(subject, "session")
-
-    private fun verify(subject: String?, credential: String): VerifiedMemberResponse {
+    fun verify(subject: String?): VerifiedMemberResponse {
         val id = try { UUID.fromString(subject.orEmpty()) } catch (_: IllegalArgumentException) {
             throw AuthException(AuthException.Reason.UNAUTHENTICATED)
         }
@@ -58,7 +56,7 @@ class AuthVerificationService(
         val member = members.findById(id).orElseThrow { AuthException(AuthException.Reason.UNAUTHENTICATED) }
         // 제한 회원(탈퇴 완료·정지 포함)은 유효한 세션이 없는 것으로 본다(401).
         if (member.restricted) throw AuthException(AuthException.Reason.UNAUTHENTICATED)
-        return VerifiedMemberResponse(id, if (credential == "api-key") false else member.operator, credential)
+        return VerifiedMemberResponse(id, member.operator, "session")
     }
 
     private fun verifyApiKey(raw: String): VerifiedMemberResponse {

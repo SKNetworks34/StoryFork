@@ -24,6 +24,7 @@ class ApiKeyService(
     fun issue(memberId: UUID, request: ApiKeyCreateRequest): ApiKeyIssuedResponse {
         val name = request.name.trim()
         if (name.isEmpty() || name.length > 50) throw AuthException(AuthException.Reason.INVALID)
+        // ponytail: count→insert 경합 가능, 동시 발급이 한도를 넘기면 partial unique index로.
         if (keys.countByMemberIdAndRevokedAtIsNull(memberId) >= ACTIVE_LIMIT) {
             throw AuthException(AuthException.Reason.API_KEY_LIMIT)
         }
@@ -55,7 +56,7 @@ class ApiKeyService(
         key.revokedAt = Instant.now()
     }
 
-    // ponytail: 바이트→base62 변환 대신 알파벳 난수. 암호 강도 요구가 커지면 BigInteger 인코딩으로.
+    // SecureRandom base62 43자 ≈ 256비트라 충분하다.
     private fun base62(byteCount: Int): String {
         val alphabet = BASE62
         // 32바이트 ≈ 43 base62 글자.

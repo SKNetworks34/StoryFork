@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { API_KEY_NAME_MAX } from '../../../../domain/entities/apiKey'
 import { kstDateTime } from '../../../shared/format'
@@ -11,17 +11,17 @@ export function ApiKeyView() {
   const [name, setName] = useState('')
   const [revokeId, setRevokeId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const copyBtn = useRef<HTMLButtonElement>(null)
+  const [copyHint, setCopyHint] = useState('')
 
   const copy = async () => {
     if (!vm.issued) return
     try {
       await navigator.clipboard.writeText(vm.issued.key)
       setCopied(true)
+      setCopyHint('')
     } catch {
       setCopied(false)
-      vm.clearError()
-      // 복사 실패는 입력 선택으로 대신한다.
+      setCopyHint('직접 선택해 복사해 주세요')
       const input = document.getElementById('api-key-once') as HTMLInputElement | null
       input?.select()
     }
@@ -46,9 +46,10 @@ export function ApiKeyView() {
           <h3 id="api-key-once-title">발급된 키</h3>
           <p role="alert" className="small">이 창을 닫으면 다시 볼 수 없어요.</p>
           <label className="field">원문<input id="api-key-once" className="inp" readOnly value={vm.issued.key} /></label>
+          {copyHint && <p className="small" role="status">{copyHint}</p>}
           <div className="rowend" style={{ flexWrap: 'wrap', gap: 8 }}>
-            <button ref={copyBtn} type="button" className="btn" onClick={() => { void copy() }}>{copied ? '복사했어요' : '복사'}</button>
-            <button type="button" className="btn" onClick={() => { setCopied(false); vm.clearIssued() }}>닫기</button>
+            <button type="button" className="btn" onClick={() => { void copy() }}>{copied ? '복사했어요' : '복사'}</button>
+            <button type="button" className="btn" onClick={() => { setCopied(false); setCopyHint(''); vm.clearIssued() }}>닫기</button>
           </div>
         </section>
       )}

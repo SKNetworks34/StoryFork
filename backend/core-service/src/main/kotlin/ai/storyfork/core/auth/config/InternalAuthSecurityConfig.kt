@@ -11,6 +11,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.security.config.Customizer.withDefaults
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.web.filter.OncePerRequestFilter
@@ -74,7 +75,14 @@ class InternalAuthSecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/internal/v1/credits/members/*/grants", "/internal/v1/credits/members/*/revocations", "/internal/v1/credits/balances").authenticated()
                     .anyRequest().denyAll()
             }
-            .oauth2ResourceServer { it.jwt(withDefaults()) }
+            .oauth2ResourceServer {
+                // verify는 Bearer가 JWT·sfk_ 둘 다라 Resource Server가 JWT로 해석하지 않게 둔다.
+                it.jwt(withDefaults())
+                it.bearerTokenResolver { request ->
+                    if (request.requestURI == "/internal/v1/auth/verify") null
+                    else DefaultBearerTokenResolver().resolve(request)
+                }
+            }
             .addFilterBefore(serviceCredential, BearerTokenAuthenticationFilter::class.java)
             .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
         return http.build()
