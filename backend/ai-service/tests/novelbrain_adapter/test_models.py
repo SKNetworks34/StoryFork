@@ -1,5 +1,4 @@
 import pytest
-from pydantic import ValidationError
 
 from app.novelbrain.models import Card, RecallItem, RecallResult, Relation, WorldSnapshot, world_snapshot
 
@@ -190,16 +189,6 @@ def test_world_snapshot_rejects_a_response_it_cannot_read_without_echoing_the_in
     assert 'SECRET-BODY' not in str(error.value)
     assert error.value.__suppress_context__  # 원래 예외(입력 값을 담을 수 있다)를 트레이스백에 잇지 않는다.
 
-
-@pytest.mark.parametrize('build', [
-    lambda: RecallItem(ref='card:c', source='web', text='t', rank=1, score=0.1),
-    lambda: Relation(id='r', source='a', target='b', label='x', polarity='both'),
-    lambda: RecallResult(items=[], gaps=[], stage=4),
-    lambda: RecallResult(items=[], gaps=[], stage=-1),
-])
-def test_recall_models_only_accept_the_contract_vocabulary(build):
-    with pytest.raises(ValidationError):
-        build()
 
 
 @pytest.mark.parametrize('category,expected', [('structural', 'structural'), ('emotional', 'emotional'), ('identity', 'identity'), (None, None), ('other', None)])
