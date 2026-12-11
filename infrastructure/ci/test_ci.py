@@ -55,8 +55,7 @@ SERVICE_PHASES = {
     'core': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'content': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'operations': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
-    # World skeleton: unit only until domain migration adds integration tests.
-    'world': ('./gradlew bootJar', './gradlew unitTest'),
+    'world': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'ai': ('uv lock --check', "pytest -m 'not integration'", 'pytest -m integration'),
 }
 
@@ -220,11 +219,10 @@ class SelectionTest(unittest.TestCase):
                 step = next(step for step in operations if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/operations-service", step)
         world = [step for step in workflow_steps(job) if "if: ${{ matrix.service == 'world' }}" in step]
-        for task in ("bootJar", "unitTest"):
+        for task in ("bootJar", "unitTest", "integrationTest"):
             with self.subTest(world_task=task):
                 step = next(step for step in world if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/world-service", step)
-        self.assertFalse(any("integrationTest" in step for step in world))
         self.assertIn("TEST_OPERATIONS_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test", job)
         self.assertIn("TEST_OPERATIONS_DATABASE_USER: content_test", job)
         self.assertIn('TEST_OPERATIONS_DATABASE_PASSWORD: ""', job)
@@ -931,16 +929,14 @@ class ConfigurationTest(unittest.TestCase):
                     with self.subTest(service=service, test=source.name):
                         self.assertTrue(any(fnmatch.fnmatch("classes/" + source.stem + ".class", p) for p in patterns))
             self.assertIn("exclude integrationTestClasses", build)
-            # world-service는 아직 통합 테스트가 없어 integrationTest 태스크를 두지 않는다.
-            if service != "world-service":
-                self.assertIn("include integrationTestClasses", build)
+            self.assertIn("include integrationTestClasses", build)
 
     def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):
             self.assertEqual('[redacted] [redacted]', ci.redact('short-graph-secret short-db-secret'))
         workflow = (ci.ROOT / '.github/workflows/ci.yml').read_text()
         integration = workflow_jobs(workflow)['service']
-        self.assertIn("matrix.service == 'content' && 'neo4j:5.26.0-community'", integration)
+        self.assertIn("(matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community'", integration)
         self.assertIn('NEO4J_URI: bolt://127.0.0.1:7687', integration)
         self.assertIn('NEO4J_PASSWORD:', integration)
         self.assertIn('"$RUNNER_TEMP/neo4j.log"', integration)

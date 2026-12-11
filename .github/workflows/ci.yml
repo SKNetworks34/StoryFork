@@ -199,6 +199,8 @@ jobs:
       CORE_RABBITMQ_PASSWORD: synthetic-config-only
       OPERATIONS_SERVICE_TOKEN: synthetic-config-only
       WORLD_SERVICE_TOKEN: synthetic-config-only
+      CONTENT_WORLD_SERVICE_TOKEN: synthetic-config-only
+      NEO4J_URI: bolt://neo4j.invalid:7687
       OPENAI_API_KEY: synthetic-config-only
       # develop·production이 include하는 Langfuse의 필수 값. 보간만 확인하므로 형식은 보지 않는다.
       LANGFUSE_PUBLIC_KEY: synthetic-config-only
@@ -256,7 +258,7 @@ jobs:
     services:
       postgres:
         # Core·Content·Operations 통합 job마다 서로 격리된 임시 DB를 생성한다.
-        image: ${{ (matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations') && 'postgres:17-alpine' || '' }}
+        image: ${{ (matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations' || matrix.service == 'world') && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_DB: storyfork_test
           POSTGRES_USER: content_test
@@ -276,7 +278,7 @@ jobs:
         options: --health-cmd "pg_isready -U worldstudio_test -d worldstudio_password_test" --health-interval 3s --health-timeout 3s --health-retries 20
       neo4j:
         # Content integration only; isolated runner storage, no external graph or paid calls.
-        image: ${{ matrix.service == 'content' && 'neo4j:5.26.0-community' || '' }}
+        image: ${{ (matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community' || '' }}
         env:
           NEO4J_AUTH: neo4j/worldstudio-ci-graph-password
         ports: ["127.0.0.1:7687:7687"]
@@ -406,6 +408,15 @@ jobs:
         if: ${{ matrix.service == 'world' }}
         working-directory: backend/world-service
         run: ./gradlew unitTest --no-daemon
+      - name: JUnit World Spring/HTTP/PostgreSQL/Neo4j integration tests
+        if: ${{ matrix.service == 'world' }}
+        working-directory: backend/world-service
+        env:
+          DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test
+          DATABASE_USER: content_test
+          DATABASE_PASSWORD: ""
+          CONTENT_WORLD_SERVICE_TOKEN: ci-content-world-token-0123456789abcdef
+        run: ./gradlew integrationTest --no-daemon
       - name: pytest isolated provider unit tests
         if: ${{ matrix.service == 'ai' }}
         working-directory: backend/ai-service
