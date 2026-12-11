@@ -14,15 +14,20 @@
   gap: 8px 14px;
 }
 
-.docs-toc a {
+.docs-toc button {
   color: var(--sub);
-  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
   font-size: 14px;
   font-weight: 600;
+  cursor: pointer;
+  text-align: left;
 }
 
-.docs-toc a:hover,
-.docs-toc a:focus-visible {
+.docs-toc button:hover,
+.docs-toc button:focus-visible {
   color: var(--pri-ink);
 }
 
