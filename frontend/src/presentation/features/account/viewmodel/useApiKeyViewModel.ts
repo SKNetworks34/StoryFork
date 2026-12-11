@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { appContainer } from '../../../../app/di/container'
+import { appContainer } from '../../../../app/appContainer'
 import type { ApiKeyItem, IssuedApiKey } from '../../../../domain/entities/apiKey'
 /** 계정 API Key 탭: 목록·발급·원문 1회 표시·폐기. */
 export function useApiKeyViewModel() {
