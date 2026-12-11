@@ -47,7 +47,7 @@ export function registerMockupServices(container: AppContainer) {
   const mediaRepository = Object.assign(new HttpMediaRepository(), mockupUnsupportedMedia)
   const manuscriptRepository = createMockupManuscriptRepository(episodeRepository)
   const creditLedgerRepository = new InMemoryCreditLedgerRepository(mockDb)
-  const creditPurchaseRepository = new InMemoryCreditPurchaseRepository()
+  const creditPurchaseRepository = new InMemoryCreditPurchaseRepository(mockDb)
   // 운영 장르 관리와 공개 장르 목록(작가 선택지·홈 칩·세계관 장르 이름)이 같은 메모리 목록을 봅니다.
   const operationsGenreRepository = new InMemoryOperationsGenreRepository()
   const genreRepository = new InMemoryGenreRepository(operationsGenreRepository)

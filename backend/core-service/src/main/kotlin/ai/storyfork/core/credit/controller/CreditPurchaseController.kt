@@ -6,6 +6,7 @@ import ai.storyfork.core.credit.service.dto.CreditProductResponse
 import ai.storyfork.core.credit.service.dto.CreditPurchaseRequest
 import ai.storyfork.core.credit.service.dto.CreditPurchaseResponse
 import java.util.UUID
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
@@ -40,16 +41,25 @@ class CreditPurchaseController(private val purchases: CreditPurchaseService) {
     @GetMapping("/api/v1/me/credit-purchases")
     fun list(@AuthenticationPrincipal jwt: Jwt): List<CreditPurchaseResponse> = purchases.list(member(jwt))
 
-    /** 모의 결제 성공 → 주문 paid + PURCHASE 지급. 같은 orderKey는 처음 결과. */
+    /**
+     * 모의 결제 성공 → 주문 paid + PURCHASE 지급. 같은 orderKey는 처음 결과.
+     * UNIQUE 위반(동시 요청)은 트랜잭션 밖에서 한 번 재시도한다.
+     */
     @PostMapping("/api/v1/me/credit-purchases")
     @ResponseStatus(HttpStatus.CREATED)
-    fun purchase(@AuthenticationPrincipal jwt: Jwt, @RequestBody body: CreditPurchaseRequest): CreditPurchaseResponse =
-        purchases.purchase(member(jwt), body)
+    fun purchase(@AuthenticationPrincipal jwt: Jwt, @RequestBody body: CreditPurchaseRequest): CreditPurchaseResponse {
+        val me = member(jwt)
+        return try {
+            purchases.purchase(me, body)
+        } catch (_: DataIntegrityViolationException) {
+            purchases.purchase(me, body)
+        }
+    }
 
-    @ExceptionHandler(UnknownCreditProductException::class)
-    fun unknownProduct(error: UnknownCreditProductException): ResponseEntity<ProblemDetail> =
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun badRequest(error: IllegalArgumentException): ResponseEntity<ProblemDetail> =
         ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_PROBLEM_JSON)
             .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.message.orEmpty()).apply {
-                setProperty("code", "UNKNOWN_CREDIT_PRODUCT")
+                if (error is UnknownCreditProductException) setProperty("code", "UNKNOWN_CREDIT_PRODUCT")
             })
 }
