@@ -103,6 +103,8 @@ flowchart LR
 
 표기 계약(AI `organize`와 Content 검증기가 글자 그대로 같아야 한다): 카드 본문·문서 줄은 `<표지> <인용>`이고 표지는 사건 `[사건]`, 묘사 `[묘사]`, 사실 `[사실]`, 규칙 `[규칙]`, 계획 `[계획]`, 목표 `[목표]`, 추측 `[추측]`이다. 사건 카드 제목은 `{n}화 · {인용 앞 24 코드포인트}`(코드포인트 기준, UTF-16 단위로 자르지 않는다)이고 본문은 `발생: N화 / 참여: 이름들` 줄과 `[사건] <인용>` 줄이다. 관계는 label이 관계명이고 설명(body)이 근거 인용이다. 모델이 내는 관계 변화 값은 `started`·`ended`뿐이고 `fromEpisode`(현재 회차)와 `ended`는 프로그램이 채운다. Content 적재는 이미 이어진 관계의 재시작과 시작이 기록되지 않은 종료를 싣지 않는다(적재를 거절하지 않는다).
 
+발행 회차 업데이트의 카드 맞춤·known 검증·기억 추가·관계 시간 정리의 **Python판**은 라이브러리 `novelbrain.extraction.merge`(`known_matches`·`merge_update`)에 있다. StoryFork Content는 계속 Kotlin(`ManuscriptBuildMapper`·`ManuscriptStructureVerifier.knownMatches`)이 정본이며, 규칙을 바꾸면 Kotlin·Python·fixture(`content-service` `initial-build/ai-result-known.json`과 `novelbrain/tests/extraction/fixtures/` 복사본)를 같은 커밋에서 바꾼다. 저장·UUID·재발행 교체 후보는 이 모듈에 없다.
+
 ## 관련
 
 - [#122](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/122) 원고 기반 설정 추출, [#124](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/124) 회차별 세계관 스냅샷.
