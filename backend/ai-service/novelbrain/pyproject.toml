@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novelbrain"
+version = "0.1.0"
+description = "Pure-function memory recall for story world graphs (BM25, PPR, E5 cosine)"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+    "pydantic>=2.12.2,<3.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["novelbrain*"]
