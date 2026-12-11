@@ -177,12 +177,14 @@
 | D1 공개 라우팅 | Nginx가 world 경로를 world-service로 **직접** | hop·장애 면 단순. 기존 Core/Content/Ops 분할과 동일 | Content가 전 구간 리버스 프록시 |
 | D2 연결 정본 | `work.world_studio_id` **Content 잔류**. World는 Content links API로 조회 | 1:1·UNIQUE·Fork 잠금이 Content 작품 Tx에 있음 | World에 link 테이블 복제(이중 정본 금지에 위배) |
 | D3 삭제 `WORLD_LINKED` | 컨트롤러/서비스: Content `GET …/links?worldId=` → linked면 409, 아니면 World soft delete. **Tx 비겹침 유지** | 현행 `links.linkedWorkIds` 후 `delete(linked)`와 동일 | Content가 delete를 오케스트레이션(World만 실행) |
+
+> D3 한계(현행 보존): 연결 확인과 삭제 사이에 다른 요청이 연결하면 삭제된 세계관을 가리키는 작품이 남을 수 있다. 현재 Content도 두 트랜잭션을 겹치지 않아 같은 경합이 있으며(`WorkWorldService.link`의 `findById`가 `deletedAt`을 거르는 것이 유일한 방어) 이관은 동작 보존이 목표라 새 잠금을 만들지 않는다. 필요하면 별도 이슈로 다룬다.
 | D4 Fork detach | ①Content 확인 ②World inheritedSource ③World create+edit ④Content connect; 실패 시 World soft delete | 현행 보상과 동일, HTTP 순차 | Content 프록시 단일 엔드포인트가 내부에서 동일 순서 |
 | D5 원고 구축 | `manuscript_build_*`·적재는 World. Content `preprocessing_job`이 World build API 호출. AI 콜백 URL은 World `/internal/v1/ai/manuscript-build/**`로 이전(AI는 base path만 설정) | 스키마가 이미 worldstudio | 콜백은 Content가 받아 World에 전달(AI 완전 무변경, hop+1) |
 | D6 공개 `stable/stillCurrent` | World `PublicWorldService` 내부 재시도 유지. 연결·발행 회차는 요청마다 Content basis API | 현행 최대 3회 재읽기 | Content가 공개 응답을 조립(비권장, hop 많음) |
-| D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/events`로 outbox. 실패 시 제한 롤백 또는 보상(현행 단일 Tx 대체) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
+| D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/events`로 outbox. 요청마다 안정 키 `idempotencyKey`(`world-restriction:<worldId>:<제한 변경 시각 ms>`)를 싣고 Content는 같은 키를 한 번만 저장한다(이미 있으면 200). 응답이 없거나 5xx면 같은 키로 재시도(최대 3회), **확정적 4xx일 때만** 제한을 되돌리고 오류를 낸다. 재시도까지 실패하면 제한은 유지하고 502를 돌려 운영자가 다시 누르게 한다(같은 키라 알림 중복 없음) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
 | D8 MCP | **`/mcp` Content 단일.** 세계관 도구만 World 내부 API 위임 | AI·DEC-49 무변경 | World 별도 `/mcp`(AI 설정·도구 목록 분기) |
-| D9 내부 인증 | 패턴 재사용(§12 보정). Content→World: `X-Content-Service-Token`=기존 `CONTENT_CORE_AUTH_TOKEN`. World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
+| D9 내부 인증 | 호출 서비스마다 전용 토큰(§12). Content→World: `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`(Core용 `CONTENT_CORE_AUTH_TOKEN`과 분리해 World가 Core 크레딧 자격을 갖지 않게 한다). World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
 | D10 첨부 | `setting_attachment`·CardAttachment **Content**. Nginx에서 attachments만 Content로 | 첨부는 AttachmentService 재사용 | 첨부까지 World 이관(MinIO 클라이언트 복제) |
 
 타임아웃(제안): Content↔World 연결 1s · 읽기 3s(일반), draft/inherited/public detail 12s, manuscript load/build 75s. Core 닉네임과 동일 계열.
@@ -242,7 +244,7 @@
 | GET | `/internal/v1/works/{id}/access` | `memberId` | 최소 `WorkAccessResult` 필드(공개·소유·source·deleted) | 404 | PublicWorld basis, Checkpoint |
 | GET | `/internal/v1/works/{id}/publication-basis` | — | `{lastPublishedEpisode, publiclyVisible, linked}` | 404 | PublicWorld `Basis` |
 | GET | `/internal/v1/genres/active` | — | 활성 장르 코드 목록 | — | publication |
-| POST | `/internal/v1/events` | `{type, recipientMemberId, resourceType, resourceId, detailTitle?}` | 202 | 4xx | 제한 변경 outbox (`content.operator.world-*`) |
+| POST | `/internal/v1/events` | `{idempotencyKey, type, recipientMemberId, resourceType, resourceId, detailTitle?}` | 202(새로 저장)·200(같은 키 이미 있음) | 4xx | 제한 변경 outbox (`content.operator.world-*`, D7) |
 | GET | `/internal/v1/works/{id}/episodes/text-for-doc-fill` | 기존 DocFill이 쓰는 발췌 입력 | 발췌 목록 | 404 | WorldDocFill |
 | GET | `/internal/v1/works/{id}/owned` | `memberId` | 204/404 | — | 옛 WorldService |
 
@@ -300,11 +302,11 @@
 | PR | 내용 | 병렬 |
 |---|---|---|
 | P3-1 | `backend/world-service` 스켈레톤·포트·Flyway worldstudio 기동·Health. Compose/nginx **아직 트래픽 없음** | — |
-| P3-2 | WorldStudio 도메인·Neo4j·공개/소유자 REST를 world-service로 이동. Content는 클라이언트 stub. nginx world-studios·public world-studios·card-categories 전환 | P3-1 후 |
-| P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관 + works 하위 경로 nginx 예외 | P3-2와 **주의적 병렬**(라우팅 충돌 없게 순차 권장) |
+| P3-2 | WorldStudio 도메인·Neo4j·공개/소유자 REST를 world-service로 이동. Content는 클라이언트 stub. nginx world-studios·public world-studios·card-categories 전환 **+ 같은 PR에서 카드 첨부 `/api/v1/world-studios/{id}/cards/{cardId}/attachments` Content 예외 location**(전환 직후 첨부가 World로 가 실패하지 않게) | P3-1 후 |
+| P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로(`/works/{id}/world`·`settings`·체크포인트)는 **Content가 받아 World 내부 API로 프록시**(nginx 변경 없음). SQL은 world-service 새 이력으로 옮기며 서비스 경계를 넘는 FK를 없앤다: 옛 world SQL의 `work`·`episode`·`member` FK, Content `fork/V6`의 `fork_world_reference.source_world_id → world`, `settingattachment`의 `setting_document` FK는 soft 참조로 바꾼다(기존 SQL 재작성, 개발·시연 DB 재적재 승인 범위). `sample/V16`의 옛 world 행은 world-service 샘플 마이그레이션으로 옮긴다 | P3-2와 **주의적 병렬**(라우팅 충돌 없게 순차 권장) |
 | P3-4 | Manuscript build + AI 콜백 URL World. Preprocessing은 HTTP | P3-2 후 |
 | P3-5 | 내부 API(links·events·access)·운영 internal 전환·Outbox enqueue | P3-2 후, P3-4와 **병렬 가능** |
-| P3-6 | MCP 위임 완성·Card attachment nginx 예외·검색/연재/집필AI 클라이언트 실호출 | P3-2–5 후 |
+| P3-6 | MCP 위임 완성·검색/연재/집필AI 클라이언트 실호출 | P3-2–5 후 |
 | P3-7 | Content에서 world 패키지·worldstudio EMF·불필요 import 삭제. 테스트 이동 마무리 | 마지막 |
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
@@ -326,7 +328,7 @@
 | 9 | 작품 생성 시 옛 설정집 행 | **계속 생성**(동작 보존, Content→World 내부 API) |
 | 10 | 운영→World | 이관 PR에서 운영 서비스가 world-service 내부 API를 **바로 호출**(Content 임시 프록시 없음) |
 
-**D9 보정(코디네이터, 기존 패턴 최소화):** 호출 서비스마다 토큰 하나. Content는 기존 `CONTENT_CORE_AUTH_TOKEN`을 `X-Content-Service-Token`으로 World에도 보낸다(World가 같은 값을 받음). World는 `WORLD_SERVICE_TOKEN`을 `X-World-Service-Token`으로 Core·Content에 보낸다(Core는 verify·닉네임 경로만 허용, 크레딧 제외). 운영은 기존 `X-Operations-Service-Token`, AI 콜백은 기존 `X-Internal-Token`.
+**D9 (CodeRabbit 지적 반영):** 호출 서비스마다 **전용** 토큰. Content→World는 새 `CONTENT_WORLD_SERVICE_TOKEN`(`X-Content-Service-Token`)이고 Core용 `CONTENT_CORE_AUTH_TOKEN`을 World에 주지 않는다(주면 World가 Core 크레딧 API를 부를 수 있다). World→Core·Content는 `WORLD_SERVICE_TOKEN`(`X-World-Service-Token`, Core는 verify·닉네임만 허용·크레딧 제외). 운영은 기존 `X-Operations-Service-Token`, AI 콜백은 기존 `X-Internal-Token`.
 
 ---
 
