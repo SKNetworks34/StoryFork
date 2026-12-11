@@ -21,6 +21,8 @@ concurrency:
 
 # 격리된 CI 전용 값이다. 저장소/서버의 실제 .env·secrets는 사용하지 않는다.
 env:
+  # Maven Central 429 회피, CI 전용.
+  MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
   DATABASE_USER: content_test
   DATABASE_PASSWORD: ci-test-only
   DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test

@@ -35,6 +35,8 @@ services:
   core-service:
     # GitHub Actions 캐시에 Docker 레이어를 저장해 바뀐 레이어만 다시 빌드한다.
     build:
+      args:
+        MAVEN_MIRROR: "${MAVEN_MIRROR:-}"
       cache_from: ["type=gha,scope=core-service"]
       cache_to: ["type=gha,scope=core-service,mode=max"]
     ports: !reset []
@@ -45,6 +47,8 @@ services:
   content-service:
     # GitHub Actions 캐시에 Docker 레이어를 저장해 바뀐 레이어만 다시 빌드한다.
     build:
+      args:
+        MAVEN_MIRROR: "${MAVEN_MIRROR:-}"
       cache_from: ["type=gha,scope=content-service"]
       cache_to: ["type=gha,scope=content-service,mode=max"]
     ports: !reset []
@@ -55,6 +59,8 @@ services:
     ports: !reset []
     # GitHub Actions 캐시에 Docker 레이어를 저장해 바뀐 레이어만 다시 빌드한다.
     build:
+      args:
+        MAVEN_MIRROR: "${MAVEN_MIRROR:-}"
       cache_from: ["type=gha,scope=operations-service"]
       cache_to: ["type=gha,scope=operations-service,mode=max"]
   world-service:
