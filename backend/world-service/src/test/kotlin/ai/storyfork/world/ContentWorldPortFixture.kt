@@ -4,10 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.UUID
 
-/**
- * Content `/internal/v1/world-port/**` 대역. 연결 없는 세계관 IT에 필요한 고정 JSON만 답한다.
- * `X-World-Service-Token`이 틀리면 401.
- */
+/** Content world-port 대역. 고정 JSON만 답하고 X-World-Service-Token이 틀리면 401. */
 class ContentWorldPortFixture(
     private val token: String = "world-service-test-token-at-least-32-chars",
 ) : AutoCloseable {
