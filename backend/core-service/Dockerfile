@@ -8,6 +8,7 @@ COPY gradlew ./gradlew
 COPY gradle ./gradle
 COPY build.gradle settings.gradle ./
 RUN chmod +x ./gradlew
+ARG MAVEN_MIRROR=
 
 # 의존성은 src보다 먼저 별도 레이어로 받아 CI의 gha 레이어 캐시에 싣는다(#800). cache mount는 그 캐시로 내보내지지 않아 쓰지 않는다.
 # 빈 main 하나로 bootJar를 돌려 플러그인·컴파일러·런타임 클래스패스를 받고, COPY src와 섞이지 않게 src·build를 지운다.

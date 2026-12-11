@@ -269,6 +269,7 @@ flowchart LR
 
 - Core/Content/Operations의 Gradle 캐시(`setup-java`)는 `cache-dependency-path`로 서비스별 키를 씁니다. 한 키를 함께 쓰면 먼저 저장한 서비스의 의존성만 남아 나머지가 Maven Central에서 다시 받다 429로 실패할 수 있습니다.
 - Core/Content/Operations 이미지 빌드는 Gradle 의존성을 `COPY src` 앞 별도 레이어에서 받고(소스 레이어는 `--offline`) CI의 `type=gha` 레이어 캐시에 싣습니다. BuildKit cache mount는 그 캐시로 내보내지지 않아 소스 변경마다 Maven Central 429가 납니다(#800).
+- CI는 워크플로 `env`의 `MAVEN_MIRROR`(Google Maven Central 미러)를 Gradle 의존성·플러그인 저장소 맨 앞에 두고, Maven Central·플러그인 포털은 예비로 남깁니다. 로컬은 이 값이 없어 기존 저장소를 그대로 씁니다.
 
 #### 변경·영향 선택
 

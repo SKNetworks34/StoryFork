@@ -222,6 +222,29 @@ class SpringServiceConfigurationTest(unittest.TestCase):
                 self.assertIn("./gradlew bootJar --no-daemon", dependencies)
                 self.assertIn("./gradlew bootJar --no-daemon --offline", sources)
 
+    def test_ci_maven_mirror_is_preferred_when_set(self):
+        # CI만 MAVEN_MIRROR로 Google Maven Central 미러를 앞에 둔다. 없으면 기본 저장소만 써서 로컬 동작은 그대로다.
+        mirror = "https://maven-central.storage-download.googleapis.com/maven2"
+        for service in ("core-service", "content-service", "operations-service"):
+            with self.subTest(service=service):
+                settings = (ROOT / "backend" / service / "settings.gradle").read_text(encoding="utf-8")
+                self.assertIn("System.getenv('MAVEN_MIRROR')", settings)
+                self.assertIn("gradlePluginPortal()", settings)
+                self.assertLess(settings.index("System.getenv('MAVEN_MIRROR')"), settings.index("gradlePluginPortal()"))
+                build = (ROOT / "backend" / service / "build.gradle").read_text(encoding="utf-8")
+                self.assertLess(build.index("System.getenv('MAVEN_MIRROR')"), build.index("mavenCentral()"))
+                dockerfile = (ROOT / "backend" / service / "Dockerfile").read_text(encoding="utf-8")
+                builder = dockerfile.split(" AS builder\n", 1)[1].split("\nFROM ", 1)[0]
+                dependencies, _ = builder.split("COPY src ./src\n", 1)
+                self.assertIn("ARG MAVEN_MIRROR", dependencies)
+        overlay = (ROOT / "infrastructure/ci/compose.test.yaml").read_text(encoding="utf-8")
+        for service in ("core-service", "content-service", "operations-service"):
+            with self.subTest(compose=service):
+                before_cache = overlay.split(f"\n  {service}:\n", 1)[1].split("cache_from:", 1)[0]
+                self.assertIn("MAVEN_MIRROR", before_cache)
+        ci_env = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8").split("\nenv:\n", 1)[1].split("\njobs:\n", 1)[0]
+        self.assertIn(f"MAVEN_MIRROR: {mirror}", ci_env)
+
     def test_each_independent_build_reuses_core_wrapper_bytes_and_executable_mode(self):
         for service in SERVICES:
             for name in ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar",
