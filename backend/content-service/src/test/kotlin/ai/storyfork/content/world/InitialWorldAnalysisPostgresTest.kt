@@ -84,6 +84,9 @@ class InitialWorldAnalysisPostgresTest {
         beanFactory.registerSingleton("genreRepository",org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java))
         beanFactory.registerSingleton("initialWorldAnalysisClock",clock)
         beanFactory.registerSingleton("initialWorldExtractionClient",stub.client())
+        beanFactory.registerSingleton("coreCreditService",org.mockito.Mockito.mock(CoreCreditService::class.java).also {
+            org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+        })
         register(ai.storyfork.content._common.config.ContentDatabaseConfig::class.java,WorldStudioConfig::class.java,
             Neo4jRelationshipConfig::class.java,Neo4jRelationshipRepository::class.java,WorldStudioService::class.java,
             InitialWorldAnalysisService::class.java,InitialWorldApplicationService::class.java)

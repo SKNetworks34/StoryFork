@@ -47,14 +47,19 @@ def report_credits(job: str, *, credits: float | None = None, failed: str | None
         return
     base = os.environ["CONTENT_SERVICE_BASE_URL"].rstrip("/")
     body = {"stage": "loading", "done": 0, "total": 0, "failedEpisodes": [], "failed": failed, "credits": credits}
-    try:
-        httpx.post(
-            f"{base}/internal/v1/preprocessing-jobs/{job}/progress",
-            json=body, headers={"X-Internal-Token": os.environ["INTERNAL_TOKEN"]},
-            timeout=httpx.Timeout(30, connect=5),
-        ).raise_for_status()
-    except Exception as error:
-        log.warning("manuscript build %s credit progress failed: %s", job, error)
+    # ponytail: 순간 장애만 최대 2회 더 시도. Content 예약 정리 timeout은 가장 긴 전처리보다 길게.
+    last: Exception | None = None
+    for _ in range(3):
+        try:
+            httpx.post(
+                f"{base}/internal/v1/preprocessing-jobs/{job}/progress",
+                json=body, headers={"X-Internal-Token": os.environ["INTERNAL_TOKEN"]},
+                timeout=httpx.Timeout(30, connect=5),
+            ).raise_for_status()
+            return
+        except Exception as error:
+            last = error
+    log.warning("manuscript build %s credit progress failed: %s", job, last)
 
 
 def reason_of(job: str, error: Exception) -> str:
@@ -150,8 +155,7 @@ def run(request: JobRequest) -> None:
                 report_credits(job, credits=credit.credits)
                 finished = True
     finally:
-        if credit is not None and not finished:
-            report_credits(job, failed="AI_OUTPUT_INVALID")
+        # 확정 실패(fail())만 report_credits로 해제한다. claim 거절·일시 오류로 빠지면 예약을 유지해 재시도한다.
         if token is not None:
             agent_runtime.credit_hold.reset(token)
 

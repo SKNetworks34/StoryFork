@@ -35,20 +35,30 @@ internal fun <T> charge(
 }
 
 internal fun settleQuietly(credits: CoreCreditService, member: String, key: String, actual: BigDecimal) {
-    try {
-        credits.settle(member, key, actual)
-    } catch (error: Exception) {
-        log.warn("credit settle {} failed; releasing: {}", key, error.toString())
+    // ponytail: Core 순간 장애만 1~2회 재시도. 정리 작업 timeout은 가장 긴 AI 작업보다 길게(credit-internal-api).
+    if (!retryQuietly(2) { credits.settle(member, key, actual) }) {
+        log.warn("credit settle {} failed after retries; releasing", key)
         releaseQuietly(credits, member, key)
     }
 }
 
 internal fun releaseQuietly(credits: CoreCreditService, member: String, key: String) {
-    try {
-        credits.release(member, key)
-    } catch (error: Exception) {
-        log.warn("credit release {} failed: {}", key, error.toString())
+    if (!retryQuietly(2) { credits.release(member, key) }) {
+        log.warn("credit release {} failed after retries", key)
     }
+}
+
+/** [attempts]번까지 바로 다시 시도한다(대기 없음). 모두 실패하면 false. */
+private fun retryQuietly(attempts: Int, block: () -> Unit): Boolean {
+    repeat(attempts) { index ->
+        try {
+            block()
+            return true
+        } catch (error: Exception) {
+            if (index == attempts - 1) log.warn("credit call attempt {} failed: {}", index + 1, error.toString())
+        }
+    }
+    return false
 }
 
 private val log = LoggerFactory.getLogger("ai.storyfork.content.auth.service.CreditCharge")

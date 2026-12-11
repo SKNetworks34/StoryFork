@@ -20,6 +20,7 @@ import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.test.context.TestConfiguration
@@ -37,7 +38,12 @@ class InitialBuildHttpIntegrationTest {
             val registry=factory as org.springframework.beans.factory.support.BeanDefinitionRegistry
             if(registry.containsBeanDefinition("genreTemplateSeeder")) registry.removeBeanDefinition("genreTemplateSeeder")
         }
-        @Bean @Primary fun qaAuth():CoreAuthClient=mock(CoreAuthClient::class.java)
+        @Bean @Primary fun qaAuth():CoreAuthClient=mock(CoreAuthClient::class.java).also { auth ->
+            val res=ai.storyfork.content.auth.client.dto.CreditReservationResponse("res","k","reserved",java.math.BigDecimal.ONE,null)
+            `when`(auth.reserveCredit(any())).thenReturn(res)
+            `when`(auth.settleCredit(any())).thenReturn(res)
+            `when`(auth.releaseCredit(any())).thenReturn(res)
+        }
         @Bean @Primary fun qaExtraction():InitialWorldExtractionClient=mock(InitialWorldExtractionClient::class.java)
     }
 

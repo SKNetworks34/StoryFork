@@ -164,6 +164,22 @@ class PreprocessingServiceTest {
         order.verify(jobs).saveAndFlush(anyJob())
         order.verify(ai).accept(anyRequest())
         assertNull(savedJobs().first().finishedAt)
+        // worker가 이미 실행권을 얻었을 수 있어 예약은 두지 않고 진행 보고·정리 작업에 맡긴다.
+        verify(credits, never()).release(anyString(), anyString())
+    }
+
+    @Test fun `member retry resends creditLimit and creditReservationId`() {
+        val owner = "00000000-0000-0000-0000-000000000001"
+        val id = UUID.randomUUID()
+        val failed = failedJob(listOf(2)).apply { this.id = id.toString(); memberId = owner }
+        `when`(jobs.lock(id.toString())).thenReturn(failed)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        `when`(jobs.frozenNumbers(id.toString(), "work", owner)).thenReturn(listOf(1, 2, 5))
+        `when`(jobs.requeueSnapshot(id.toString())).thenReturn(1)
+        `when`(build.status(id, UUID.fromString(owner))).thenReturn(
+            ManuscriptBuildResponse(id, world, "failed", 0, 3, null, null, emptyList(), 0, "import:key"))
+        service.retry(id.toString())
+        assertEquals(listOf(PreprocessingAiRequest(id.toString(), "work", listOf(2), BigDecimal("100"), "res")), aiRequests())
     }
 
     // ---- latest ----

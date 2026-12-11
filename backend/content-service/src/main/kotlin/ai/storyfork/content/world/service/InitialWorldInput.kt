@@ -18,7 +18,11 @@ data class InitialWorldEvidence(val sourceId: String, val start: Long, val end: 
 data class InitialWorldInput(
     val schemaVersion: String, val analysisId: UUID, val worldId: UUID, val basis: InitialWorldBasis,
     val sources: List<InitialWorldSource>, val entities: List<InitialWorldEntity>,
-    val creditLimit: java.math.BigDecimal? = null, val creditReservationId: String? = null,
+    // 스키마(#219) 밖 전송 필드. null이면 JSON에 넣지 않아 계약 스냅샷을 깨지 않는다.
+    @param:com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    val creditLimit: java.math.BigDecimal? = null,
+    @param:com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    val creditReservationId: String? = null,
 ) {
     fun validateAgainst(draft: WorldDraftResponse) {
         val expected = fromDraft(draft, analysisId)

@@ -78,8 +78,11 @@ class PreprocessingService(
                 checkContent(request.resumeToken == current.executionToken, 409, "재개할 작업이 변경되었어요.")
                 return retry(last.id, ownerDetail = true)
             }
-            if (current.status == "queued" || current.status == "unknown" && last.status == PreprocessingStatus.LOADING)
-                return handOff(last, jobs.frozenNumbers(last.id, workId, owner))
+            if (current.status == "queued" || current.status == "unknown" && last.status == PreprocessingStatus.LOADING) {
+                val hold = memberHold(request.key, owner, last.id)
+                return handOff(last, jobs.frozenNumbers(last.id, workId, owner),
+                    creditLimit = hold?.first, creditReservationId = hold?.second)
+            }
             return ownerView(last)
         }
         checkContent(request?.resumeToken == null, 409, "기존 요청으로만 재개할 수 있어요.")
@@ -115,14 +118,10 @@ class PreprocessingService(
             discard(job, workId, owner)
             throw error
         }
-        return try {
-            handOff(job, frozen.episodes.map { it.number },
-                creditLimit = if (reservation != null) WORLD_PREPROCESSING_CREDIT_LIMIT else null,
-                creditReservationId = reservation)
-        } catch (error: Exception) {
-            if (reservation != null) releaseQuietly(credits, owner, creditKey)
-            throw error
-        }
+        // AI 접수 502는 worker가 이미 실행권을 얻었을 수 있어 예약을 해제하지 않는다(진행 보고·정리 작업이 닫는다).
+        return handOff(job, frozen.episodes.map { it.number },
+            creditLimit = if (reservation != null) WORLD_PREPROCESSING_CREDIT_LIMIT else null,
+            creditReservationId = reservation)
     }
 
     fun completedInitialBuild(workId: String, world: UUID): Boolean =
@@ -325,8 +324,19 @@ class PreprocessingService(
             checkContent(numbers.isNotEmpty(), 422, "저장한 회차가 있어야 다시 실행할 수 있어요.")
             Triple(jobs.saveAndFlush(job), numbers, null)
         }
-        return if (replacement == null) handOff(job, numbers, ownerDetail)
-            else prepareAndHandOffUpdate(job, "retry:${job.id}", replacement, ownerDetail)
+        return if (replacement == null) {
+            val requestKey = runCatching {
+                build.status(UUID.fromString(job.id), UUID.fromString(job.memberId))?.requestKey
+            }.getOrNull()
+            val hold = if (job.kind == PreprocessingKind.INITIAL) memberHold(requestKey, job.memberId, job.id) else null
+            handOff(job, numbers, ownerDetail, creditLimit = hold?.first, creditReservationId = hold?.second)
+        } else prepareAndHandOffUpdate(job, "retry:${job.id}", replacement, ownerDetail)
+    }
+
+    /** 회원 시작 최초 구축만 상한을 다시 싣는다. 발행 자동(`publish:`)·업데이트는 없음. */
+    private fun memberHold(requestKey: String?, member: String, jobId: String): Pair<BigDecimal, String>? {
+        if (requestKey == null || requestKey.startsWith("publish:")) return null
+        return WORLD_PREPROCESSING_CREDIT_LIMIT to credits.reserve(member, "world-preprocessing:$jobId", WORLD_PREPROCESSING_CREDIT_LIMIT)
     }
 
     /** 트랜잭션 안에서 접수·재실행 상태를 바꾼다. 같은 작품의 진행 중·완료 작업이 이미 있어 유일 인덱스가 거절하면 409다. */

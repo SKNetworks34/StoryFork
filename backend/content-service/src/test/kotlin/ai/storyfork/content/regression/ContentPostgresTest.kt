@@ -1,5 +1,6 @@
 package ai.storyfork.content.regression
 
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.proposal.client.GenerationClient
 import ai.storyfork.content.proposal.client.dto.GenerationResponse
@@ -11,9 +12,13 @@ import ai.storyfork.content.proposal.service.dto.WritingPatchRequest
 import ai.storyfork.content.fixture.*
 import ai.storyfork.content.fixture.model.*
 import ai.storyfork.content.fixture.ContentTestDriver
+import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -29,9 +34,13 @@ class ContentPostgresTest {
     @MockitoBean lateinit var nicknames: CoreNicknameService
     @Autowired lateinit var service: ContentTestDriver
     @MockitoBean lateinit var ai: GenerationClient
+    @MockitoBean lateinit var credits: CoreCreditService
     @Autowired lateinit var proposals: ai.storyfork.content.proposal.service.ProposalService
     private fun create() = service.create("author",CreateWorkRequest("통합 검증 "+contentId()))
     private val jdbc get() = JdbcTemplate(DriverManagerDataSource(System.getenv("TEST_CONTENT_DATABASE_URL"),"content_test",""))
+    @BeforeEach fun stubCredits() {
+        `when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+    }
     @Test fun `content is stored in ERD tables with episode ownership constraints`() {
         val w=create()
         val d=service.edit(w.id,"author",DraftRequest("1화","관계형 원고",0))

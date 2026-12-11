@@ -213,18 +213,27 @@ def test_stream_without_execution_ends_with_done_status(monkeypatch):
 
 
 def test_credit_limit_puts_middleware_credits_on_the_done_event(monkeypatch):
-    """creditLimit이 있으면 요청 전체에 CreditMiddleware를 두고 완료 이벤트에 credits를 싣는다(#9)."""
+    """creditLimit이 있으면 메인·업무 Agent 사용량 합이 done.credits다(#9 검증). FakeMain이 호출마다 25토큰을 보고한다."""
     from app import agent_runtime
     from app.orchestration.errors import OrchestrationFailure
+    from app.orchestration import tools as orch_tools
+    from app.story_qa.models import AnswerResponse, Claim
 
-    fake_agents(monkeypatch, plan(status='clarify'))
-    credit = agent_runtime.CreditMiddleware(5, OrchestrationFailure)
-    credit.record(1000, 500)  # 1.5 크레딧
-    monkeypatch.setattr(agent_runtime, 'CreditMiddleware', lambda limit, failure: credit)
-    events = stream(creditLimit=5)
+    fake_agents(monkeypatch, plan('story_context'))
+    # 메인 2회(도구+종합)×25토큰 + 업무 Agent 2500토큰
+    def answer(*args, **kwargs):
+        credit = agent_runtime.credit_hold.get()
+        credit.record(2000, 500)
+        return AnswerResponse(claims=[Claim(text='밤에 닫는다', kind='confirmed', sourceIds=['a'])], gaps=[])
+    monkeypatch.setattr(orch_tools.story_qa, 'answer', answer)
+    events = stream(inputs={'story_context': QA}, creditLimit=5)
     assert events[-1][0] == 'done'
-    assert events[-1][1]['credits'] == credit.credits
-    credit.record(4000, 0)  # 상한 초과 → 다음 호출 전 gate가 402
+    tokens = 2 * 25 + 2500
+    expected = min(-(-tokens * 10_000 // agent_runtime.TOKENS_PER_CREDIT) / 10_000, 5)
+    assert events[-1][1]['credits'] == expected
+    credit = agent_runtime.CreditMiddleware(5, OrchestrationFailure)
+    credit.record(tokens, 0)
+    credit.record(4000, 0)
     with pytest.raises(OrchestrationFailure) as error:
         credit.gate()
     assert (error.value.status, error.value.code) == (402, 'CREDIT_LIMIT_EXCEEDED')

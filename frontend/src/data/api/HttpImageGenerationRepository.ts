@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AI_INSUFFICIENT_CREDIT_MESSAGE } from '../../domain/entities/aiCredit'
+import { insufficientCreditFromBody } from '../../domain/entities/aiCredit'
 import { ImageRequestRejected, type ImageGenerationRepository, type ImageRequest } from '../../domain/repositories/ImageGenerationRepository'
 import { protectedRequest } from './auth'
 import { csrf } from './csrf'
@@ -24,7 +24,8 @@ export class HttpImageGenerationRepository implements ImageGenerationRepository 
   }
   if(response.status>=400&&response.status<500) {
    const error=z.object({detail:z.string(),code:z.string().optional()}).safeParse(await response.json().catch(()=>undefined))
-   if(error.success&&error.data.code==='INSUFFICIENT_CREDIT') throw new ImageRequestRejected(AI_INSUFFICIENT_CREDIT_MESSAGE)
+   const credit=insufficientCreditFromBody(error.success?error.data:undefined)
+   if(credit) throw new ImageRequestRejected(credit.message,{cause:'INSUFFICIENT_CREDIT'})
    throw new ImageRequestRejected(error.success?error.data.detail:'요청을 처리하지 못했어요. 입력을 확인해 주세요.')
   }
   if(!response.ok)throw new Error('접수 실패')

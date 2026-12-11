@@ -1,6 +1,7 @@
 package ai.storyfork.content.preprocessing
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.fixture.ContentTestConfig
 import ai.storyfork.content.fixture.ContentTestDriver
@@ -14,6 +15,7 @@ import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.CreateWorkRequest
 import ai.storyfork.content.world.service.ManuscriptBuildService
 import ai.storyfork.content.world.service.ManuscriptBuildVersion
+import java.math.BigDecimal
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -21,8 +23,12 @@ import java.net.http.HttpResponse
 import java.util.UUID
 import javax.sql.DataSource
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.`when`
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.springframework.beans.factory.annotation.Autowired
@@ -52,6 +58,7 @@ class PreprocessingIntegrationTest {
     @LocalServerPort var port=0
     @MockitoBean lateinit var nicknames: CoreNicknameService
     @MockitoBean lateinit var ai: PreprocessingAiClient
+    @MockitoBean lateinit var credits: CoreCreditService
     @Autowired lateinit var works: WorkService
     @Autowired lateinit var driver: ContentTestDriver
     @Autowired lateinit var build: ManuscriptBuildService
@@ -63,6 +70,9 @@ class PreprocessingIntegrationTest {
     private val operations=mapOf("X-Operations-Service-Token" to "operations-test-service-token-at-least-32")
     private val internal=mapOf("X-Internal-Token" to "internal-test-service-token-at-least-32")
     private val tag=UUID.randomUUID().toString().take(8)
+    @BeforeEach fun stubCredits() {
+        `when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+    }
 
     /** 저장 회차(1화) 하나를 가진 작품이다. saveCurrent가 저장 버전(is_saved)을 남긴다. */
     private fun work(owner:String):String {

@@ -18,6 +18,7 @@ const OPERATION_LABEL: Record<string, string> = {
   'serial-choice': 'AI 자율 연재 · 다음 회차 선택지',
   'serial-summary': 'AI 자율 연재 · 회차 요약',
   'serial-sim': 'AI 자율 연재 · 시뮬레이션 미리보기',
+  'writing-proposal': 'AI 이어쓰기 제안',
   'operator-revoke': '운영자 회수',
 }
 /** 사용처 접두사를 화면 이름으로 바꿉니다. 모르는 접두사는 그대로, 없으면 빈 문자열입니다. */
