@@ -3,7 +3,6 @@
 호출자가 쓰던 라이브러리 이름은 여기서 다시 보낸다.
 """
 
-import json
 from collections.abc import Callable, Sequence
 from typing import Literal
 
@@ -12,14 +11,13 @@ from app.story_qa.models import Excerpt
 from app.novelbrain.models import RecallItem, RecallResult, WorldSnapshot, world_snapshot
 from novelbrain import core as _core
 from novelbrain.core import (  # noqa: F401 — 호출자·테스트 re-export
-    _MANUSCRIPTS, _RUN, _as_of, _bm25_build, _bm25_score, _covers, _documents, _fold, _graph,
+    SETTINGS_TRIMMED, _MANUSCRIPTS, _RUN, _as_of, _bm25_build, _bm25_score, _documents, _fold, _graph,
     _latest_manuscript, _mention_pattern, _paragraphs,
-    bm25_rank, episode_settings, filter_for_character, manuscript_passages, ppr, relation_text, rrf,
-    seed_cards, tokenize,
+    bm25_rank, episode_settings, filter_for_character, ppr, relation_text, rrf,
+    seed_cards, select_context, tokenize, word_passages,
 )
 
 CONTEXT_LIMIT = 60_000
-SETTINGS_TRIMMED = '세계관이 커서 요청과 관련된 설정 {count}개만 참고했어요.'
 SEARCH_FALLBACK = '원고 의미 검색을 쓸 수 없어 낱말 검색으로 찾았어요.'
 
 _UNSET = object()
@@ -102,12 +100,7 @@ def _recall(world: WorldSnapshot, character_id: str | None, episode: int, query:
 def _word_manuscripts(content_mcp, work_id: str, episode: int, query: str, tail: bool):
     raw = content_mcp.call('work_manuscript_read', {'id': work_id, 'episode': episode})
     rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
-    published = sum(1 for row in rows if isinstance(row.get('number'), int) and not isinstance(row.get('number'), bool) and 1 <= row['number'] <= episode)
-    passages = manuscript_passages(work_id, rows, episode, query)
-    anchor = _latest_manuscript(rows, episode) if tail else None  # ponytail: 끝 1,000자. 질문이 안 맞아도 기준 회차의 발행 원고는 남긴다.
-    if anchor is not None and not _covers(anchor, passages):
-        passages = [anchor, *passages]
-    return passages, published, anchor
+    return word_passages(work_id, rows, episode, query, tail)
 
 
 def _search_manuscripts(scope: dict, query: str, episode: int):
@@ -168,49 +161,10 @@ def context(work_id: str, episode: int, query: str, budget: int, world: dict | W
                 latest = _latest_manuscript(raw if isinstance(raw, list) else [], episode)
                 if latest is not None:
                     passages, anchor = [latest, *passages], latest
-    try:
-        snapshot = _as_of(world, episode) if isinstance(world, WorldSnapshot) else _as_of(world_snapshot(world, episode), episode) if isinstance(world, dict) else None
-    except ValueError:
-        raise
-    settings = episode_settings(snapshot, episode) if snapshot is not None else []
-
-    def size(chosen: list[dict], picked: list[dict]) -> int:
-        if measure is not None:
-            return len(measure(chosen, picked))
-        return len(json.dumps({'settings': chosen, 'excerpts': picked}, ensure_ascii=False, separators=(',', ':')))
-
-    if size(settings, []) <= budget:
-        chosen = (_core._by_relevance(snapshot, query, settings, encoder=_STORY_ENCODER)
-                  if rank_settings and settings else settings)
-        picked, trimmed = [], False
-        for item in passages:
-            if size(chosen, picked + [item]) > budget:
-                break
-            picked.append(item)
-    elif size([], []) > budget:
-        return None
-    else:
-        chosen, picked = [], []
-        for item in _ranked(snapshot, episode, query, settings, passages):
-            nxt = (chosen + [item], picked) if not item['ref'].startswith('manuscript:') else (chosen, picked + [item])
-            if size(*nxt) > budget:
-                break
-            chosen, picked = nxt
-        trimmed = True
-    if anchor is not None and not _covers(anchor, picked):
-        trial, narrowed, before = [anchor, *picked], chosen, len(chosen)
-        while len(trial) > 1 and size(narrowed, trial) > budget:
-            trial.pop()
-        while trial and size(narrowed, trial) > budget and narrowed:
-            narrowed = narrowed[:-1]
-        if trial and size(narrowed, trial) <= budget:
-            chosen, picked = narrowed, trial
-            trimmed = trimmed or len(chosen) < before
-    gaps = [SETTINGS_TRIMMED.format(count=len(chosen))] if trimmed else (
-        [SETTINGS_TRIMMED.format(count=len(chosen) + len(picked))] if passages and len(picked) < len(passages) else [])
-    if search_gap:
-        gaps = [search_gap, *gaps]
-    return chosen, picked, gaps, {'published': published, 'world': snapshot is not None}
+    snapshot = world if isinstance(world, WorldSnapshot) else world_snapshot(world, episode) if isinstance(world, dict) else None
+    return select_context(snapshot, episode, query, budget, passages, anchor, measure=measure,
+                          rank_settings=rank_settings, encoder=_STORY_ENCODER, search_gap=search_gap,
+                          published=published)
 
 
 def recall(world: WorldSnapshot, character_id: str | None, episode: int, query: str, stage: Literal[0, 1, 2, 3] = 3,

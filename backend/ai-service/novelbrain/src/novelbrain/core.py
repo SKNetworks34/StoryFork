@@ -625,3 +625,64 @@ def _latest_manuscript(rows: list, episode: int) -> dict | None:
 def _covers(anchor: dict, items: list[dict]) -> bool:
     return any(item.get('episode') == anchor['episode'] and (anchor['text'] in item.get('text', '') or item.get('text', '') in anchor['text'])
                for item in items)
+
+
+SETTINGS_TRIMMED = '세계관이 커서 요청과 관련된 설정 {count}개만 참고했어요.'
+
+
+def word_passages(work_id: str, rows: list, episode: int, query: str, tail: bool):
+    """발행 회차 목록(rows)에서 낱말 검색 발췌와 선택적 끝 1,000자(anchor)를 고른다. MCP 호출 없음."""
+    published = sum(1 for row in rows if isinstance(row, dict) and isinstance(row.get('number'), int)
+                    and not isinstance(row.get('number'), bool) and 1 <= row['number'] <= episode)
+    passages = manuscript_passages(work_id, rows, episode, query)
+    anchor = _latest_manuscript(rows, episode) if tail else None  # ponytail: 끝 1,000자. 질문이 안 맞아도 기준 회차의 발행 원고는 남긴다.
+    if anchor is not None and not _covers(anchor, passages):
+        passages = [anchor, *passages]
+    return passages, published, anchor
+
+
+def select_context(world: WorldSnapshot | None, episode: int, query: str, budget: int, passages: list[dict],
+                   anchor: dict | None, *, measure: Callable[[list[dict], list[dict]], str] | None = None,
+                   rank_settings: bool = False, encoder=None, search_gap: str | None = None,
+                   published: int = 0) -> tuple[list[dict], list[dict], list[str], dict] | None:
+    """설정·발췌를 예산 안에 고른다. `(설정, 발췌, gaps, {published, world})`. 외부 I/O 없음."""
+    snapshot = _as_of(world, episode) if world is not None else None
+    settings = episode_settings(snapshot, episode) if snapshot is not None else []
+
+    def size(chosen: list[dict], picked: list[dict]) -> int:
+        if measure is not None:
+            return len(measure(chosen, picked))
+        return len(json.dumps({'settings': chosen, 'excerpts': picked}, ensure_ascii=False, separators=(',', ':')))
+
+    if size(settings, []) <= budget:
+        chosen = (_by_relevance(snapshot, query, settings, encoder=encoder)
+                  if rank_settings and settings else settings)
+        picked, trimmed = [], False
+        for item in passages:
+            if size(chosen, picked + [item]) > budget:
+                break
+            picked.append(item)
+    elif size([], []) > budget:
+        return None
+    else:
+        chosen, picked = [], []
+        for item in _ranked(snapshot, episode, query, settings, passages, encoder=encoder):
+            nxt = (chosen + [item], picked) if not item['ref'].startswith('manuscript:') else (chosen, picked + [item])
+            if size(*nxt) > budget:
+                break
+            chosen, picked = nxt
+        trimmed = True
+    if anchor is not None and not _covers(anchor, picked):
+        trial, narrowed, before = [anchor, *picked], chosen, len(chosen)
+        while len(trial) > 1 and size(narrowed, trial) > budget:
+            trial.pop()
+        while trial and size(narrowed, trial) > budget and narrowed:
+            narrowed = narrowed[:-1]
+        if trial and size(narrowed, trial) <= budget:
+            chosen, picked = narrowed, trial
+            trimmed = trimmed or len(chosen) < before
+    gaps = [SETTINGS_TRIMMED.format(count=len(chosen))] if trimmed else (
+        [SETTINGS_TRIMMED.format(count=len(chosen) + len(picked))] if passages and len(picked) < len(passages) else [])
+    if search_gap:
+        gaps = [search_gap, *gaps]
+    return chosen, picked, gaps, {'published': published, 'world': snapshot is not None}
