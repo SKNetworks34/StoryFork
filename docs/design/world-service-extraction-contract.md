@@ -4,7 +4,7 @@
 
 고정 제약: 공개 API 경로·응답 유지 · 같은 PostgreSQL·`DATABASE_URL` 계열 · Flyway 이력 표로 소유 분리 · 분산 트랜잭션·새 브로커·새 production 의존성 금지 · AI 무변경 목표.
 
-상태: **계약 초안(문서만)**. 권장안은 사용자 확인 전.
+상태: **확정(2026-12-11 사용자 결정)**. D1~D10 권장안 확정, 열린 질문은 §12 답대로 확정. 구현 전 문서이며 코드는 아직 Content에 있다.
 
 ---
 
@@ -170,7 +170,7 @@
 
 ---
 
-## 8. 결정 초안 (제안 · 사용자 확인 대기)
+## 8. 결정 (확정 2026-12-11, D9는 §12 보정 적용)
 
 | # | 권장 | 이유 | 대안 |
 |---|---|---|---|
@@ -182,7 +182,7 @@
 | D6 공개 `stable/stillCurrent` | World `PublicWorldService` 내부 재시도 유지. 연결·발행 회차는 요청마다 Content basis API | 현행 최대 3회 재읽기 | Content가 공개 응답을 조립(비권장, hop 많음) |
 | D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/events`로 outbox. 실패 시 제한 롤백 또는 보상(현행 단일 Tx 대체) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
 | D8 MCP | **`/mcp` Content 단일.** 세계관 도구만 World 내부 API 위임 | AI·DEC-49 무변경 | World 별도 `/mcp`(AI 설정·도구 목록 분기) |
-| D9 내부 인증 | 패턴 재사용. Content→World: `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`. World→Content: `X-World-Service-Token`=`WORLD_CONTENT_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
+| D9 내부 인증 | 패턴 재사용(§12 보정). Content→World: `X-Content-Service-Token`=기존 `CONTENT_CORE_AUTH_TOKEN`. World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
 | D10 첨부 | `setting_attachment`·CardAttachment **Content**. Nginx에서 attachments만 Content로 | 첨부는 AttachmentService 재사용 | 첨부까지 World 이관(MinIO 클라이언트 복제) |
 
 타임아웃(제안): Content↔World 연결 1s · 읽기 3s(일반), draft/inherited/public detail 12s, manuscript load/build 75s. Core 닉네임과 동일 계열.
@@ -311,18 +311,22 @@
 
 ---
 
-## 12. 열린 질문
+## 12. 확정된 답 (2026-12-11 사용자 결정)
 
-1. world-service **포트 번호**(제안 8083)와 Compose 서비스명.
-2. `db/migration/world`가 지금 `content_schema_history` 전역 버전인 점을 world 이력으로 **어떻게 분리**할지(새 이력+baseline vs 공유 DB에서 leaf만 이동).
-3. 작품 하위 옛 설정집 경로(`/works/{id}/world`, `settings`, checkpoints)의 nginx 수신자: World 직접 vs Content 프록시.
-4. 카드 첨부 `/world-studios/…/attachments`를 World 호스트에서 Content로 **경로만 예외**할지, Content 프록시로 둘지.
-5. MinIO 첨부 클라이언트·표지 모더레이션을 World가 **복제**할지 Content storage 내부 API로 둘지.
-6. Core 닉네임: World→Core 직행(`CONTENT_CORE_AUTH_TOKEN` 유사 새 토큰) vs World→Content 대행.
-7. AI manuscript-build 콜백을 World로 바로 칠지 Content 프록시로 AI 설정을 고정할지(D5).
-8. 제한 변경 시 outbox enqueue 실패 보상(제한 롤백 vs 재시도 큐) — 분산 Tx 금지 하에서 허용 실패 모드.
-9. `WorkService` 작품 생성 시 만드는 옛 `world` 설정집 행을 계속 만들지(레거시).
-10. 운영 서비스가 World internal을 **직접** 호출하는 시점(동시 vs Content 임시 프록시).
+| # | 질문 | 결정 |
+|---|---|---|
+| 1 | 포트·Compose 이름 | 8083, `world-service`(골격 PR) |
+| 2 | 옛 설정집 SQL 이력 | `db/migration/world` SQL을 world-service로 **옮기고 새 이력 표**로 적용한다. Content 이력에서 빠지므로 개발·시연 DB는 **다시 적재(데이터 폐기 승인)**. baseline·repair 없음. WorldStudio SQL도 같은 원칙(world-service 소유 이력) |
+| 3 | 작품 하위 옛 설정집 경로 | **Content가 받아 world-service 내부 API로 프록시**(Nginx `/api/v1/works`는 그대로 Content) |
+| 4 | 카드 첨부 경로 | Nginx에서 `/api/v1/world-studios/{id}/cards/{cardId}/attachments`만 **Content로 예외 location**(D10) |
+| 5 | MinIO·모더레이션 | world-service가 **직접**(Content와 같은 S3 SDK·클라이언트 모양 복제, 새 의존성 없음) |
+| 6 | Core 닉네임 | world-service → Core **직행** |
+| 7 | AI 원고 구축 콜백 | world-service로 바로(D5). AI는 주소 env만 바꾼다 |
+| 8 | 제한 변경 알림 저장 실패 | **제한도 롤백**(현행 단일 Tx 결과 유지: World 제한 반영 → Content events 실패 시 World가 되돌리고 오류) |
+| 9 | 작품 생성 시 옛 설정집 행 | **계속 생성**(동작 보존, Content→World 내부 API) |
+| 10 | 운영→World | 이관 PR에서 운영 서비스가 world-service 내부 API를 **바로 호출**(Content 임시 프록시 없음) |
+
+**D9 보정(코디네이터, 기존 패턴 최소화):** 호출 서비스마다 토큰 하나. Content는 기존 `CONTENT_CORE_AUTH_TOKEN`을 `X-Content-Service-Token`으로 World에도 보낸다(World가 같은 값을 받음). World는 `WORLD_SERVICE_TOKEN`을 `X-World-Service-Token`으로 Core·Content에 보낸다(Core는 verify·닉네임 경로만 허용, 크레딧 제외). 운영은 기존 `X-Operations-Service-Token`, AI 콜백은 기존 `X-Internal-Token`.
 
 ---
 
