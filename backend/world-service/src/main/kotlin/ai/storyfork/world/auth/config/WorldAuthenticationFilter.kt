@@ -9,51 +9,51 @@ import org.springframework.http.HttpHeaders
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import org.springframework.web.filter.OncePerRequestFilter
 import tools.jackson.databind.json.JsonMapper
 
 const val OPERATOR_AUTHORITY = "ROLE_OPERATOR"
 
-/** 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다. Bearer 없으면 401. */
+/**
+ * 처리 중 요청이 운영자의 조회(GET·HEAD)면 true다. 운영자는 소유권 없이 열람만 하고 쓰기는 소유자만 한다.
+ */
+fun operatorReading(): Boolean {
+    val method = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.method
+    return (method == "GET" || method == "HEAD") &&
+        SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true
+}
+
+/** 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다. Bearer 없으면 익명으로 통과(인가에서 401). */
 class WorldAuthenticationFilter(
     private val service: CoreAuthVerificationService,
     private val mapper: JsonMapper,
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val authorization = request.getHeader(HttpHeaders.AUTHORIZATION)
-        if (authorization == null || !authorization.startsWith("Bearer", ignoreCase = true)) {
-            SecurityContextHolder.clearContext()
-            writeUnauthorized(response, "UNAUTHORIZED", "서버 인증이 필요합니다.")
-            return
+        if (authorization != null && authorization.startsWith("Bearer", ignoreCase = true)) {
+            val member = try {
+                service.verify(authorization)
+            } catch (error: CoreAuthException) {
+                SecurityContextHolder.clearContext()
+                response.status = error.status
+                response.contentType = "application/json"
+                response.characterEncoding = "UTF-8"
+                if (error.status == 401) response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
+                return
+            }
+            val context = SecurityContextHolder.createEmptyContext()
+            val authorities = if (member.operator) listOf(SimpleGrantedAuthority(OPERATOR_AUTHORITY)) else emptyList()
+            context.authentication = UsernamePasswordAuthenticationToken.authenticated(member.memberId.toString(), null, authorities)
+            SecurityContextHolder.setContext(context)
         }
-        val member = try {
-            service.verify(authorization)
-        } catch (error: CoreAuthException) {
-            SecurityContextHolder.clearContext()
-            response.status = error.status
-            response.contentType = "application/json"
-            response.characterEncoding = "UTF-8"
-            if (error.status == 401) response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-            mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
-            return
-        }
-        val context = SecurityContextHolder.createEmptyContext()
-        val authorities = if (member.operator) listOf(SimpleGrantedAuthority(OPERATOR_AUTHORITY)) else emptyList()
-        context.authentication = UsernamePasswordAuthenticationToken.authenticated(member.memberId.toString(), null, authorities)
-        SecurityContextHolder.setContext(context)
         try {
             chain.doFilter(request, response)
         } finally {
             SecurityContextHolder.clearContext()
         }
-    }
-
-    private fun writeUnauthorized(response: HttpServletResponse, code: String, detail: String) {
-        response.status = 401
-        response.contentType = "application/json"
-        response.characterEncoding = "UTF-8"
-        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-        mapper.writeValue(response.writer, VerificationErrorResponse(detail, code))
     }
 }
 

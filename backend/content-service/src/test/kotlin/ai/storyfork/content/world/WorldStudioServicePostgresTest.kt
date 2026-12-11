@@ -137,7 +137,6 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkLinkClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
 
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
@@ -425,7 +424,6 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkLinkClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
 
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
@@ -472,7 +470,6 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkLinkClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
 
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))
@@ -539,7 +536,6 @@ class WorldStudioServicePostgresTest {
                 org.mockito.Mockito.mock(ai.storyfork.content.attachment.client.AttachmentStorageClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
                 org.mockito.Mockito.mock(ai.storyfork.content.world.client.WorkLinkClient::class.java),
-                org.mockito.Mockito.mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java),
 
                 ai.storyfork.content.search.service.SearchCandidates(null),
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java))

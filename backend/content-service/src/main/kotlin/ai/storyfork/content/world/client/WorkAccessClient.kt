@@ -3,6 +3,7 @@ package ai.storyfork.content.world.client
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
 import ai.storyfork.content.work.service.dto.WorkAccessResult
+import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
 import java.util.UUID
 
 /**
@@ -19,4 +20,22 @@ interface WorkAccessClient {
     fun publishedEpisodes(id: String): PublishedEpisodeListResponse
     fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse
     fun existsByCodeAndActiveTrue(code: String): Boolean
+    /** 회차 번호 → 회차 id(원고 구축 스냅샷의 episodeId). */
+    fun episodeIds(workId: String): Map<Int, String>
+    /** 발행본 회차 본문·버전(원고 구축 업데이트 입력). */
+    fun publishedBuildEpisodes(workId: String): List<PublishedBuildEpisode>
+    /**
+     * [selected](회차 번호 → contentVersionId) 중 교체·재발행으로 고른 발행본만 남긴다.
+     * ManuscriptBuildSnapshot.replacements와 같은 판정이다.
+     */
+    fun replacementContentVersions(workId: String, selected: Map<Int, String>): Map<Int, String>
+    /** [workIds] 중 표지(회차 0 content_image)가 있는 작품 id. */
+    fun worksWithCover(workIds: Collection<String>): Set<String>
+    /**
+     * 원고 구축 스냅샷용 저장본을 한 트랜잭션에서 고정한다(list+episodeIds).
+     * World가 HTTP를 두 번 치지 않도록 한다.
+     */
+    fun manuscriptBuildSources(workId: String, owner: String): List<PublishedBuildEpisode>
+    /** 옛 설정집(WorldService) revision. 샘플 연결 전용. */
+    fun legacySettingRevision(workId: String, owner: String): Int
 }

@@ -55,8 +55,7 @@ SERVICE_PHASES = {
     'core': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'content': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'operations': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
-    # World skeleton: unit only until domain migration adds integration tests.
-    'world': ('./gradlew bootJar', './gradlew unitTest'),
+    'world': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'ai': ('uv lock --check', "pytest -m 'not integration'", 'pytest -m integration'),
 }
 
@@ -220,11 +219,10 @@ class SelectionTest(unittest.TestCase):
                 step = next(step for step in operations if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/operations-service", step)
         world = [step for step in workflow_steps(job) if "if: ${{ matrix.service == 'world' }}" in step]
-        for task in ("bootJar", "unitTest"):
+        for task in ("bootJar", "unitTest", "integrationTest"):
             with self.subTest(world_task=task):
                 step = next(step for step in world if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/world-service", step)
-        self.assertFalse(any("integrationTest" in step for step in world))
         self.assertIn("TEST_OPERATIONS_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test", job)
         self.assertIn("TEST_OPERATIONS_DATABASE_USER: content_test", job)
         self.assertIn('TEST_OPERATIONS_DATABASE_PASSWORD: ""', job)
@@ -619,7 +617,7 @@ class ComposeSplitTest(unittest.TestCase):
                          'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
-                         'WORLD_SERVICE_TOKEN', 'WEB_PORT'):
+                         'WORLD_SERVICE_TOKEN', 'CONTENT_WORLD_SERVICE_TOKEN', 'WEB_PORT'):
             self.assertIn('${' + variable + ':?', source)
         self.assertIn('AUTH_COOKIE_SECURE: "true"', source)
         self.assertIn('127.0.0.1:${WEB_PORT:?', source)
@@ -792,6 +790,18 @@ class ComposeSplitTest(unittest.TestCase):
                 required = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*):\?', read('infrastructure/' + name)))
                 self.assertEqual(set(), required - provided)
 
+    def test_system_job_supplies_every_required_local_compose_value(self):
+        # system compose up은 local 오버레이의 :? 필수값을 workflow/system env로 채운다(.env.example 빈 값은 제외).
+        workflow = read('.github/workflows/ci.yml')
+        top = workflow.split('\njobs:\n', 1)[0]
+        job = workflow.split('\n  system:\n', 1)[1].split('\n    steps:\n', 1)[0]
+        example = dict(line.split('=', 1) for line in read('.env.example').splitlines() if line and not line.startswith('#'))
+        provided = (set(re.findall(r'(?m)^ {2}([A-Z][A-Z0-9_]*):', top))
+                    | set(re.findall(r'(?m)^ {6}([A-Z][A-Z0-9_]*):', job))
+                    | {key for key, value in example.items() if value})
+        required = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*):\?', read('infrastructure/docker-compose.local.yaml')))
+        self.assertEqual(set(), required - provided)
+
     def test_example_lists_the_native_operations_settings_blank(self):
         example = dict(line.split('=', 1) for line in read('.env.example').splitlines() if line and not line.startswith('#'))
         for key in ('OPERATIONS_LANGFUSE_BASE_URL', 'OPERATIONS_AI_BASE_URL', 'OPERATIONS_RABBITMQ_HOST', 'OPERATIONS_RABBITMQ_PORT',
@@ -931,16 +941,14 @@ class ConfigurationTest(unittest.TestCase):
                     with self.subTest(service=service, test=source.name):
                         self.assertTrue(any(fnmatch.fnmatch("classes/" + source.stem + ".class", p) for p in patterns))
             self.assertIn("exclude integrationTestClasses", build)
-            # world-service는 아직 통합 테스트가 없어 integrationTest 태스크를 두지 않는다.
-            if service != "world-service":
-                self.assertIn("include integrationTestClasses", build)
+            self.assertIn("include integrationTestClasses", build)
 
     def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):
             self.assertEqual('[redacted] [redacted]', ci.redact('short-graph-secret short-db-secret'))
         workflow = (ci.ROOT / '.github/workflows/ci.yml').read_text()
         integration = workflow_jobs(workflow)['service']
-        self.assertIn("matrix.service == 'content' && 'neo4j:5.26.0-community'", integration)
+        self.assertIn("(matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community'", integration)
         self.assertIn('NEO4J_URI: bolt://127.0.0.1:7687', integration)
         self.assertIn('NEO4J_PASSWORD:', integration)
         self.assertIn('"$RUNNER_TEMP/neo4j.log"', integration)
@@ -988,6 +996,48 @@ class ConfigurationTest(unittest.TestCase):
             for forwarded in ['1.1.1.1', '']:
                 with self.subTest(route=route, forwarded=forwarded):
                     self.assertEqual('', key(route + '|' + forwarded))
+
+    def test_prod_world_shares_content_database_credentials_and_attachment_settings(self):
+        # world는 Content DB·첨부 저장소를 같이 쓴다. CONTENT_DATABASE_USER/PASSWORD 우선과 AWS_*·REGION을 content와 같게 둔다.
+        prod = read('infrastructure/docker-compose.prod.yaml')
+        world = service_block(prod, 'world-service')
+        content = service_block(prod, 'content-service')
+        for line in (
+            'DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}',
+            'DATABASE_PASSWORD: ${CONTENT_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}',
+            'ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}',
+            'AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}',
+            'AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}',
+        ):
+            self.assertIn(line, world)
+            self.assertIn(line, content)
+
+    def test_dev_world_minio_endpoint_matches_content(self):
+        # world와 content가 같은 MinIO를 쓰도록 기본값을 http://minio:9000으로 맞춘다.
+        dev = read('infrastructure/docker-compose.dev.yaml')
+        world = service_block(dev, 'world-service')
+        content = service_block(dev, 'content-service')
+        self.assertIn('ATTACHMENT_S3_ENDPOINT: http://minio:9000', content)
+        self.assertRegex(world, r'ATTACHMENT_S3_ENDPOINT: \$\{ATTACHMENT_S3_ENDPOINT:-http://minio:9000\}')
+
+    def test_world_waits_for_content_healthy_before_jpa_validate(self):
+        # world는 Flyway off·JPA validate라 Content 마이그레이션(healthy) 뒤에 기동한다.
+        health = 'GET /api/v1/health HTTP/1.0'
+        for path in (
+            'infrastructure/docker-compose.yaml',
+            'infrastructure/docker-compose.local.yaml',
+            'infrastructure/docker-compose.dev.yaml',
+            'infrastructure/docker-compose.prod.yaml',
+            'infrastructure/docker-compose.demo.yaml',
+        ):
+            text = read(path)
+            content = service_block(text, 'content-service')
+            world = service_block(text, 'world-service')
+            with self.subTest(compose=path):
+                self.assertIn('healthcheck:', content)
+                self.assertIn(health, content)
+                self.assertIn('8081', content)
+                self.assertIn('content-service:\n        condition: service_healthy', world)
 
     def test_world_studio_graph_public_routes_stay_content_owned(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:

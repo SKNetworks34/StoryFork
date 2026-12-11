@@ -9,6 +9,7 @@ import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.client.dto.ContentEventRequest
 import ai.storyfork.content.world.client.dto.ContentEventResponse
+import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
 import java.util.UUID
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -74,6 +75,34 @@ class WorldPortController(
     fun existsByCodeAndActiveTrue(@PathVariable code: String): ActiveGenreResponse =
         ActiveGenreResponse(access.existsByCodeAndActiveTrue(code))
 
+    @GetMapping("/works/{workId}/episode-ids")
+    fun episodeIds(@PathVariable workId: String): Map<Int, String> = access.episodeIds(workId)
+
+    @GetMapping("/works/{workId}/published-build-episodes")
+    fun publishedBuildEpisodes(@PathVariable workId: String): List<PublishedBuildEpisode> =
+        access.publishedBuildEpisodes(workId)
+
+    @PostMapping("/works/{workId}/replacement-versions")
+    fun replacementContentVersions(
+        @PathVariable workId: String,
+        @RequestBody selected: Map<Int, String>,
+    ): Map<Int, String> = access.replacementContentVersions(workId, selected)
+
+    @GetMapping("/works/with-cover")
+    fun worksWithCover(@RequestParam ids: List<String>): Set<String> = access.worksWithCover(ids)
+
+    @GetMapping("/works/{workId}/manuscript-build-sources")
+    fun manuscriptBuildSources(
+        @PathVariable workId: String,
+        @RequestParam owner: String,
+    ): List<PublishedBuildEpisode> = access.manuscriptBuildSources(workId, owner)
+
+    @GetMapping("/works/{workId}/legacy-setting-revision")
+    fun legacySettingRevision(
+        @PathVariable workId: String,
+        @RequestParam owner: String,
+    ): LegacyRevisionResponse = LegacyRevisionResponse(access.legacySettingRevision(workId, owner))
+
     @PostMapping("/events")
     fun save(@RequestBody request: ContentEventRequest): ResponseEntity<ContentEventResponse> {
         val saved = events.save(request)
@@ -83,4 +112,5 @@ class WorldPortController(
     data class WorldLinkBody(val worldId: UUID?)
     data class WorldStudioIdResponse(val worldId: UUID?)
     data class ActiveGenreResponse(val active: Boolean)
+    data class LegacyRevisionResponse(val revision: Int)
 }

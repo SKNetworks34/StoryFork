@@ -4,7 +4,6 @@ import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.client.dto.AttachmentObjectResult
 import ai.storyfork.content.attachment.domain.AttachmentFailure
-import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.auth.client.exception.CoreAuthException
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
@@ -52,13 +51,12 @@ class PublicWorldServiceTest {
     private val storage = mock(AttachmentStorageClient::class.java)
     private val access = mock(WorkAccessClient::class.java)
     private val links = mock(WorkLinkClient::class.java)
-    private val workImages = mock(ContentImageRepository::class.java)
     // 색인이 없는 경로(null)가 기본이다. Mockito 기본값은 빈 Set이라 그대로 두면 "색인이 아무것도 못 찾음"으로 읽힌다.
     private val search = mock(SearchCandidates::class.java) { null }
     private val manager = mock(PlatformTransactionManager::class.java).also {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
-    private val service = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, access, links, workImages, search, manager)
+    private val service = PublicWorldService(worlds, revisions, revisionCards, cardVersions, images, states, expandedSeeds, graph, nicknames, storage, access, links, search, manager)
     private val published = Instant.parse("2026-11-11T01:02:03Z")
 
     /**
@@ -453,7 +451,7 @@ class PublicWorldServiceTest {
         listOf(hidden.id, draftOnly.id, UUID.randomUUID()).forEach {
             assertEquals(404, assertThrows(ContentFailure::class.java) { service.detail(it) }.status)
         }
-        verifyNoInteractions(graph, nicknames, cardVersions, access, workImages)
+        verifyNoInteractions(graph, nicknames, cardVersions, access)
     }
 
     private fun assertCardsWithoutRelations(s: Seed) {
@@ -553,7 +551,6 @@ class PublicWorldServiceTest {
         // 연결이 없으면 연결 조회(findAll)만 하고 작품 접근·발행 회차는 읽지 않는다. 연결된 소설의 정보(linkedWork)는 상세에만 싣는다(#329).
         verify(links, atLeastOnce()).linkedWorkIds(anyCollection())
         verifyNoMoreInteractions(access)
-        verifyNoInteractions(workImages)
     }
 
     @Test fun `list hides a world whose current revision is not sealed like detail does and asks Core only for the shown authors`() {
@@ -606,11 +603,11 @@ class PublicWorldServiceTest {
         val workId = UUID.randomUUID().toString()
         `when`(links.linkedWorkIds(listOf(seed.id))).thenReturn(mapOf(seed.id to workId))
         `when`(access.get(workId)).thenReturn(WorkAccessResult(workId, owner, "연결된 소설", "", 1, "legacy-world", visibility, false, false, null, restricted, deleted))
-        `when`(workImages.countByWorkIdAndEpisodeNo(workId, 0)).thenReturn(if (cover) 1L else 0L)
         `when`(access.publishedEpisodes(workId)).thenReturn(PublishedEpisodeListResponse(published.map { PublishedEpisodeResponse(it, 1, "v${it}", "${it}화", "본문", restricted = it in restrictedEpisodes) }))
         // 공개 목록은 연결된 소설의 마지막 발행 회차를 쿼리로 센다(공개 작품만 행이 있고 운영이 제한한 회차는 세지 않는다, WorkRepository.lastPublishedOfPublicWorks와 같은 규칙).
         `when`(access.lastPublishedOfPublicWorks(listOf(workId))).thenReturn(
             if (visibility == "public" && !restricted && !deleted) mapOf(workId to (published.filter { it !in restrictedEpisodes }.maxOrNull() ?: 0)) else emptyMap())
+        `when`(access.worksWithCover(listOf(workId))).thenReturn(if (cover) setOf(workId) else emptySet())
         return workId
     }
 
@@ -654,7 +651,6 @@ class PublicWorldServiceTest {
             verify(nicknames).nicknames(listOf(s.owner.toString()))
         }
         verifyNoMoreInteractions(nicknames)
-        verifyNoInteractions(workImages)
     }
 
     @Test fun `a restricted last episode does not count as published so the basis episode stays at the last readable one`() {
@@ -678,7 +674,6 @@ class PublicWorldServiceTest {
         verifyNoMoreInteractions(nicknames)
         verify(links, atLeastOnce()).linkedWorkIds(anyCollection())
         verifyNoMoreInteractions(access)
-        verifyNoInteractions(workImages)
     }
 
     @Test fun `hasCover tells the list and the detail whether a cover is stored`() {
@@ -745,7 +740,6 @@ class PublicWorldServiceTest {
         verify(links, times(2)).linkedWorkIds(anyCollection())
         verify(access, times(1)).lastPublishedOfPublicWorks(anyCollection())
         verifyNoMoreInteractions(access)
-        verifyNoInteractions(workImages)
     }
 
     // --- 카드의 확정 버전과 연결 여부를 다른 시점에 읽어도 한 시점의 조합만 쓴다(CodeRabbit major): 응답 직전에 다시 읽어 바뀌었으면 처음부터 다시 읽는다 ---
