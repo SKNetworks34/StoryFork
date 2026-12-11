@@ -925,6 +925,7 @@ local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core와 Content DB�
 | V50 | `work` | 대표 항목 `primary_aspect`, 이력 `comment_feedback_version_history` |
 | V51 | `work` | 숨김·소프트 삭제 댓글의 분석 이력 보관 |
 | V52 | `work` | 다중 항목 결과 스냅샷 `comment_feedback_multi_result`와 현재 결과 포인터 |
+| V53 | `work` | `content_event_outbox.idempotency_key`(nullable UNIQUE partial index, World→Content 알림 멱등) |
 
 - 작성자·제보자·제안자·소식 작성자 표시명은 어떤 표에도 저장하지 않고 Core 닉네임으로 채웁니다.
 - 결번: V24(V25가 먼저 공유 DB에 적용됐고 `outOfOrder`를 쓰지 않으므로 채우지 않음), V32~V35. 새 SQL은 다음 번호를 씁니다.
