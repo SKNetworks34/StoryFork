@@ -11,7 +11,10 @@ const PRODUCTS: CreditProduct[] = [
 /** `--mode mockup` 대역: 모의 결제 주문을 쌓고 같은 mockDb 잔액에 더한다. */
 export class InMemoryCreditPurchaseRepository implements CreditPurchaseRepository {
   private orders: CreditPurchase[] = []
-  constructor(private readonly db: MockDb) {}
+  private readonly db: MockDb
+  constructor(db: MockDb) {
+    this.db = db
+  }
 
   async products() { return PRODUCTS }
   async list() { return [...this.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }
