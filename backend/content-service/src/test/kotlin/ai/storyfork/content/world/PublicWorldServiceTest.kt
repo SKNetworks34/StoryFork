@@ -548,9 +548,10 @@ class PublicWorldServiceTest {
             PublicWorldSummaryResponse(y.id, "둘", "둘 설명", null, "탈퇴한 회원", 4, null, "2026-11-11T01:02:03Z"),
         ), 0, 24, 30), page)
         verify(nicknames, times(1)).nicknames(listOf(x.owner.toString(), y.owner.toString()))
-        verify(access, never()).get(org.mockito.ArgumentMatchers.anyString())
-        verify(access, never()).publishedEpisodes(org.mockito.ArgumentMatchers.anyString())
-        verifyNoInteractions(workImages) // 연결이 없으면 작품 접근·발행 회차는 읽지 않는다. 연결 조회(findAll)는 한다.
+        // 연결이 없으면 연결 조회(findAll)만 하고 작품 접근·발행 회차는 읽지 않는다. 연결된 소설의 정보(linkedWork)는 상세에만 싣는다(#329).
+        verify(access, atLeastOnce()).findAllByWorldStudioIdIn(anyCollection())
+        verifyNoMoreInteractions(access)
+        verifyNoInteractions(workImages)
     }
 
     @Test fun `list hides a world whose current revision is not sealed like detail does and asks Core only for the shown authors`() {
@@ -673,8 +674,8 @@ class PublicWorldServiceTest {
         assertNull(service.detail(s.id).linkedWork)
         verify(nicknames, times(1)).nicknames(listOf(s.owner.toString()))
         verifyNoMoreInteractions(nicknames)
-        verify(access, never()).get(org.mockito.ArgumentMatchers.anyString())
-        verify(access, never()).publishedEpisodes(org.mockito.ArgumentMatchers.anyString())
+        verify(access, atLeastOnce()).findAllByWorldStudioIdIn(anyCollection())
+        verifyNoMoreInteractions(access)
         verifyNoInteractions(workImages)
     }
 
@@ -741,6 +742,7 @@ class PublicWorldServiceTest {
         // 세계관이 몇 개든 연결 작품 조회 한 번(+ 응답 직전 연결 확인 한 번)과 공개 작품의 발행 회차 조회 한 번뿐이다. 작품 접근·발행 회차(본문 포함)를 세계관마다 읽지 않는다.
         verify(access, times(2)).findAllByWorldStudioIdIn(anyCollection())
         verify(access, times(1)).lastPublishedOfPublicWorks(anyCollection())
+        verifyNoMoreInteractions(access)
         verifyNoInteractions(workImages)
     }
 
