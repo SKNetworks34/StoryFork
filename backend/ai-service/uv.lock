@@ -1929,6 +1929,23 @@ wheels = [
 ]
 
 [[package]]
+name = "novelbrain"
+version = "0.1.0"
+source = { editable = "novelbrain" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", marker = "extra == 'e5'", specifier = ">=2.2,<3" },
+    { name = "onnxruntime", marker = "extra == 'e5'", specifier = ">=1.29,<2" },
+    { name = "pydantic", specifier = ">=2.12.2,<3.0.0" },
+    { name = "tokenizers", marker = "extra == 'e5'", specifier = ">=0.22,<1" },
+]
+provides-extras = ["e5"]
+
+[[package]]
 name = "numpy"
 version = "2.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -3760,6 +3777,7 @@ dependencies = [
     { name = "langfuse" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-postgres" },
+    { name = "novelbrain" },
     { name = "openai" },
     { name = "openai-agents" },
     { name = "pillow" },
@@ -3799,6 +3817,7 @@ requires-dist = [
     { name = "langfuse", specifier = ">=4.18,<5" },
     { name = "langgraph", specifier = ">=1.0,<2" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=3,<4" },
+    { name = "novelbrain", editable = "novelbrain" },
     { name = "numpy", marker = "extra == 'manuscript'", specifier = ">=2.2,<3" },
     { name = "onnxruntime", marker = "extra == 'manuscript'", specifier = ">=1.29,<2" },
     { name = "openai", specifier = ">=3.1.0,<4.0.0" },

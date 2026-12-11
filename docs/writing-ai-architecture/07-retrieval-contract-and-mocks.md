@@ -157,7 +157,7 @@ AI가 DB에 직접 접속하지 않고 Content API를 호출하는 방식이다.
 
 동작:
 
-- 공용 함수: 세계관 읽기는 `content_mcp.linked_world(workId, episode)`, 거르기는 `novelbrain.service.episode_settings`다. Review와 Q&A가 같은 함수를 쓴다. 거르기는 독자 공개 회차(`revealFromEpisode`)가 근거 회차 이하인 카드, 그 회차까지의 인물 기억, 양 끝 카드가 모두 남은 관계만 남긴다.
+- 공용 함수: 세계관 읽기는 `content_mcp.linked_world(workId, episode)`, 거르기는 `novelbrain.episode_settings`(라이브러리)·어댑터 `app.novelbrain.service` 재노출이다. 작가용 예산 선택은 라이브러리 `select_context`이고 MCP·검색은 어댑터 `context`에 남는다. Review와 Q&A가 같은 거르기를 쓴다. 거르기는 독자 공개 회차(`revealFromEpisode`)가 근거 회차 이하인 카드, 그 회차까지의 인물 기억, 양 끝 카드가 모두 남은 관계만 남긴다.
 - 근거 회차는 `target.baseEpisode`, 없으면 `target.episode`다. 관계는 그 회차 시점이다(DEC-51). `target`이 없으면 Q&A 단계가 실패한다.
 - 발췌 id는 `card:<id>`·`relation:<id>`, kind는 `setting`·`relationship`, episode는 근거 회차다. 지시문은 설정·관계 발췌를 기준 회차 시점의 세계관으로 다룬다(작품 Q&A 화면을 지운 뒤 현재 관계 `relationship:` 발췌가 모델에 갈 경로는 없다, #525).
 - `ask_story_qa`는 `context(rank_settings=True)`로 설정·관계를 질문과의 E5 코사인 순(DEC-63)으로 받고, `_qa_excerpts`가 원고 발췌 8건(받은 순서 그대로) 뒤에 그 순서 그대로 붙여 발췌 16건까지 보낸다. 인용은 2,000자까지다. 그래서 Q&A 입력 한도를 발췌 16건·인용 2,000자로 넓혔다. Content가 보내는 원고·설정 발췌는 계속 256자·8건 이하다.

@@ -1,75 +1,20 @@
-"""NovelBrain 계약: 세계관 스냅샷(Content MCP `world_studio_read` 응답에서 변환)과 `recall` 결과.
+"""NovelBrain StoryFork 어댑터 모델: Content MCP 응답 → 스냅샷 변환(카드 링크 제거·DEC-47 memory).
 
-계약 문서: docs/design/character-simulation-contract.md. 카드·관계·인물 문서·회차별 기억의 출처 필드는
-`semanticMetadata.characterDocs{soul, goal, episodes}`와 `semanticMetadata.revealFromEpisode`이며 화면 매핑과 같은 규칙으로 읽는다.
-DEC-47 이전에 저장한 문서의 `memory`(옛 MEMORY.md)는 읽을 때 `episodes[0]`(00회차) 앞에 이어 붙여 옮기므로 카드에는 없다.
+순수 모델은 `novelbrain.models`에 있다. 호출자가 쓰던 이름은 여기서 다시 보낸다.
 """
 
 import re
-from typing import Literal
-
-from pydantic import BaseModel
 
 from app.card_links import strip_card_links
+from novelbrain.models import (  # noqa: F401 — 호출자 re-export
+    Card, Gap, RecallItem, RecallResult, Relation, WorldSnapshot,
+)
 
 # `episodes`의 키: 0 이상의 정수를 군더더기 없이 쓴 글자(`03`·`1.5`·`-1`은 아니다). 화면의 `isEpisodeKey`와 같다.
 _EPISODE_KEY = re.compile(r'0|[1-9][0-9]*')
 _DIRECTIONS = ('directed', 'symmetric')
 # 관계 유형: 구조·감정과, 같은 사람의 다른 이름 카드(source)에서 본체 카드(target)로 잇는 「동일 인물」(#485). 그 밖의 값은 모르는 유형(None)이다.
 _CATEGORIES = ('structural', 'emotional', 'identity')
-
-
-class Card(BaseModel):
-    """세계관 카드. `text`는 카드 본문이고 인물 카드에서는 IDENTITY.md다. soul·goal·episodes는 인물 카드에만 있다."""
-    id: str
-    cardType: str
-    title: str
-    text: str
-    soul: str = ''
-    goal: str = ''
-    episodes: dict[int, str] = {}
-    revealFromEpisode: int | None = None
-
-
-class Relation(BaseModel):
-    """기준 회차 시점의 관계 하나. 끝점은 카드 id다. `denied`는 '그런 관계가 아님'을 작가가 적은 부정 관계다."""
-    id: str
-    source: str
-    target: str
-    label: str
-    category: Literal['structural', 'emotional', 'identity'] | None = None
-    direction: Literal['directed', 'symmetric'] | None = None
-    polarity: Literal['asserted', 'denied'] = 'asserted'
-    body: str = ''
-
-
-class WorldSnapshot(BaseModel):
-    """한 세계관의 카드와 `episode`화 시점의 관계 목록."""
-    worldId: str
-    episode: int
-    cards: list[Card]
-    relations: list[Relation]
-
-
-class RecallItem(BaseModel):
-    """찾은 근거 하나. ref 형식은 service 모듈 설명을 본다. source는 처음 찾은 방식이다."""
-    ref: str
-    source: Literal['graph', 'manuscript', 'bm25']
-    text: str
-    rank: int
-    score: float
-
-
-class Gap(BaseModel):
-    """인물이 아는지 확인할 수 없어 결과에서 뺀 항목. 사실로 채우지 않는다."""
-    ref: str
-    reason: str
-
-
-class RecallResult(BaseModel):
-    items: list[RecallItem]
-    gaps: list[Gap]
-    stage: Literal[0, 1, 2, 3]
 
 
 def _reveal(value) -> int | None:

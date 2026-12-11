@@ -5,6 +5,7 @@
 ## 한눈에 보기
 
 작가가 등록한 회차 원고에서 사건·인물·설정을 뽑아 연결 세계관 **초안**과 회차별 상태로 적재하는 백그라운드 작업 계약이다.
+순수 추출·정체·구조화는 라이브러리 `novelbrain.extraction`, StoryFork 어댑터·agent는 `backend/ai-service/app/manuscript_extraction/`이다.
 작가는 시작할 때 한 번 승인하고, 적재된 카드는 작가 전용으로 시작해 기존 화면에서 고친다. 확정 버전·독자 공개·발행은 별도다.
 
 | 항목 | 내용 |
@@ -101,6 +102,8 @@ flowchart LR
 | 7. 업데이트의 AI 판단 맞춤 (#952) | 발행 회차 업데이트는 글자 맞춤(정책 1)이 못 잡은 **인물** 요청 카드만 AI에게 기존 인물 카드와 같은 사람인지 묻는다(성+이름·직함·애칭은 코드로 가릴 수 없다). 새 단계 없이 위 **정체 정리 호출을 재사용**하고, 기존 인물은 이름·별칭만(본문·기억·UUID 없이) 입력에 더한다. AI는 같은 링크 형식으로 `identity.knownLinks[]`에 같은 인물·작가 확인·다른 인물 판단과 원문 인용을 낼 뿐이고, **Content가 인용을 새 회차 원문과 글자 대조로 검증**해 후보가 하나이고 같은 사건·관계에 함께 나오지 않을 때만 기존 카드에 맞춘다(인물 기억만 더한다). 그 밖은 새 카드 + `needsReview`, AI 호출 실패는 작업 실패다. 규칙의 요청·응답·검증은 [맞춤 규칙](initial-build-storage-contract.md#발행-회차로-세계관-업데이트-2026-11-22-사용자-결정). 최초 구축은 쓰지 않는다(이름이 다른 같은 인물은 DEC-53대로 「동일 인물」 후보). 한계: 두 호칭이 한 문장에 각각 나오지 않아 인용을 만들 수 없으면(고전의 이름 카드와 직함 카드, '김치삼은 …'만 있는 성+이름 등) 맞추지 못하고 확인 필요가 된다 |
 
 표기 계약(AI `organize`와 Content 검증기가 글자 그대로 같아야 한다): 카드 본문·문서 줄은 `<표지> <인용>`이고 표지는 사건 `[사건]`, 묘사 `[묘사]`, 사실 `[사실]`, 규칙 `[규칙]`, 계획 `[계획]`, 목표 `[목표]`, 추측 `[추측]`이다. 사건 카드 제목은 `{n}화 · {인용 앞 24 코드포인트}`(코드포인트 기준, UTF-16 단위로 자르지 않는다)이고 본문은 `발생: N화 / 참여: 이름들` 줄과 `[사건] <인용>` 줄이다. 관계는 label이 관계명이고 설명(body)이 근거 인용이다. 모델이 내는 관계 변화 값은 `started`·`ended`뿐이고 `fromEpisode`(현재 회차)와 `ended`는 프로그램이 채운다. Content 적재는 이미 이어진 관계의 재시작과 시작이 기록되지 않은 종료를 싣지 않는다(적재를 거절하지 않는다).
+
+발행 회차 업데이트의 카드 맞춤·known 검증·기억 추가·관계 시간 정리의 **Python판**은 라이브러리 `novelbrain.extraction.merge`(`known_matches`·`merge_update`)에 있다. StoryFork Content는 계속 Kotlin(`ManuscriptBuildMapper`·`ManuscriptStructureVerifier.knownMatches`)이 정본이며, 규칙을 바꾸면 Kotlin·Python·fixture(`content-service` `initial-build/ai-result-known.json`과 `novelbrain/tests/extraction/fixtures/` 복사본)를 같은 커밋에서 바꾼다. 저장·UUID·재발행 교체 후보는 이 모듈에 없다.
 
 ## 관련
 

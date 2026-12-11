@@ -1,7 +1,7 @@
 """DEC-47 적재 문서는 SOUL·GOAL·회차 기억만 받는다."""
 import pytest
 from pydantic import ValidationError
-from app.manuscript_extraction.models import Card, CharacterDocs, ExtractedRelation, ProposedRelation
+from novelbrain.extraction.models import Card, CharacterDocs, ExtractedRelation, ProposedRelation
 
 
 def test_initial_load_carries_first_appearance_without_reader_disclosure():
