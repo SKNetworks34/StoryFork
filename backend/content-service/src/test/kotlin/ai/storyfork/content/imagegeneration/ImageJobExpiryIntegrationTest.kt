@@ -1,5 +1,8 @@
 package ai.storyfork.content.imagegeneration
 
+import ai.storyfork.content.auth.service.CoreCreditService
+import java.math.BigDecimal
+
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.imagegeneration.client.ImageJobClient
 import ai.storyfork.content.imagegeneration.entity.ImageJob
@@ -45,8 +48,9 @@ class ImageJobExpiryIntegrationTest {
      }
      selected
     }.`when`(jobs).findAllByStatusInAndUpdatedAtBefore(anyCollection(),any(Instant::class.java) ?: Instant.EPOCH)
+    val credits=mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") }
     val service=ImageJobService(jobs,mock(ImageJobClient::class.java),mock(AttachmentStorageClient::class.java),
-     mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),JsonMapper.builder().build(),tx,mock(ImageReferences::class.java))
+     mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),JsonMapper.builder().build(),tx,mock(ImageReferences::class.java),credits)
 
     service.expire()
 

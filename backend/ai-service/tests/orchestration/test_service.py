@@ -212,6 +212,24 @@ def test_stream_without_execution_ends_with_done_status(monkeypatch):
     assert events[-1][1]['status'] == 'clarify'
 
 
+def test_credit_limit_puts_middleware_credits_on_the_done_event(monkeypatch):
+    """creditLimit이 있으면 요청 전체에 CreditMiddleware를 두고 완료 이벤트에 credits를 싣는다(#9)."""
+    from app import agent_runtime
+    from app.orchestration.errors import OrchestrationFailure
+
+    fake_agents(monkeypatch, plan(status='clarify'))
+    credit = agent_runtime.CreditMiddleware(5, OrchestrationFailure)
+    credit.record(1000, 500)  # 1.5 크레딧
+    monkeypatch.setattr(agent_runtime, 'CreditMiddleware', lambda limit, failure: credit)
+    events = stream(creditLimit=5)
+    assert events[-1][0] == 'done'
+    assert events[-1][1]['credits'] == credit.credits
+    credit.record(4000, 0)  # 상한 초과 → 다음 호출 전 gate가 402
+    with pytest.raises(OrchestrationFailure) as error:
+        credit.gate()
+    assert (error.value.status, error.value.code) == (402, 'CREDIT_LIMIT_EXCEEDED')
+
+
 def test_stream_router_failure_is_an_error_event(monkeypatch):
     fake_agents(monkeypatch, plan('story_context'), fail={'judge': IntentFailure()})
     assert stream() == [('error', {'message': '요청 분류에 실패했습니다.'})]

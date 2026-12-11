@@ -3,6 +3,7 @@ import re
 from hashlib import sha256
 
 from pydantic import ValidationError
+from app import agent_runtime
 from app.initial_world import agent
 from app.initial_world.errors import ExtractionFailure
 from app.initial_world.models import Input, Output, ProposedOutput
@@ -57,9 +58,18 @@ def checked_output(data: Input, proposed: ProposedOutput) -> Output:
 
 
 def extract(data: Input) -> Output:
-    """모델 제안을 받아 원문 근거·기존 ID를 검증한 후보만 반환한다."""
-    proposed = agent.propose(data)
+    """모델 제안을 받아 원문 근거·기존 ID를 검증한 후보만 반환한다. creditLimit이 있으면 사용량을 센다(#9)."""
+    # ExtractionFailure(code, status)라 CreditMiddleware 실패 타입으로 쓸 수 없어 WritingFailure 형태로 감싼다.
+    class _Limit(Exception):
+        def __init__(self, status: int, message: str):
+            self.status = status
+    credit = agent_runtime.CreditMiddleware(data.creditLimit, _Limit) if data.creditLimit is not None else None
     try:
-        return checked_output(data, proposed)
+        proposed = agent.propose(data, credit=credit)
+    except _Limit:
+        raise ExtractionFailure('CREDIT_LIMIT_EXCEEDED', 402) from None
+    try:
+        result = checked_output(data, proposed)
     except (ValidationError, UnicodeError):
         raise ExtractionFailure('INVALID_MODEL_OUTPUT') from None
+    return result.model_copy(update={'credits': credit.credits}) if credit is not None else result

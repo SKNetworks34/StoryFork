@@ -1,5 +1,8 @@
 package ai.storyfork.content.world
 
+import ai.storyfork.content.auth.service.CoreCreditService
+import java.math.BigDecimal
+
 import ai.storyfork.content.world.client.InitialWorldExtractionClient
 import ai.storyfork.content.world.controller.InitialWorldAnalysisController
 import ai.storyfork.content.world.domain.*
@@ -225,7 +228,7 @@ class InitialWorldAnalysisPostgresTest {
                 val wrapped=InitialWorldAnalysisService(ctx.getBean(WorldStudioService::class.java),ctx.getBean(StudioWorldRepository::class.java),
                     ctx.getBean(WorldDraftRepository::class.java),ctx.getBean(WorldRelationshipStateRepository::class.java),
                     ctx.getBean(InitialWorldAnalysisRepository::class.java),ctx.getBean(InitialWorldCandidateRepository::class.java),
-                    stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),manager,clock)
+                    stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),org.mockito.Mockito.mock(CoreCreditService::class.java).also { org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") },manager,clock)
                 stub.action={ i -> loseAck.set(true);200 to output(i) }
                 val request=InitialWorldAnalysisRequest("lost-ack",saved.draftRevision)
                 val completed=wrapped.analyze(saved.worldId,actor,request)
@@ -321,7 +324,7 @@ class InitialWorldAnalysisPostgresTest {
             val wrapped=InitialWorldAnalysisService(ctx.getBean(WorldStudioService::class.java),ctx.getBean(StudioWorldRepository::class.java),
                 ctx.getBean(WorldDraftRepository::class.java),ctx.getBean(WorldRelationshipStateRepository::class.java),
                 ctx.getBean(InitialWorldAnalysisRepository::class.java),ctx.getBean(InitialWorldCandidateRepository::class.java),
-                stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),manager,Clock.systemUTC())
+                stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),org.mockito.Mockito.mock(CoreCreditService::class.java).also { org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") },manager,Clock.systemUTC())
             val lost=InitialWorldDecisionRequest("lost-review-reply",3,"hold",null,"")
             assertThrows(org.springframework.transaction.TransactionException::class.java) { wrapped.decide(world.worldId,actor,analysis.analysisId,id,lost) }
             assertEquals(4L,service.decide(world.worldId,actor,analysis.analysisId,id,lost).sequence)

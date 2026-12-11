@@ -7,8 +7,10 @@ import tools.jackson.databind.MapperFeature
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 
+import java.math.BigDecimal
+
 /** AI 검토 응답에서 쓰는 부분. `reviewedCards` 같은 나머지 필드는 읽지 않는다(아는 필드만 다시 만들어 내보내므로 안전하다). */
-data class WorldReviewAiOutput(val findings: List<WorldReviewFinding>, val model: String)
+data class WorldReviewAiOutput(val findings: List<WorldReviewFinding>, val model: String, val credits: BigDecimal? = null)
 
 /**
  * AI가 돌려준 검토를 믿지 않고 Content가 보낸 카드와 다시 대조한다(docs/design/world-review-contract.md).

@@ -23,7 +23,8 @@ def review(data: WorldReviewRequest, x_internal_token: str = Header(default=''),
         with tracing.request('world_review', user_id=tracing.member_id(x_user_authorization)):
             return service.review(data)
     except WorldReviewFailure as error:
-        raise HTTPException(error.status, str(error)) from None
+        detail = {'detail': str(error), 'code': error.code} if getattr(error, 'code', None) else str(error)
+        raise HTTPException(error.status, detail) from None
 
 
 @router.post('/internal/v1/world-reviews/fill')
@@ -37,4 +38,5 @@ def fill(data: FillRequest, x_internal_token: str = Header(default=''), x_user_a
         with tracing.request('world_review', user_id=tracing.member_id(x_user_authorization)):
             return service.fill(data)
     except WorldReviewFailure as error:
-        raise HTTPException(error.status, str(error)) from None
+        detail = {'detail': str(error), 'code': error.code} if getattr(error, 'code', None) else str(error)
+        raise HTTPException(error.status, detail) from None

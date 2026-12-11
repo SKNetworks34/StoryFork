@@ -1,6 +1,7 @@
 package ai.storyfork.content.work
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse
@@ -14,7 +15,9 @@ import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.WorkTagSuggestionService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.work.service.dto.WorkTagSuggestionResponse
+import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
@@ -22,6 +25,8 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.startsWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.Mockito.*
@@ -34,7 +39,13 @@ class WorkTagSuggestionServiceTest {
     @Mock lateinit var publications: PublicationService
     @Mock lateinit var client: WorkTagSuggestionClient
     @Mock lateinit var genres: GenreRepository
+    @Mock lateinit var credits: CoreCreditService
     @InjectMocks lateinit var service: WorkTagSuggestionService
+
+    @BeforeEach
+    fun creditHold() {
+        lenient().`when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+    }
 
     private val work = WorkAccessResult("w", "owner", "메밀꽃 필 무렵", "장돌뱅이 이야기", 4, "world", "private", false, false, null)
     private fun episode(number: Int, inherited: Boolean = false, body: String = "본문 $number") =
@@ -115,6 +126,38 @@ class WorkTagSuggestionServiceTest {
         `when`(client.suggest(anyInput())).thenThrow(WorkTagSuggestionCallFailure(code))
         val failure = assertThrows(ContentFailure::class.java) { service.suggest("w", "owner") }
         assertEquals(status to code, failure.status to failure.code)
+    }
+
+    @Test
+    fun `추천 성공은 예약 뒤 확정 크레딧으로 정산한다`() {
+        published(episode(1))
+        activeGenres()
+        `when`(client.suggest(anyInput())).thenReturn(WorkTagSuggestionOutput("work-tags.v1", listOf("고전"), listOf("메밀"), BigDecimal("1.25")))
+        service.suggest("w", "owner")
+        verify(credits).reserve(eq("owner") ?: "", startsWith("tag-suggestion:") ?: "", eq(WorkTagSuggestionService.TAG_SUGGESTION_CREDIT_LIMIT) ?: BigDecimal.ONE)
+        verify(credits).settle(eq("owner") ?: "", startsWith("tag-suggestion:") ?: "", eq(BigDecimal("1.25")) ?: BigDecimal.ZERO)
+        verify(credits, never()).release(anyString(), anyString())
+    }
+
+    @Test
+    fun `잔액 부족이면 AI를 부르지 않는다`() {
+        published(episode(1))
+        activeGenres()
+        `when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE))
+            .thenThrow(ContentFailure(409, "크레딧이 부족합니다.", "INSUFFICIENT_CREDIT"))
+        val failure = assertThrows(ContentFailure::class.java) { service.suggest("w", "owner") }
+        assertEquals("INSUFFICIENT_CREDIT", failure.code)
+        verifyNoInteractions(client)
+    }
+
+    @Test
+    fun `AI 실패는 예약을 해제한다`() {
+        published(episode(1))
+        activeGenres()
+        `when`(client.suggest(anyInput())).thenThrow(WorkTagSuggestionCallFailure("AI_TIMEOUT"))
+        assertThrows(ContentFailure::class.java) { service.suggest("w", "owner") }
+        verify(credits).release(eq("owner") ?: "", startsWith("tag-suggestion:") ?: "")
+        verify(credits, never()).settle(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ZERO)
     }
 
     @Test

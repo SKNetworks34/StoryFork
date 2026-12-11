@@ -1,5 +1,8 @@
 package ai.storyfork.content.world
 
+import ai.storyfork.content.auth.service.CoreCreditService
+import java.math.BigDecimal
+
 import ai.storyfork.content.world.domain.*
 import ai.storyfork.content.world.relationship.Neo4jRelationshipConfig
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
@@ -193,7 +196,7 @@ class WorldStudioServicePostgresTest {
             val service=ctx.getBean(WorldStudioService::class.java);val owner=GenreTemplateSeeder.TEMPLATE_OWNER;val id=UUID.randomUUID()
             service.startExpanded(CreateWorldRequest("검토 세계","",id),"digest")
             val ai=org.mockito.Mockito.mock(ai.storyfork.content.world.client.InitialWorldExtractionClient::class.java)
-            val review=WorldReviewService(service,ai,ctx.getBean(StudioWorldRepository::class.java),ctx.getBean(WorldReviewResultRepository::class.java),
+            val review=WorldReviewService(service,ai,ctx.getBean(StudioWorldRepository::class.java),ctx.getBean(WorldReviewResultRepository::class.java),org.mockito.Mockito.mock(CoreCreditService::class.java).also { org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") },
                 ctx.getBean("worldStudioTransactionManager",PlatformTransactionManager::class.java),ctx.getBean(JsonMapper::class.java))
             assertThrows(WorldConflict::class.java) { review.review(id,owner,true) }
             org.mockito.Mockito.verifyNoInteractions(ai)

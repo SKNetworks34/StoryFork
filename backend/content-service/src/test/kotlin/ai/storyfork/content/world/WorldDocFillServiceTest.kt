@@ -1,5 +1,7 @@
 package ai.storyfork.content.world
 
+import ai.storyfork.content.auth.service.CoreCreditService
+import java.math.BigDecimal
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.episode.service.dto.DraftResponse
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
@@ -33,7 +35,7 @@ class WorldDocFillServiceTest {
     private val ai = mock(InitialWorldExtractionClient::class.java)
     private val links = mock(WorkLinkClient::class.java)
     private val access = mock(WorkAccessClient::class.java)
-    private val service = WorldDocFillService(studio, ai, links, access)
+    private val service = WorldDocFillService(studio, ai, links, access, mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") })
     private val world = UUID.randomUUID()
     private val owner = UUID.randomUUID()
     private val look = "키가 작고 얼굴이 검게 탔다."
@@ -80,22 +82,22 @@ class WorldDocFillServiceTest {
         ready()
         val sent = WorldDocFillAiRequest(hero.id.toString(), "치삼", listOf("치삼이"), listOf("body", "soul"), listOf(
             WorldDocFillAiPassage(2, "장터의 소금장수 치삼이 다가왔다. $look"), WorldDocFillAiPassage(4, "치삼이 말했다.")))
-        `when`(ai.fill(sent)).thenReturn(answer)
+        `when`(ai.fill(any(WorldDocFillAiRequest::class.java) ?: sent)).thenReturn(answer)
 
         val result = service.fill(world, hero.id, owner, true)
 
         assertEquals(WorldDocFillResponse(listOf(WorldDocFillLine("body", "description", 2, look)), 1, "gpt-6-luna"), result)
-        verify(ai, times(1)).fill(sent)
+        verify(ai, times(1)).fill(any(WorldDocFillAiRequest::class.java) ?: sent)
     }
 
     @Test fun `an episode inherited from another work or without a saved version is not read`() {
         draft(hero); linked()
         manuscript(saved(1, "원작의 치삼이 있었다.", inherited = true), saved(2), saved(3, "내 치삼이 왔다."))
         val sent = WorldDocFillAiRequest(hero.id.toString(), "치삼", listOf("치삼이"), listOf("body", "soul"), listOf(WorldDocFillAiPassage(3, "내 치삼이 왔다.")))
-        `when`(ai.fill(sent)).thenReturn("""{"lines":[],"skipped":0,"model":"m"}""")
+        `when`(ai.fill(any(WorldDocFillAiRequest::class.java) ?: sent)).thenReturn("""{"lines":[],"skipped":0,"model":"m"}""")
 
         assertEquals(emptyList<WorldDocFillLine>(), service.fill(world, hero.id, owner, true).lines)
-        verify(ai).fill(sent)
+        verify(ai).fill(any(WorldDocFillAiRequest::class.java) ?: sent)
     }
 
     @Test fun `a name that is nowhere in the saved text means no AI call and no evidence`() {

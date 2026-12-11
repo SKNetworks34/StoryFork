@@ -20,7 +20,8 @@ def draft(data: DraftRequest, x_internal_token: str = Header(default=''),
         with tracing.request('writing_editing', user_id=tracing.member_id(x_user_authorization)):
             return agent.draft(data)
     except WritingFailure as error:
-        raise HTTPException(error.status, str(error)) from None
+        detail = {'detail': str(error), 'code': error.code} if getattr(error, 'code', None) else str(error)
+        raise HTTPException(error.status, detail) from None
 
 
 @router.post('/internal/v1/writing/patches')
@@ -32,4 +33,5 @@ def patch(data: PatchRequest, x_internal_token: str = Header(default=''),
         with tracing.request('writing_editing', user_id=tracing.member_id(x_user_authorization)):
             return agent.patch(data)
     except WritingFailure as error:
-        raise HTTPException(error.status, str(error)) from None
+        detail = {'detail': str(error), 'code': error.code} if getattr(error, 'code', None) else str(error)
+        raise HTTPException(error.status, detail) from None

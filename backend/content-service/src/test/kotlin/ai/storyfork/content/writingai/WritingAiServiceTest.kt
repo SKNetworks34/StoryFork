@@ -1,6 +1,7 @@
 package ai.storyfork.content.writingai
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.context.service.QaScopeGrant
 import ai.storyfork.content.context.service.QaScopeGrants
 import ai.storyfork.content.context.service.QaScopeService
@@ -22,9 +23,12 @@ import ai.storyfork.content.writingai.service.dto.WritingAiRequest
 import ai.storyfork.content.writingai.service.dto.WritingAiResume
 import ai.storyfork.content.writingai.service.dto.WritingAiScene
 import ai.storyfork.content.writingai.service.dto.WritingAiSimulation
+import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.*
 import tools.jackson.databind.json.JsonMapper
 
@@ -39,8 +43,11 @@ class WritingAiServiceTest {
     private val forks = mock(ForkRepository::class.java)
     private val workWorlds = mock(WorkWorldService::class.java)
     private val worlds = mock(WorldStudioClient::class.java)
-    private val service = WritingAiService(scopes, grants, client, access, episodes, forks, workWorlds, worlds)
-    private val result = JsonMapper.builder().build().readTree("""{"status":"completed"}""")
+    private val credits = mock(CoreCreditService::class.java).also {
+        `when`(it.reserve(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res-1")
+    }
+    private val service = WritingAiService(scopes, grants, client, access, episodes, forks, workWorlds, worlds, credits)
+    private val result = JsonMapper.builder().build().readTree("""{"status":"completed","credits":1.5}""")
     private val ask = WritingAiRequest(request = "길드 규칙은?", episode = 2, episodeVersionId = "r2")
 
     @Suppress("UNCHECKED_CAST")
@@ -740,5 +747,56 @@ class WritingAiServiceTest {
         assertEquals(listOf("page.content.body"), violations(WritingAiPage("/studio/work", "studio", content = WritingAiPageContent(null, "가".repeat(10001), true))))
         assertEquals(listOf("page.content.unsaved"), violations(WritingAiPage("/studio/work", "studio", content = WritingAiPageContent(null, "본문", false))))
         assertEquals(listOf("page.kind"), violations(WritingAiPage("/studio/work", "library")))
+    }
+
+    @Test
+    fun `a completed turn reserves then settles the confirmed credits`() {
+        grounded()
+        `when`(client.orchestrate(anyMap(), anyString())).thenReturn(result)
+        service.run("work", "owner", "Bearer user", ask)
+        val key = ArgumentCaptor.forClass(String::class.java)
+        verify(credits).reserve(eq("owner") ?: "", key.capture() ?: "", eq(WritingAiService.WRITING_CHAT_CREDIT_LIMIT) ?: BigDecimal.ONE)
+        assertTrue(key.value.startsWith("writing-chat:"))
+        assertEquals(WritingAiService.WRITING_CHAT_CREDIT_LIMIT, sent()["creditLimit"])
+        assertEquals("res-1", sent()["creditReservationId"])
+        verify(credits).settle(eq("owner") ?: "", eq(key.value) ?: "", eq(BigDecimal("1.5")) ?: BigDecimal.ZERO)
+        verify(credits, never()).release(anyString(), anyString())
+    }
+
+    @Test
+    fun `insufficient credit refuses before calling AI`() {
+        grounded()
+        `when`(credits.reserve(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE))
+            .thenThrow(ContentFailure(409, "크레딧이 부족합니다.", "INSUFFICIENT_CREDIT"))
+        val error = assertThrows(ContentFailure::class.java) { service.run("work", "owner", "Bearer user", ask) }
+        assertEquals(409, error.status)
+        assertEquals("INSUFFICIENT_CREDIT", error.code)
+        verifyNoInteractions(client)
+        verify(credits, never()).release(anyString(), anyString())
+    }
+
+    @Test
+    fun `AI failure after reserve releases the hold`() {
+        grounded()
+        `when`(client.orchestrate(anyMap(), anyString())).thenThrow(ContentFailure(502, "집필 AI 요청을 처리하지 못했어요."))
+        assertThrows(ContentFailure::class.java) { service.run("work", "owner", "Bearer user", ask) }
+        verify(credits).release(eq("owner") ?: "", ArgumentMatchers.startsWith("writing-chat:") ?: "")
+        verify(credits, never()).settle(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ZERO)
+    }
+
+    private fun anyOut(): java.io.OutputStream = any(java.io.OutputStream::class.java) ?: ByteArrayOutputStream()
+
+    @Test
+    fun `SSE done settles credits and stream error releases`() {
+        grounded()
+        `when`(client.stream(anyMap(), anyString(), anyOut())).thenReturn(WritingAiClient.StreamOutcome(credits = BigDecimal("2.0")))
+        service.relay("owner", mapOf("request" to "hi"), "Bearer user", ByteArrayOutputStream()) {}
+        verify(credits).settle(eq("owner") ?: "", ArgumentMatchers.startsWith("writing-chat:") ?: "", eq(BigDecimal("2.0")) ?: BigDecimal.ZERO)
+        reset(credits)
+        `when`(credits.reserve(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res-2")
+        `when`(client.stream(anyMap(), anyString(), anyOut())).thenReturn(WritingAiClient.StreamOutcome(failed = true))
+        service.relay("owner", mapOf("request" to "hi"), "Bearer user", ByteArrayOutputStream()) {}
+        verify(credits).release(eq("owner") ?: "", ArgumentMatchers.startsWith("writing-chat:") ?: "")
+        verify(credits, never()).settle(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ZERO)
     }
 }

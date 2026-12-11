@@ -2,7 +2,9 @@ package ai.storyfork.content.preprocessing
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.episode.repository.EpisodeRepository
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.preprocessing.client.PreprocessingAiClient
+import java.math.BigDecimal
 import ai.storyfork.content.preprocessing.client.PreprocessingAiFailure
 import ai.storyfork.content.preprocessing.client.dto.PreprocessingAiRequest
 import ai.storyfork.content.preprocessing.domain.PreprocessingStatus.COMPLETED
@@ -33,6 +35,8 @@ import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.startsWith
 import org.mockito.Mockito.*
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageImpl
@@ -54,7 +58,8 @@ class PreprocessingServiceTest {
     private val manager = mock(PlatformTransactionManager::class.java)
     private val build = mock(ManuscriptBuildClient::class.java)
     private val worlds = mock(WorkWorldService::class.java)
-    private val service = PreprocessingService(works, episodes, jobs, ai, build, worlds, TransactionTemplate(manager))
+    private val credits = mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") }
+    private val service = PreprocessingService(works, episodes, jobs, ai, build, worlds, credits, TransactionTemplate(manager))
     private val work = WorkEntity(id = "work", ownerId = "00000000-0000-0000-0000-000000000001", title = "메밀꽃 필 무렵", worldStudioId = world)
     private val newestFirst = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))
 
@@ -92,11 +97,12 @@ class PreprocessingServiceTest {
         val saved = savedJobs().single()
         assertEquals(listOf<Any?>("work", world, "00000000-0000-0000-0000-000000000001", QUEUED, 0, 3), listOf(saved.workId, saved.worldId, saved.memberId, saved.status, saved.done, saved.total))
         assertEquals(PreprocessingJobResponse(saved.id, "work", QUEUED, 0, 3, emptyList(), null, null, null), response)
-        assertEquals(listOf(PreprocessingAiRequest(saved.id, "work", listOf(1, 2, 5))), aiRequests())
+        assertEquals(listOf(PreprocessingAiRequest(saved.id, "work", listOf(1, 2, 5), BigDecimal("100"), "res")), aiRequests())
         val order = inOrder(jobs, ai)
         order.verify(jobs).saveAndFlush(anyJob())
         order.verify(ai).accept(anyRequest())
         assertEquals(listOf<Pair<String, String?>>(QUEUED to null), savedStates, "AI가 받아 줬으면 작업 행은 AI 진행 보고 전까지 그대로 queued다")
+        verify(credits).reserve(eq("00000000-0000-0000-0000-000000000001") ?: "", startsWith("world-preprocessing:") ?: "", eq(BigDecimal("100")) ?: BigDecimal.ONE)
     }
 
     @Test fun `only the owner of a live work can start and nothing is created otherwise`() {
@@ -456,6 +462,29 @@ class PreprocessingServiceTest {
         doCallRealMethod().`when`(jobs).reflectedVersions("work", world)
 
         assertEquals(setOf(ManuscriptBuildVersion(1, null), ManuscriptBuildVersion(2, "v2a")), jobs.reflectedVersions("work", world))
+    }
+
+    @Test fun `member start reserves credit and progress settles or releases`() {
+        val owner = "00000000-0000-0000-0000-000000000001"
+        `when`(jobs.frozenNumbers(anyString(), anyString(), anyString())).thenReturn(listOf(1))
+        `when`(jobs.lock(anyString())).thenAnswer { call ->
+            job(QUEUED, call.arguments[0] as String).apply { memberId = owner }
+        }
+        service.start("work", owner)
+        verify(credits).reserve(eq(owner) ?: "", startsWith("world-preprocessing:") ?: "", eq(BigDecimal("100")) ?: BigDecimal.ONE)
+        reset(credits)
+        service.progress("job", PreprocessingProgressRequest("loading", 0, 0, emptyList(), credits = BigDecimal("12.5")))
+        verify(credits).settle(eq(owner) ?: "", eq("world-preprocessing:job") ?: "", eq(BigDecimal("12.5")) ?: BigDecimal.ZERO)
+        reset(credits)
+        service.progress("job", PreprocessingProgressRequest("loading", 0, 0, emptyList(), failed = "AI_TIMEOUT"))
+        verify(credits).release(eq(owner) ?: "", eq("world-preprocessing:job") ?: "")
+    }
+
+    @Test fun `publish auto intake does not reserve credit`() {
+        ready()
+        reset(credits)
+        assertEquals("STARTED", service.startUpdate("work", ownerId, "ev-6"))
+        verify(credits, never()).reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)
     }
 
     @Test fun `a first publish queues an update job for the episodes the world lacks and hands it to the AI service`() {

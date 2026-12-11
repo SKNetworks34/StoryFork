@@ -469,7 +469,7 @@ function WorkChat({ vm, workId, emptyTitle, emptyText, suggestions, onOpenStage,
         {live && <Progress live={live} onOpenStage={onOpenStage} />}
         {vm.waiting && <Waiting key={`${vm.threadId}-${vm.turns.length}`} workId={workId ?? ''} request={vm.turns.at(-1)?.request ?? ''} reply={vm.waiting} pending={vm.pending} onResume={(approved, inputs, pick) => void vm.resume(approved, inputs, pick)} onOpenStage={onOpenStage} onOpenProposal={onOpenProposal} cardOf={cardOf} unsaved={unsaved} worldDraft={worldDraft}
           onRefreshProposal={() => void vm.refreshProposal()} />}
-        {vm.error && <div className="chat-error" role="alert"><p>{vm.error}</p><button type="button" className="btn sm" onClick={vm.retry}>다시 불러오기</button></div>}
+        {vm.error && <div className="chat-error" role="alert"><p>{vm.error}{vm.error.includes('크레딧이 부족해요') ? <> <a href="/me/pay">충전하기</a></> : null}</p><button type="button" className="btn sm" onClick={vm.retry}>다시 불러오기</button></div>}
       </> : undefined} />
   </>
 }

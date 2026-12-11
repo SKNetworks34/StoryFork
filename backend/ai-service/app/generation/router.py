@@ -23,6 +23,8 @@ def propose(data: GenerationInput, x_internal_token: str = Header(default=''),
         raise HTTPException(422, '문맥 한도 초과')
     try:
         with tracing.request('proposals', user_id=tracing.member_id(x_user_authorization)):
-            return agent.generate(data.context, data.prompt)
-    except ProviderFailure:
+            return agent.generate(data.context, data.prompt, credit_limit=data.creditLimit)
+    except ProviderFailure as error:
+        if error.status == 402:
+            raise HTTPException(402, {'detail': str(error) or '크레딧 상한을 넘었습니다.', 'code': error.code}) from None
         raise HTTPException(503, 'OpenAI 요청 실패 또는 설정 누락') from None

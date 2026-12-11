@@ -53,6 +53,8 @@ class Input(Model):
     basis: Basis
     sources: list[Source] = Field(min_length=1)
     entities: list[Entity]
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    creditReservationId: str | None = None
 
     @model_validator(mode='after')
     def source_identity(self):
@@ -125,6 +127,7 @@ class Output(Model):
     schemaVersion: Literal['initial-world.v1']
     candidates: list[Candidate]
     diagnostics: list[Text]
+    credits: float | None = None
 
     @model_validator(mode='after')
     def extracted_only(self):

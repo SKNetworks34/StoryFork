@@ -8,20 +8,22 @@ from app.world_review.models import EnrichResult, FillRequest, FillResult, Impac
 from app.world_review.prompt import ENRICH_INSTRUCTIONS, FILL_INSTRUCTIONS, IMPACT_INSTRUCTIONS, INSTRUCTIONS
 
 
-def _run(name: str, label: str, prompt_name: str, instructions: str, data: dict, trace: dict, schema: type[BaseModel]) -> tuple[BaseModel, dict]:
+def _run(name: str, label: str, prompt_name: str, instructions: str, data: dict, trace: dict, schema: type[BaseModel],
+         credit: agent_runtime.CreditMiddleware | None = None) -> tuple[BaseModel, dict]:
     """모델 호출 1회로 구조화 결과와 모델·응답 ID·사용량을 돌려준다.
 
     출력 한도는 추론 토큰을 함께 센다. 카드 한 칸 분량(3,000자)의 수정안을 여러 개 담아도 잘리지 않을 만큼 둔다.
     timeout은 Content의 AI 클라이언트 read timeout(75초)보다 짧게 둔다. 그래야 AI가 먼저 실패(503)를 돌려주고 Content는 자기 75초 초과만 504로 본다.
     """
     message, result = agent_runtime.run(name, label, WorldReviewFailure, instructions, data, prompt_name=prompt_name, max_tokens=32000, timeout=60,
-                                        trace=trace, schema=schema)
+                                        trace=trace, schema=schema, credit=credit)
     return result, agent_runtime.meta(message)
 
 
-def review(data: WorldReviewRequest) -> tuple[WorldReviewResult, dict]:
+def review(data: WorldReviewRequest, credit: agent_runtime.CreditMiddleware | None = None) -> tuple[WorldReviewResult, dict]:
     """설정집 스냅샷으로 지적을 만든다. 설정 본문(카드·인물 문서·세계관 설명)은 추적 결정 범위 밖이라 카드·관계 id 참조만 남긴다."""
-    return _run('world_review.generation', '설정집 검토', 'world_review.check', INSTRUCTIONS, data.model_dump(exclude_none=True), data.refs(), WorldReviewResult)
+    body = data.model_dump(exclude_none=True, exclude={'creditLimit', 'creditReservationId'})
+    return _run('world_review.generation', '설정집 검토', 'world_review.check', INSTRUCTIONS, body, data.refs(), WorldReviewResult, credit=credit)
 
 
 def enrich(request: str, data: WorldReviewRequest) -> tuple[EnrichResult, dict]:
@@ -37,7 +39,8 @@ def impact(request: str, data: WorldReviewRequest, context: dict, plans: list[di
                 {'request': request, **data.refs()}, ImpactResult)
 
 
-def fill(data: FillRequest) -> tuple[FillResult, dict]:
+def fill(data: FillRequest, credit: agent_runtime.CreditMiddleware | None = None) -> tuple[FillResult, dict]:
     """한 인물의 비어 있는 IDENTITY·SOUL을 채울 근거 문장을 원고 발췌에서 고른다. 카드 id는 모델에 보내지 않고, 추적에는 카드 id·대상·회차 번호만 남긴다."""
-    return _run('world_review.fill.generation', '인물 문서 채우기', 'world_review.fill', FILL_INSTRUCTIONS, data.model_dump(exclude={'cardId'}), data.refs(),
-                FillResult)
+    body = data.model_dump(exclude={'cardId', 'creditLimit', 'creditReservationId'})
+    return _run('world_review.fill.generation', '인물 문서 채우기', 'world_review.fill', FILL_INSTRUCTIONS, body, data.refs(),
+                FillResult, credit=credit)

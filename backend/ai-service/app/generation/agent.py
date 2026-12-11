@@ -6,12 +6,13 @@ import os
 from openai import OpenAI, OpenAIError
 
 from app import tracing
+from app import agent_runtime
 from app.generation.errors import ProviderFailure
 from app.generation.models import GenerationResponse, Usage
 from app.generation.prompt import INSTRUCTIONS
 
 
-def generate(context: dict, prompt: str) -> GenerationResponse:
+def generate(context: dict, prompt: str, credit_limit: float | None = None) -> GenerationResponse:
     """키·모델은 요청 시 읽고 클라이언트는 호출 후 닫는다. 미설정·제공사 실패·빈 응답·프롬프트를 읽을 수 없음은 ProviderFailure.
 
     추적에는 모델·사용량·프롬프트 버전·실패만 남긴다. 문맥은 설정 본문을 담아 추적 결정 범위 밖이다.
@@ -34,8 +35,14 @@ def generate(context: dict, prompt: str) -> GenerationResponse:
             if response.status != 'completed' or not response.output_text.strip():
                 raise ProviderFailure()
         usage = Usage(inputTokens=response.usage.input_tokens, outputTokens=response.usage.output_tokens) if response.usage else None
+        credits = None
+        if credit_limit is not None:
+            credit = agent_runtime.CreditMiddleware(credit_limit, ProviderFailure)
+            if usage:
+                credit.record(usage.inputTokens, usage.outputTokens)
+            credits = credit.credits
         return GenerationResponse(text=response.output_text.strip(), model=response.model,
-                                  providerResponseId=response.id, usage=usage)
+                                  providerResponseId=response.id, usage=usage, credits=credits)
     except OpenAIError:
         raise ProviderFailure() from None
     finally:

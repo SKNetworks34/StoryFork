@@ -2,6 +2,8 @@ package ai.storyfork.content.work.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
+import ai.storyfork.content.auth.service.CoreCreditService
+import ai.storyfork.content.auth.service.charge
 import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.work.client.WorkTagSuggestionCallFailure
 import ai.storyfork.content.work.client.WorkTagSuggestionClient
@@ -13,6 +15,8 @@ import ai.storyfork.content.work.domain.MAX_WORK_HASHTAGS
 import ai.storyfork.content.work.domain.validateWorkGenres
 import ai.storyfork.content.work.domain.validateWorkHashtags
 import ai.storyfork.content.work.service.dto.WorkTagSuggestionResponse
+import java.math.BigDecimal
+import java.util.UUID
 import org.springframework.stereotype.Service
 
 /**
@@ -25,6 +29,7 @@ class WorkTagSuggestionService(
     private val publications: PublicationService,
     private val client: WorkTagSuggestionClient,
     private val genres: GenreRepository,
+    private val credits: CoreCreditService,
 ) {
     fun suggest(id: String, owner: String): WorkTagSuggestionResponse {
         // 후보만 만들고 작품을 바꾸지 않으므로 own()처럼 작품 행에 쓰기 잠금을 걸지 않고 읽기만 한다.
@@ -35,18 +40,21 @@ class WorkTagSuggestionService(
         checkContent(episodes.isNotEmpty(), 409, "발행한 회차가 있어야 장르·키워드를 추천할 수 있어요.")
         // AI에 허용하는 장르는 지금 고를 수 있는(활성) 장르 이름이다(DEC-56). 결과도 같은 목록으로 다시 검증한다.
         val allowed = genres.findActive().map { it.name }
-        val input = WorkTagSuggestionInput("work-tags.v1", work.title, work.summary,
-            episodes.map { WorkTagEpisode(it.number, it.title, head(it.body)) },
-            allowed, MAX_WORK_GENRES, MAX_WORK_HASHTAGS)
-        val output = try { client.suggest(input) } catch (e: WorkTagSuggestionCallFailure) { throw failure(e.code) }
-        // AI 서비스가 검증한 결과지만 Content 규칙(작품 등록·수정과 같은 검증)을 벗어나면 일부만 고치지 않고 실패로 알린다.
-        val hashtags = try {
-            validateWorkGenres(output.genres, allowed.toSet())
-            validateWorkHashtags(output.hashtags)
-        } catch (e: ContentFailure) { throw failure("AI_OUTPUT_INVALID") }
-        if (hashtags != output.hashtags || hashtags.toSet().size != hashtags.size || hashtags.any { it in allowed })
-            throw failure("AI_OUTPUT_INVALID")
-        return WorkTagSuggestionResponse(output.genres, output.hashtags)
+        return charge(credits, owner, "tag-suggestion:${UUID.randomUUID()}", TAG_SUGGESTION_CREDIT_LIMIT) { reservation ->
+            val input = WorkTagSuggestionInput("work-tags.v1", work.title, work.summary,
+                episodes.map { WorkTagEpisode(it.number, it.title, head(it.body)) },
+                allowed, MAX_WORK_GENRES, MAX_WORK_HASHTAGS, TAG_SUGGESTION_CREDIT_LIMIT, reservation)
+            val output = try { client.suggest(input) } catch (e: WorkTagSuggestionCallFailure) { throw failure(e.code) }
+            // AI 서비스가 검증한 결과지만 Content 규칙(작품 등록·수정과 같은 검증)을 벗어나면 일부만 고치지 않고 실패로 알린다.
+            val hashtags = try {
+                validateWorkGenres(output.genres, allowed.toSet())
+                validateWorkHashtags(output.hashtags)
+            } catch (e: ContentFailure) { throw failure("AI_OUTPUT_INVALID") }
+            if (hashtags != output.hashtags || hashtags.toSet().size != hashtags.size || hashtags.any { it in allowed })
+                throw failure("AI_OUTPUT_INVALID")
+            WorkTagSuggestionResponse(output.genres, output.hashtags) to
+                (output.credits ?: BigDecimal.ZERO).min(TAG_SUGGESTION_CREDIT_LIMIT)
+        }
     }
 
     /** AI 서비스가 글자 수를 코드 포인트로 세므로 이모지 같은 서로게이트 쌍을 자르지 않고 앞부분만 보낸다. */
@@ -63,5 +71,7 @@ class WorkTagSuggestionService(
     companion object {
         const val MAX_EPISODES = 3
         const val MAX_EPISODE_CHARS = 8000
+        // ponytail: 장르·태그 추천 실측 전 상한. 실측 뒤 TAG_SUGGESTION_CREDIT_LIMIT을 맞춘다.
+        val TAG_SUGGESTION_CREDIT_LIMIT: BigDecimal = BigDecimal("5")
     }
 }

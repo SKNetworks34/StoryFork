@@ -3,7 +3,23 @@
 [서비스 경계](service-boundaries.md) · [크레딧 원장 프론트 계약](credit-ledger-contract.md) · [요구사항 F-CRD](../requirements.md#f-crd-01)
 
 Content가 AI 작업에 크레딧을 쓸 때 부르는 Core 내부 API다. 백엔드 정본은 `InternalCreditController.kt`다.
-첫 호출 기능은 AI 자율 연재다([계약](ai-serial-contract.md#크레딧-사용자-결정-langchain-미들웨어로-금액-확정-후-차감): 1 크레딧 = 1,000 토큰, AI 미들웨어가 확정한 금액으로 정산). 그 밖의 AI 작업 가격, 화면의 비용 안내·동의 기록은 정해지지 않았다(F-CRD-01, DEC-22).
+첫 호출 기능은 AI 자율 연재다([계약](ai-serial-contract.md#크레딧-사용자-결정-langchain-미들웨어로-금액-확정-후-차감): 1 크레딧 = 1,000 토큰, AI 미들웨어가 확정한 금액으로 정산). 회원이 시작한 그 밖의 LLM 호출도 같은 요율·예약→정산으로 차감한다(#9, DEC-61 재시도는 같은 예약 누적). 시스템이 스스로 돌리는 LLM(발행 후 자동 세계관 구축·업데이트, 댓글 분석, 색인 임베딩)과 임베딩만·순수 계산은 차감하지 않는다. 화면의 비용 안내·동의 기록은 범위 밖이다(F-CRD-01, DEC-22).
+
+### 회원 시작 AI 기능별 요청 상한(크레딧)
+
+| operationKey 접두사 | 기능 | 상한(상수) | 비고 |
+|---|---|---|---|
+| `writing-chat` | 집필 AI 채팅 | 50 | SSE·동기 턴 |
+| `image-generation` | AI 이미지 생성 | 3 | 성공 시 고정 정산(토큰 미들웨어 없음) |
+| `tag-suggestion` | AI 장르·태그 추천 | 5 | |
+| `world-review` | 설정집 AI 검토 | 20 | |
+| `doc-fill` | 인물 문서 채우기 | 10 | |
+| `initial-world` | 원고로 초기 세계관 분석 | 30 | |
+| `world-preprocessing` | 원고 전처리(최초 구축) | 100 | 회원 접수만 예약, progress로 정산 |
+| `writing-proposal` | 이어쓰기·집필 제안 | 15 | #8 라벨표에 없는 접두사(보고) |
+| `manuscript-qa` | — | — | 임베딩·검색만이라 차감 안 함 |
+
+상한은 실측 전 `ponytail:` 상수다.
 
 ## 한눈에 보기
 
@@ -16,7 +32,7 @@ Content가 AI 작업에 크레딧을 쓸 때 부르는 Core 내부 API다. 예�
 | 주요 API·큐 | `POST /internal/v1/ai-rate-limit/acquire`, `POST /internal/v1/credits/reservations`, `…/reservations/settle`, `…/reservations/release` |
 | 핵심 규칙 | `X-Content-Service-Token`(또는 운영 서비스 토큰)만, 정확한 경로만 허용. 잔액 부족 409 `INSUFFICIENT_CREDIT`, 닫힌 예약 409 `RESERVATION_CLOSED`. AI 자율 연재는 1 크레딧 = 1,000 토큰 |
 | 관련 DEC | DEC-22 |
-| 미구현·범위 밖 | 그 밖의 AI 작업 가격, 화면 비용 안내·동의 기록(미정) |
+| 미구현·범위 밖 | 화면 비용 안내·동의 기록(미정). 상한 실측 조정 |
 
 ~~~mermaid
 sequenceDiagram

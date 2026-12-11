@@ -3,6 +3,9 @@ package ai.storyfork.content.writingai.service
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content._common.helper.MemberLimiter
+import ai.storyfork.content.auth.service.CoreCreditService
+import ai.storyfork.content.auth.service.releaseQuietly
+import ai.storyfork.content.auth.service.settleQuietly
 import ai.storyfork.content.context.service.QaScopeGrant
 import ai.storyfork.content.context.service.QaScopeGrants
 import ai.storyfork.content.context.service.QaScopeService
@@ -21,6 +24,7 @@ import ai.storyfork.content.writingai.service.dto.WritingAiResponse
 import ai.storyfork.content.writingai.service.dto.WritingAiScene
 import ai.storyfork.content.writingai.service.dto.WritingAiSimulation
 import java.io.OutputStream
+import java.math.BigDecimal
 import java.util.UUID
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
@@ -45,6 +49,7 @@ internal class WritingAiService(
     private val forks: ForkRepository,
     private val workWorlds: WorkWorldService,
     private val worlds: WorldStudioClient,
+    private val credits: CoreCreditService,
 ) {
     private val limiter = MemberLimiter()
 
@@ -54,10 +59,60 @@ internal class WritingAiService(
     fun run(workId: String, owner: String, authorization: String, request: WritingAiRequest): WritingAiResponse = limited(owner) {
         checkContent(request.resume == null || request.threadId != null, message="이어갈 대화를 지정해 주세요.")
         val threadId = request.threadId ?: UUID.randomUUID().toString()
-        WritingAiResponse(threadId, client.orchestrate(message(workId, owner, threadId, request), authorization))
+        val body = message(workId, owner, threadId, request)  // 검증·권한은 예약 전에 끝낸다
+        val key = "writing-chat:${UUID.randomUUID()}"
+        var held = false
+        try {
+            val reservation = try {
+                credits.reserve(owner, key, WRITING_CHAT_CREDIT_LIMIT)
+            } catch (error: Exception) {
+                if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, owner, key)
+                throw error
+            }
+            held = true
+            val result = client.orchestrate(body + mapOf(
+                "creditLimit" to WRITING_CHAT_CREDIT_LIMIT, "creditReservationId" to reservation), authorization)
+            held = false
+            val actual = result.path("credits").takeIf { it.isNumber }?.decimalValue() ?: BigDecimal.ZERO
+            settleQuietly(credits, owner, key, actual.min(WRITING_CHAT_CREDIT_LIMIT))
+            WritingAiResponse(threadId, result)
+        } catch (error: Exception) {
+            if (held) releaseQuietly(credits, owner, key)
+            throw error
+        }
     }
 
-    fun relay(body: Map<String, Any?>, authorization: String, out: OutputStream) = client.stream(body, authorization, out)
+    /**
+     * 상한을 예약한 뒤 [ready]로 SSE 헤더를 쓰게 하고 AI를 중계한다. done의 credits로 정산하고, 실패·error·끊김이면 해제한다(#9).
+     * 잔액 부족은 [ready] 전에 409로 올린다.
+     */
+    fun relay(owner: String, body: Map<String, Any?>, authorization: String, out: OutputStream, ready: () -> Unit) {
+        val key = "writing-chat:${UUID.randomUUID()}"
+        var held = false
+        try {
+            val reservation = try {
+                credits.reserve(owner, key, WRITING_CHAT_CREDIT_LIMIT)
+            } catch (error: Exception) {
+                if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, owner, key)
+                throw error
+            }
+            held = true
+            ready()
+            val paid = body + mapOf("creditLimit" to WRITING_CHAT_CREDIT_LIMIT, "creditReservationId" to reservation)
+            val outcome = client.stream(paid, authorization, out)
+            held = false
+            if (outcome.failed || outcome.credits == null) releaseQuietly(credits, owner, key)
+            else settleQuietly(credits, owner, key, outcome.credits.min(WRITING_CHAT_CREDIT_LIMIT))
+        } catch (error: Exception) {
+            if (held) releaseQuietly(credits, owner, key)
+            throw error
+        }
+    }
+
+    companion object {
+        // ponytail: 집필 AI 한 턴 실측 전 상한. 실측 뒤 WRITING_CHAT_CREDIT_LIMIT을 맞춘다.
+        val WRITING_CHAT_CREDIT_LIMIT: BigDecimal = BigDecimal("50")
+    }
 
     fun open(workId: String, owner: String): ChatSessionCreated {
         access.own(workId, owner)

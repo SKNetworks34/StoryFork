@@ -13,7 +13,7 @@ class GenerationClient(private val client: RestClient, private val token: String
 
     /** 선택 구간 수정(#62). 반환 text는 선택 구간을 대신할 after 문장이다. */
     fun patch(request: WritingPatchPayload) = checked(post("/internal/v1/writing/patches", request, WritingPatchResponse::class.java)
-        ?.let { GenerationResponse(it.after, it.model, it.providerResponseId, it.usage) })
+        ?.let { GenerationResponse(it.after, it.model, it.providerResponseId, it.usage, it.credits) })
 
     private fun <T : Any> post(uri: String, body: Any, type: Class<T>): T? {
         checkContent(token.isNotBlank(),503,"AI 내부 인증 설정이 필요해요.")
