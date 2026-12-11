@@ -1,7 +1,11 @@
 package ai.storyfork.content.world.client
 
+import ai.storyfork.content.attachment.repository.ContentImageRepository
+import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
 import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
+import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
+import ai.storyfork.content.publication.repository.PublicationEventRepository
 import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
 import ai.storyfork.content.work.entity.WorkEntity
@@ -25,7 +29,11 @@ class LocalWorkAccessClientTest {
     private val publication = mock(PublicationService::class.java)
     private val episodes = mock(EpisodeService::class.java)
     private val genres = mock(GenreRepository::class.java)
-    private val client = LocalWorkAccessClient(access, works, publication, episodes, genres)
+    private val current = mock(EpisodeCurrentRepository::class.java)
+    private val versions = mock(EpisodeVersionRepository::class.java)
+    private val publications = mock(PublicationEventRepository::class.java)
+    private val images = mock(ContentImageRepository::class.java)
+    private val client = LocalWorkAccessClient(access, works, publication, episodes, genres, current, versions, publications, images)
     private val world = UUID.randomUUID()
     private val work = WorkEntity(id = "work", ownerId = "owner", title = "제목", worldStudioId = world)
     private val owned = WorkAccessResult("work", "owner", "제목", "", 1, "legacy", "public", false, false, null)

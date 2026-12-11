@@ -74,4 +74,15 @@ class WorldPortControllerTest {
         `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to workId))
         assertEquals(mapOf(world to workId), controller.linkedWorkIds(listOf(world)))
     }
+
+    @Test fun `build snapshot ports and cover map delegate`() {
+        `when`(access.episodeIds(workId)).thenReturn(mapOf(1 to "e1"))
+        `when`(access.publishedBuildEpisodes(workId)).thenReturn(emptyList())
+        `when`(access.replacementContentVersions(workId, mapOf(1 to "v"))).thenReturn(mapOf(1 to "v"))
+        `when`(access.worksWithCover(listOf(workId))).thenReturn(setOf(workId))
+        assertEquals(mapOf(1 to "e1"), controller.episodeIds(workId))
+        assertEquals(emptyList<Any>(), controller.publishedBuildEpisodes(workId))
+        assertEquals(mapOf(1 to "v"), controller.replacementContentVersions(workId, mapOf(1 to "v")))
+        assertEquals(setOf(workId), controller.worksWithCover(listOf(workId)))
+    }
 }
