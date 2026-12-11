@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVICES = {"content": "8081", "operations": "8082"}
+SERVICES = {"content": "8081", "operations": "8082", "world": "8083"}
 
 
 class SpringServiceConfigurationTest(unittest.TestCase):
@@ -99,6 +99,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
             self.assertIn(f"\n  {service}:\n", dev)
         local = (ROOT / "infrastructure/docker-compose.local.yaml").read_text(encoding="utf-8")
         self.assertIn('"127.0.0.1:${OPERATIONS_SERVICE_PORT:-8082}:8082"', local)
+        self.assertIn('"127.0.0.1:${WORLD_SERVICE_PORT:-8083}:8083"', local)
 
     def test_manuscript_index_is_always_on_in_every_environment(self):
         # 2026-11-22 사용자 결정: 원고 색인(Elasticsearch)은 끄는 플래그 없이 항상 켠다. local·개발은 elasticsearch 서비스를 항상 띄우고 Content가 healthy를 기다리며,
@@ -154,7 +155,8 @@ class SpringServiceConfigurationTest(unittest.TestCase):
         for path in ("infrastructure/docker-compose.local.yaml", "infrastructure/docker-compose.dev.yaml"):
             compose = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn("\n  minio:\n", compose)
-            for secret in ("OPERATIONS_SERVICE_TOKEN", "OPENAI_API_KEY", "INTERNAL_TOKEN", "CONTENT_CORE_AUTH_TOKEN"):
+            for secret in ("OPERATIONS_SERVICE_TOKEN", "OPENAI_API_KEY", "INTERNAL_TOKEN", "CONTENT_CORE_AUTH_TOKEN",
+                           "WORLD_SERVICE_TOKEN"):
                 self.assertIn("${" + secret + ":?", compose, f"{path}: {secret}")
 
     def test_minio_is_built_once_per_pinned_version_and_reused(self):
@@ -181,7 +183,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
 
     def test_system_images_reuse_github_actions_layer_cache(self):
         overlay = (ROOT / "infrastructure/ci/compose.test.yaml").read_text(encoding="utf-8")
-        for service in ("ai-service", "core-service", "content-service", "operations-service", "web"):
+        for service in ("ai-service", "core-service", "content-service", "operations-service", "world-service", "web"):
             self.assertIn(f"cache_from: [\"type=gha,scope={service}\"]", overlay, service)
             self.assertIn(f"cache_to: [\"type=gha,scope={service},mode=max\"]", overlay, service)
         system = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8").split("\n  system:\n", 1)[1]
@@ -213,7 +215,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
     def test_gradle_image_builds_resolve_dependencies_in_a_layer_before_the_sources(self):
         # 의존성은 `COPY src` 앞의 별도 레이어에서 받아 CI의 type=gha 레이어 캐시에 싣는다(#800). BuildKit cache mount는 그 캐시로
         # 내보내지지 않아, 소스가 바뀔 때마다 새 러너에서 Maven Central을 다시 부르다 429로 간헐 실패했다. 소스 레이어는 새로 받지 않는다.
-        for service in ("core-service", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service", "world-service"):
             with self.subTest(service=service):
                 dockerfile = (ROOT / "backend" / service / "Dockerfile").read_text(encoding="utf-8")
                 builder = dockerfile.split(" AS builder\n", 1)[1].split("\nFROM ", 1)[0]
@@ -225,7 +227,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
     def test_ci_maven_mirror_is_preferred_when_set(self):
         # CI만 MAVEN_MIRROR로 Google Maven Central 미러를 앞에 둔다. 없으면 기본 저장소만 써서 로컬 동작은 그대로다.
         mirror = "https://maven-central.storage-download.googleapis.com/maven2"
-        for service in ("core-service", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service", "world-service"):
             with self.subTest(service=service):
                 settings = (ROOT / "backend" / service / "settings.gradle").read_text(encoding="utf-8")
                 self.assertIn("System.getenv('MAVEN_MIRROR')", settings)
@@ -238,7 +240,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
                 dependencies, _ = builder.split("COPY src ./src\n", 1)
                 self.assertIn("ARG MAVEN_MIRROR", dependencies)
         overlay = (ROOT / "infrastructure/ci/compose.test.yaml").read_text(encoding="utf-8")
-        for service in ("core-service", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service", "world-service"):
             with self.subTest(compose=service):
                 before_cache = overlay.split(f"\n  {service}:\n", 1)[1].split("cache_from:", 1)[0]
                 self.assertIn("MAVEN_MIRROR", before_cache)

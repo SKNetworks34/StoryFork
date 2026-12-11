@@ -29,7 +29,7 @@ class MemberAdminServiceTest {
     private val members = mock(MemberRepository::class.java)
     private val withdrawals = mock(WithdrawalRepository::class.java)
     private val passwords = BCryptPasswordEncoder(4)
-    private val service = MemberAdminService(members, AuthVerificationService(members, "", ""), passwords, withdrawals)
+    private val service = MemberAdminService(members, AuthVerificationService(members, "", "", ""), passwords, withdrawals)
     private val admin = AuthMember(UUID.randomUUID(), "admin@example.test", "hash", "운영자", operator = true)
     private val reader = AuthMember(UUID.randomUUID(), "reader@example.test", "hash", "Reader",
         createdAt = Instant.parse("2026-01-02T03:04:05Z"))

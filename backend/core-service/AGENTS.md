@@ -2,6 +2,7 @@
 
 `backend/core-service/**`에 적용한다. [루트 공통 지침](../../AGENTS.md)을 함께 따른다.
 Core는 회원·인증·세션·Health와 내부 인증 확인·회원 닉네임 조회를 담당한다. 콘텐츠 정본·인가는 Content다([서비스 경계](../../docs/design/service-boundaries.md)).
+내부 서비스 토큰: Content(`CONTENT_CORE_AUTH_TOKEN`/`X-Content-Service-Token`)는 verify·닉네임·크레딧 예약 경로, World(`WORLD_SERVICE_TOKEN`/`X-World-Service-Token`)는 verify·닉네임만, 운영(`OPERATIONS_SERVICE_TOKEN`)은 `/internal/**` 전 경로.
 
 ## 레이어 구조 (Spring MVC)
 

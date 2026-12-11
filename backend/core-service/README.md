@@ -65,6 +65,7 @@ JDK **21**에서 이 디렉터리를 기준으로 실행합니다.
 | `AI_SERVICE_BASE_URL` | `http://127.0.0.1:8000` |
 | `AI_SERVICE_CONNECT_TIMEOUT` / `AI_SERVICE_READ_TIMEOUT` | `1s` / `12s` (Health) |
 | `CONTENT_CORE_AUTH_TOKEN` | 빈 값. Content 인증 연결 시 32자 이상·개행 없는 별도 자격 |
+| `WORLD_SERVICE_TOKEN` | 빈 값. World → Core verify·닉네임(`X-World-Service-Token`) 32자 이상. 비면 World 자격은 항상 403 |
 | `OPERATIONS_SERVICE_TOKEN` | 빈 값. 운영 서비스 연결 시 32자 이상. 비면 운영 자격은 항상 403 |
 | `CORE_RABBITMQ_HOST`·`_PORT`·`_USER`·`_PASSWORD` | `localhost`·`5672`·빈 값·빈 값. 알림 사건 소비·Outbox 발행 |
 | `PUSH_SNS_ENABLED` | `false`. `true`면 Android 푸시 발송 |
@@ -192,7 +193,7 @@ JDK **21**에서 이 디렉터리를 기준으로 실행합니다.
 
 | 메서드·경로 | 자격 | 동작 |
 |---|---|---|
-| `POST /internal/v1/auth/verify` | `X-Content-Service-Token` 또는 `X-Operations-Service-Token` + 회원 Bearer | `{memberId, operator}`. 없는 회원·이용 제한 회원 401 |
+| `POST /internal/v1/auth/verify` | `X-Content-Service-Token`·`X-World-Service-Token`·`X-Operations-Service-Token` 중 하나 + 회원 Bearer | `{memberId, operator}`. 없는 회원·이용 제한 회원 401 |
 | `POST /internal/v1/auth/verify-scheduled-member` | 서비스 토큰만 | `{memberId}` → `{memberId, operator}`. 사전 승인한 예약 발행 실행 전에 회원 존재·제한을 재검증. 없는·제한 회원 401 |
 | `POST /internal/v1/members/nicknames` | 서비스 토큰만 | `{ids:[uuid…]}`(최대 200개, 중복 무시) → `{nicknames:{<uuid>:닉네임}}`. Content가 작성자·작가 표시명을 응답 때마다 조회. 없는 회원은 빠지고 제한 회원은 포함. 잘못된 UUID·200개 초과 400 |
 | `POST /internal/v1/ai-rate-limit/acquire` | 서비스 토큰만 | AI 속도 제한 확인. 부를 때마다 한도 사용 |

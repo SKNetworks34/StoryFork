@@ -21,6 +21,19 @@ private const val SCHEDULED_VERIFICATION = "/internal/v1/auth/verify-scheduled-m
 private val CREDIT_PATHS = arrayOf("/internal/v1/credits/reservations", "/internal/v1/credits/reservations/settle",
     "/internal/v1/credits/reservations/release", "/internal/v1/ai-rate-limit/acquire")
 private val CONTENT_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS)
+// World는 verify·닉네임만. Content 경로 집합(크레딧 포함) 전체에 붙이지 않는다.
+private val WORLD_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames")
+
+internal fun isTrustedInternalCaller(
+    uri: String,
+    content: String?,
+    operations: String?,
+    world: String?,
+    service: AuthVerificationService,
+): Boolean {
+    if (uri in WORLD_SERVICE_PATHS && service.isWorld(world)) return true
+    return if (uri in CONTENT_SERVICE_PATHS) service.isTrusted(content, operations) else service.isOperations(operations)
+}
 
 @Configuration(proxyBeanMethods = false)
 class InternalAuthSecurityConfig {
@@ -29,11 +42,15 @@ class InternalAuthSecurityConfig {
     fun internalAuthSecurityFilterChain(http: HttpSecurity, service: AuthVerificationService): SecurityFilterChain {
         val serviceCredential = object : OncePerRequestFilter() {
             override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
-                val operations = request.getHeader("X-Operations-Service-Token")
-                // 운영 전용 회원 API는 운영 서비스 토큰만, verify·닉네임 조회는 Content·운영 토큰 중 하나를 받는다.
-                // 정확한 내부 경로만 Content 토큰을 허용하고, 인코딩 변형을 포함한 나머지는 운영 토큰만 받는다.
-                val trusted = if (request.requestURI in CONTENT_SERVICE_PATHS) service.isTrusted(request.getHeader("X-Content-Service-Token"), operations)
-                    else service.isOperations(operations)
+                // 운영 전용 회원 API는 운영 서비스 토큰만, 인증·닉네임은 Content·운영·(해당 경로만) World 토큰을 받는다.
+                // 정확한 내부 경로만 Content/World 토큰을 허용하고, 인코딩 변형을 포함한 나머지는 운영 토큰만 받는다.
+                val trusted = isTrustedInternalCaller(
+                    request.requestURI,
+                    request.getHeader("X-Content-Service-Token"),
+                    request.getHeader("X-Operations-Service-Token"),
+                    request.getHeader("X-World-Service-Token"),
+                    service,
+                )
                 if (!trusted) {
                     response.status = 403
                     return

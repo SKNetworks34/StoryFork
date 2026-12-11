@@ -79,6 +79,9 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  world-service:
+    restart: unless-stopped
+
   ai-service:
     restart: unless-stopped
 

@@ -34,6 +34,7 @@ env:
   AUTH_COOKIE_SECURE: "false"
   INTERNAL_TOKEN: ci-test-only-internal-token
   CONTENT_CORE_AUTH_TOKEN: ci-content-core-auth-only-0123456789abcdef
+  WORLD_SERVICE_TOKEN: ci-world-service-auth-only-0123456789abcdef
   NEO4J_PASSWORD: ci-test-only-graph
   CORE_RABBITMQ_PASSWORD: ci-test-only-broker
   OPERATIONS_SERVICE_TOKEN: ci-test-only-operations-token
@@ -197,6 +198,7 @@ jobs:
       NEO4J_PASSWORD: synthetic-config-only
       CORE_RABBITMQ_PASSWORD: synthetic-config-only
       OPERATIONS_SERVICE_TOKEN: synthetic-config-only
+      WORLD_SERVICE_TOKEN: synthetic-config-only
       OPENAI_API_KEY: synthetic-config-only
       # develop·production이 include하는 Langfuse의 필수 값. 보간만 확인하므로 형식은 보지 않는다.
       LANGFUSE_PUBLIC_KEY: synthetic-config-only
@@ -328,7 +330,7 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
-      - if: ${{ matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations' }}
+      - if: ${{ matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations' || matrix.service == 'world' }}
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
@@ -361,6 +363,10 @@ jobs:
       - name: Build Operations jar (same task as the image build)
         if: ${{ matrix.service == 'operations' }}
         working-directory: backend/operations-service
+        run: ./gradlew bootJar --no-daemon
+      - name: Build World jar (same task as the image build)
+        if: ${{ matrix.service == 'world' }}
+        working-directory: backend/world-service
         run: ./gradlew bootJar --no-daemon
       - name: Check AI dependency lock (no compile step)
         if: ${{ matrix.service == 'ai' }}
@@ -395,6 +401,10 @@ jobs:
       - name: JUnit Operations pure unit tests (integration excluded)
         if: ${{ matrix.service == 'operations' }}
         working-directory: backend/operations-service
+        run: ./gradlew unitTest --no-daemon
+      - name: JUnit World pure unit tests (integration excluded)
+        if: ${{ matrix.service == 'world' }}
+        working-directory: backend/world-service
         run: ./gradlew unitTest --no-daemon
       - name: pytest isolated provider unit tests
         if: ${{ matrix.service == 'ai' }}
@@ -495,7 +505,7 @@ jobs:
           if [[ -n "$ELASTICSEARCH_ID" ]]; then docker logs "$ELASTICSEARCH_ID" > "$RUNNER_TEMP/elasticsearch.log" 2>&1 || true; fi
       - name: Sanitize failure reports
         if: ${{ failure() }}
-        run: python3 infrastructure/ci/ci.py reports sanitized frontend/reports backend/core-service/build/test-results backend/content-service/build/test-results backend/operations-service/build/test-results backend/ai-service/reports "$RUNNER_TEMP/postgres.log" "$RUNNER_TEMP/mailpit.log" "$RUNNER_TEMP/neo4j.log" "$RUNNER_TEMP/elasticsearch.log"
+        run: python3 infrastructure/ci/ci.py reports sanitized frontend/reports backend/core-service/build/test-results backend/content-service/build/test-results backend/operations-service/build/test-results backend/world-service/build/test-results backend/ai-service/reports "$RUNNER_TEMP/postgres.log" "$RUNNER_TEMP/mailpit.log" "$RUNNER_TEMP/neo4j.log" "$RUNNER_TEMP/elasticsearch.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ failure() }}
         with:

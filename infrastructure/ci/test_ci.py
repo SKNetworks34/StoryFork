@@ -55,6 +55,8 @@ SERVICE_PHASES = {
     'core': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'content': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'operations': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
+    # World skeleton: unit only until domain migration adds integration tests.
+    'world': ('./gradlew bootJar', './gradlew unitTest'),
     'ai': ('uv lock --check', "pytest -m 'not integration'", 'pytest -m integration'),
 }
 
@@ -195,20 +197,39 @@ class SelectionTest(unittest.TestCase):
                 self.assertEqual([], plan["system"])
                 self.assertFalse(plan["infra"])
 
+    def test_world_changes_select_only_its_unit_tests(self):
+        for suffix in ("build.gradle", "src/main/resources/application.properties",
+                       "src/main/kotlin/ai/storyfork/world/auth/config/WorldSecurityConfig.kt",
+                       "src/test/kotlin/ai/storyfork/world/auth/WorldAuthenticationFilterTest.kt",
+                       "gradlew", "gradle/wrapper/gradle-wrapper.jar"):
+            with self.subTest(path=suffix):
+                plan = ci.select([f"backend/world-service/{suffix}"])
+                self.assertEqual([{"service": "world", "scope": "all"}], plan["unit"])
+                self.assertEqual(plan["unit"], plan["integration"])
+                self.assertEqual([], plan["system"])
+                self.assertFalse(plan["infra"])
+        self.assertTrue(ci.select(["backend/world-service/Dockerfile"])["infra"])
+
     def test_operations_ci_runs_native_gradle_and_isolated_postgres(self):
         job = workflow_jobs((ci.ROOT / ".github/workflows/ci.yml").read_text())["service"]
-        java_condition = "matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations'"
+        java_condition = "matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations' || matrix.service == 'world'"
         self.assertIn(java_condition, job)
         operations = [step for step in workflow_steps(job) if "if: ${{ matrix.service == 'operations' }}" in step]
         for task in ("bootJar", "unitTest", "integrationTest"):
             with self.subTest(task=task):
                 step = next(step for step in operations if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/operations-service", step)
-        self.assertIn(f"({java_condition}) && 'postgres:17-alpine'", job)
+        world = [step for step in workflow_steps(job) if "if: ${{ matrix.service == 'world' }}" in step]
+        for task in ("bootJar", "unitTest"):
+            with self.subTest(world_task=task):
+                step = next(step for step in world if f"run: ./gradlew {task} --no-daemon" in step)
+                self.assertIn("working-directory: backend/world-service", step)
+        self.assertFalse(any("integrationTest" in step for step in world))
         self.assertIn("TEST_OPERATIONS_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test", job)
         self.assertIn("TEST_OPERATIONS_DATABASE_USER: content_test", job)
         self.assertIn('TEST_OPERATIONS_DATABASE_PASSWORD: ""', job)
         self.assertIn("backend/operations-service/build/test-results", job)
+        self.assertIn("backend/world-service/build/test-results", job)
         for tier in ("unit", "integration"):
             self.assertEqual(set(ci.SERVICES), {row["service"] for row in ci.select([], full=True)[tier]})
 
@@ -252,11 +273,11 @@ class SelectionTest(unittest.TestCase):
                 self.assertTrue(plan["system"])
         for path in ["infrastructure/ci/ci.py", ".github/workflows/ci.yml", "new-runtime-config.toml"]:
             with self.subTest(path=path):
-                self.assertEqual({"web", "core", "ai", "content", "operations"},
+                self.assertEqual(set(ci.SERVICES),
                                  {r["service"] for r in ci.select([path])["unit"]})
 
     def test_manual_and_missing_push_base_run_full_safely(self):
-        self.assertEqual(5, len(ci.select([], full=True)["unit"]))
+        self.assertEqual(len(ci.SERVICES), len(ci.select([], full=True)["unit"]))
         self.assertIsNone(ci.comparison_base("workflow_dispatch", {}))
         self.assertIsNone(ci.comparison_base("push", {"before": "0" * 40}))
 
@@ -328,6 +349,8 @@ class SelectionTest(unittest.TestCase):
         job = workflow_jobs((ci.ROOT / '.github/workflows/ci.yml').read_text())['service']
         self.assertNotIn('continue-on-error', job)
         for service, phases in SERVICE_PHASES.items():
+            if len(phases) < 3:
+                continue
             for step in workflow_steps(job):
                 if phases[2] in step and f"matrix.service == '{service}'" in step:
                     with self.subTest(service=service, step=step.split('\n', 1)[0]):
@@ -391,7 +414,7 @@ class SelectionTest(unittest.TestCase):
         self.assertIn('COMPOSE_PROJECT_NAME=storyfork-production', demo)
         self.assertLess(demo.index(': "${DEMO_SSH_HOST:?}" "${DEMO_S3_BUCKET:?}" "${DEMO_CLOUDFRONT_ID:?}"'), demo.index("'bash -se'"))
         # 새 migration 전에 옛 writer를 멈추고(develop 배포와 같다), web의 nginx는 백엔드 주소를 시작할 때 고정하므로 마지막에 재시작한다.
-        stop = demo.index('dc stop web core-service content-service operations-service')
+        stop = demo.index('dc stop web core-service content-service operations-service world-service')
         self.assertLess(demo.index('[[ "$(tree_of "$image")" == "$tree" ]] || deny'), stop)
         self.assertLess(demo.index('sh "$model_tools/prepare_feedback_multi_release.sh"'), stop)
         self.assertLess(demo.index('dc config -q'), stop)
@@ -422,7 +445,7 @@ class SelectionTest(unittest.TestCase):
         steps = [step for step in read('.github/workflows/ci.yml').split('\n      - ')
                  if 'uses: actions/setup-java@' in step and 'cache: gradle' in step]
         self.assertTrue(steps, 'Gradle 캐시를 쓰는 setup-java 단계를 찾지 못했다')
-        directories = {'core': 'core-service', 'content': 'content-service', 'operations': 'operations-service'}
+        directories = {'core': 'core-service', 'content': 'content-service', 'operations': 'operations-service', 'world': 'world-service'}
         for step in steps:
             block = re.search(r'cache-dependency-path: \|\n((?: {12}.*\n?)+)', step)
             patterns = [line.strip() for line in block[1].splitlines()] if block else []
@@ -596,7 +619,7 @@ class ComposeSplitTest(unittest.TestCase):
                          'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
-                         'WEB_PORT'):
+                         'WORLD_SERVICE_TOKEN', 'WEB_PORT'):
             self.assertIn('${' + variable + ':?', source)
         self.assertIn('AUTH_COOKIE_SECURE: "true"', source)
         self.assertIn('127.0.0.1:${WEB_PORT:?', source)
@@ -894,7 +917,7 @@ class ConfigurationTest(unittest.TestCase):
         import fnmatch
         import re
         boundary = re.compile(r"SpringBootTest|WebMvcTest|ApplicationContextRunner|AnnotationConfigApplicationContext|SpringApplicationBuilder|MockMvc|\bHttpClient\b|\bHttpServer\b|MockRestServiceServer|DriverManagerDataSource|Flyway\.configure")
-        for service in ("core-service", "content-service", "operations-service"):
+        for service in ("core-service", "content-service", "operations-service", "world-service"):
             root = ci.ROOT / "backend" / service
             build = (root / "build.gradle").read_text()
             block = build.split("def integrationTestClasses = [", 1)[1].split("]", 1)[0]
@@ -908,7 +931,9 @@ class ConfigurationTest(unittest.TestCase):
                     with self.subTest(service=service, test=source.name):
                         self.assertTrue(any(fnmatch.fnmatch("classes/" + source.stem + ".class", p) for p in patterns))
             self.assertIn("exclude integrationTestClasses", build)
-            self.assertIn("include integrationTestClasses", build)
+            # world-service는 아직 통합 테스트가 없어 integrationTest 태스크를 두지 않는다.
+            if service != "world-service":
+                self.assertIn("include integrationTestClasses", build)
 
     def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):

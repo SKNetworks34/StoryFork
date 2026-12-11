@@ -7,7 +7,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVICES = ("web", "core", "ai", "content", "operations")
+SERVICES = ("web", "core", "ai", "content", "operations", "world")
 SCENARIOS = ["health", "auth", "content", "ai"]
 
 
@@ -95,6 +95,9 @@ def select(paths, full=False):
                       or path.startswith('backend/content-service/src/main/resources/sample-worlds-expanded/'))
         elif path.startswith("backend/operations-service/"):
             scopes["operations"].add("all")
+        elif path.startswith("backend/world-service/"):
+            scopes["world"].add("all")
+            infra |= "Dockerfile" in path
         elif path.startswith("backend/ai-service/"):
             scopes["ai"].add("all")
             if "/tests/" not in path:
@@ -128,7 +131,7 @@ def check_results(results, expected):
 
 
 def redact(text):
-    for key in ("AUTH_JWT_SECRET", "INTERNAL_TOKEN", "CONTENT_CORE_AUTH_TOKEN", "OPERATIONS_SERVICE_TOKEN",
+    for key in ("AUTH_JWT_SECRET", "INTERNAL_TOKEN", "CONTENT_CORE_AUTH_TOKEN", "OPERATIONS_SERVICE_TOKEN", "WORLD_SERVICE_TOKEN",
                 "DATABASE_PASSWORD",
                 "TEST_OPERATIONS_DATABASE_PASSWORD", "TEST_WORLDSTUDIO_DATABASE_PASSWORD", "NEO4J_PASSWORD",
                 "OPENAI_API_KEY"):

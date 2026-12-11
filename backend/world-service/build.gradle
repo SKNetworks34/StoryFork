@@ -1,0 +1,52 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.4.10'
+    id 'org.jetbrains.kotlin.plugin.spring' version '2.4.10'
+    id 'org.springframework.boot' version '4.1.0'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'ai.storyfork'
+version = '0.0.1-SNAPSHOT'
+description = 'STORYFORK World Service'
+
+springBoot {
+    mainClass = 'ai.storyfork.world.ApplicationKt'
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        freeCompilerArgs.addAll('-Xjsr305=strict', '-Xjspecify-annotations=strict')
+    }
+}
+
+repositories {
+    def mirror = System.getenv('MAVEN_MIRROR')
+    if (mirror) maven { url = mirror }
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'tools.jackson.module:jackson-module-kotlin'
+    implementation 'org.jetbrains.kotlin:kotlin-reflect'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Spring context, HTTP transport and DB/Flyway run only in hosted CI (none yet).
+def integrationTestClasses = ['**/*IntegrationTest.class', '**/*PostgresTest.class']
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    failOnNoDiscoveredTests = true
+    filter { failOnNoMatchingTests = true }
+}
+
+tasks.register('unitTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    exclude integrationTestClasses
+}
