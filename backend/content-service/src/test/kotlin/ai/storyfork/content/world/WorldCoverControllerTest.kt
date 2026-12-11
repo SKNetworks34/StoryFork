@@ -33,7 +33,7 @@ class WorldCoverControllerTest {
     private val covers = mock(WorldCoverService::class.java)
     private val publicWorlds = mock(PublicWorldService::class.java)
     private val studioService = mock(WorldStudioService::class.java)
-    private val links = mock(ai.storyfork.content.work.service.WorkWorldService::class.java)
+    private val links = mock(ai.storyfork.content.world.client.WorkLinkClient::class.java)
     private val studios = WorldStudioController(studioService, covers, links, mock(ai.storyfork.content.world.service.WorldCardImageService::class.java),
         mock(ai.storyfork.content.world.service.ManuscriptBuildSnapshot::class.java))
     private val publics = PublicWorldController(publicWorlds)

@@ -1,6 +1,5 @@
 package ai.storyfork.content.world
 
-import ai.storyfork.content.work.repository.GenreRepository
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.service.WorldStudioService
 import ai.storyfork.content.world.service.dto.CardPayload
@@ -33,7 +32,7 @@ class CardCategoryValidationTest {
     private val service = WorldStudioService(worlds, drafts, mock(SettingCardRepository::class.java), cardDrafts, mock(SettingCardVersionRepository::class.java),
         mock(WorldRevisionRepository::class.java), mock(WorldRevisionCardRepository::class.java), mock(WorldSaveRequestRepository::class.java), states,
         mock(TemplatePublicationOnceRepository::class.java), mock(ExpandedSeedProgressRepository::class.java), mock(InitialWorldApplicationRepository::class.java),
-        mock(SettingCardImageRepository::class.java), mock(Neo4jRelationshipRepository::class.java), manager, mapper, mock(GenreRepository::class.java),
+        mock(SettingCardImageRepository::class.java), mock(Neo4jRelationshipRepository::class.java), manager, mapper, mock(ai.storyfork.content.world.client.WorkAccessClient::class.java),
         mock(ManuscriptBuildJobRepository::class.java), mock(ManuscriptBuildLoadStepRepository::class.java), cardCategories, mock(org.springframework.context.ApplicationEventPublisher::class.java))
     private val world = UUID.randomUUID()
     private val actor = UUID.randomUUID()

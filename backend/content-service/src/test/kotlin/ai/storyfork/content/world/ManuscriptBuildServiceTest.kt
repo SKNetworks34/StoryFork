@@ -2,9 +2,8 @@ package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.entity.WorkEntity
-import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkAccessClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldMetadataInvalid
@@ -35,9 +34,8 @@ class ManuscriptBuildServiceTest {
     private val owner=UUID.randomUUID()
     private val worldId=UUID.randomUUID()
     private val workId="work"
-    private val access=mock(WorkAccessService::class.java)
-    private val works=mock(WorkRepository::class.java)
-    private val links=mock(WorkWorldService::class.java)
+    private val access=mock(WorkAccessClient::class.java)
+    private val links=mock(WorkLinkClient::class.java)
     private val studio=mock(WorldStudioService::class.java)
     private val snapshot=mock(ManuscriptBuildSnapshot::class.java)
     private val execution=mock(ManuscriptBuildExecution::class.java)
@@ -48,7 +46,7 @@ class ManuscriptBuildServiceTest {
     private val worlds=mock(StudioWorldRepository::class.java)
     private val manager=mock(PlatformTransactionManager::class.java).also { `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() } }
     private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
-    private val service=ManuscriptBuildService(access,works,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,true)
+    private val service=ManuscriptBuildService(access,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,true)
 
     private val fixture=mapper.readTree(checkNotNull(javaClass.getResourceAsStream("/initial-build/ai-result.json")))
     private val extractions=(0 until fixture.path("extractions").size()).map { fixture.path("extractions").get(it) }
@@ -81,7 +79,7 @@ class ManuscriptBuildServiceTest {
         `when`(snapshot.readPublished(anyString(),anyWanted())).thenReturn(ManuscriptBuildInput(sources))
         `when`(resultStore.read(job.id,owner)).thenReturn(extractions.mapIndexed { i,node -> ManuscriptExtractionVerifier.verify(sources[i],node,mapper) })
         `when`(snapshot.read(workId,owner.toString())).thenReturn(ManuscriptBuildInput(sources))
-        `when`(works.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=worldId)))
+        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=worldId)))
         `when`(results.findByJobIdAndKindAndEpisode(job.id,"payload",0)).thenReturn(saved(job,"payload",0,json(fixture.path("payload"))))
         `when`(results.findByJobIdAndKindAndEpisode(job.id,"identity",0)).thenReturn(saved(job,"identity",0,json(fixture.path("identity"))))
         sources.forEach { `when`(results.findByJobIdAndKindAndEpisode(job.id,"extraction",it.number)).thenReturn(saved(job,"extraction",it.number,emptyMap())) }
@@ -96,7 +94,7 @@ class ManuscriptBuildServiceTest {
     // ---- 기능 플래그: 꺼져 있으면 시작 API와 원고 가져오기의 자동 접수가 같은 503으로 거절된다 ----
 
     @Test fun `a disabled feature flag refuses to freeze the input with 503 before reading the manuscript`() {
-        val disabled=ManuscriptBuildService(access,works,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,false)
+        val disabled=ManuscriptBuildService(access,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,false)
         val failure=assertThrows(ContentFailure::class.java) { disabled.freeze(workId,owner.toString()) }
         assertEquals(503,failure.status)
         assertEquals("초기 세계관 구축은 아직 활성화되지 않았습니다.",failure.message)
@@ -120,7 +118,7 @@ class ManuscriptBuildServiceTest {
     }
     @Test fun `a work linked to another world fails the job as WORLD_LINK_CHANGED`() {
         val (job,token)=readyToLoad()
-        `when`(works.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=UUID.randomUUID())))
+        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=UUID.randomUUID())))
         assertThrows(WorldConflict::class.java) { service.load(job.id,token) }
         verify(execution).fail(job.id,owner,token,"WORLD_LINK_CHANGED")
         verifyNoInteractions(studio)
@@ -150,7 +148,7 @@ class ManuscriptBuildServiceTest {
 
     private fun unlinkedWork(title:String) {
         `when`(access.own(workId,owner.toString())).thenReturn(WorkAccessResult(workId,owner.toString(),title,"",1,worldId.toString(),"private",false,false,null))
-        `when`(works.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title=title)))
+        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title=title)))
         `when`(worlds.findById(worldId)).thenReturn(Optional.empty())
     }
     private val request=ManuscriptBuildRequest(worldId,"key-1",true)
@@ -329,7 +327,7 @@ class ManuscriptBuildServiceTest {
 
     private fun linkedWork() {
         `when`(access.own(workId,owner.toString())).thenReturn(WorkAccessResult(workId,owner.toString(),"작품","",1,worldId.toString(),"private",false,false,null))
-        `when`(works.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=worldId)))
+        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품",worldStudioId=worldId)))
         `when`(worlds.findById(worldId)).thenReturn(Optional.of(StudioWorld(id=worldId,ownerSubject=owner)))
         `when`(studio.draft(worldId,owner)).thenReturn(updateBasis)
     }
@@ -349,7 +347,7 @@ class ManuscriptBuildServiceTest {
     }
     @Test fun `an update job is refused when the work is not linked to the world`() {
         linkedWork()
-        `when`(works.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품")))
+        `when`(access.findById(workId)).thenReturn(Optional.of(WorkEntity(id=workId,ownerId=owner.toString(),title="작품")))
         assertThrows(WorldConflict::class.java) { service.prepareUpdate(UUID.randomUUID(),workId,owner,ManuscriptBuildRequest(worldId,"publish:ev-1",true),ManuscriptBuildInput(sources)) }
         verify(jobs,never()).saveAndFlush(any(ManuscriptBuildJob::class.java))
     }
@@ -378,7 +376,7 @@ class ManuscriptBuildServiceTest {
         `when`(snapshot.readPublished(anyString(),anyWanted())).thenReturn(null)
         assertNull(service.freezeUpdate(workId,emptySet()))
 
-        val disabled=ManuscriptBuildService(access,works,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,false)
+        val disabled=ManuscriptBuildService(access,links,studio,snapshot,execution,resultStore,jobs,results,steps,worlds,manager,mapper,false)
         assertEquals(503,assertThrows(ContentFailure::class.java) { disabled.freezeUpdate(workId,emptySet()) }.status)
     }
     @Test fun `an update job the AI never received is failed through the execution`() {

@@ -2,9 +2,8 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
-import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkAccessClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.domain.*
 import ai.storyfork.content.world.service.dto.*
 import ai.storyfork.content.world.studio.entity.*
@@ -25,7 +24,7 @@ private const val EPISODES_PER_EXTRACTION_BATCH = 4L
 /** 최초 구축 전체 연결. 모델 호출은 DB transaction 밖이며 모든 성공 결과를 다음 호출 전에 기록한다. */
 @Service
 class ManuscriptBuildService(
-    private val access:WorkAccessService,private val works:WorkRepository,private val links:WorkWorldService,
+    private val access:WorkAccessClient,private val links:WorkLinkClient,
     private val studio:WorldStudioService,private val snapshot:ManuscriptBuildSnapshot,private val execution:ManuscriptBuildExecution,
     private val resultStore:ManuscriptBuildResultStore,
     private val jobs:ManuscriptBuildJobRepository,private val results:ManuscriptBuildResultRepository,
@@ -124,7 +123,7 @@ class ManuscriptBuildService(
         val update=kind=="update"
         val work=access.own(workId,owner.toString())
         val requestHash=hash(listOf(workId,request.worldId.toString(),"$kind-build.v1",request.consent))
-        val linked=works.findById(workId).orElseThrow().worldStudioId
+        val linked=access.findById(workId).orElseThrow().worldStudioId
         if(linked!=null && linked!=request.worldId) throw WorldConflict()
         if(update && linked==null) throw WorldConflict()
         if(worlds.findById(request.worldId).isEmpty) {
@@ -250,7 +249,7 @@ class ManuscriptBuildService(
             val artifact=results.findByJobIdAndKindAndEpisode(id,"payload",0)
             if(sourceChanged(job,frozen)) stale(id,owner,token,"SOURCE_CHANGED")
             val basis=basisOf(job)
-            if(works.findById(job.workId).orElseThrow().worldStudioId!=job.worldId) stale(id,owner,token,"WORLD_LINK_CHANGED")
+            if(access.findById(job.workId).orElseThrow().worldStudioId!=job.worldId) stale(id,owner,token,"WORLD_LINK_CHANGED")
             val payload=mapper.convertValue(checkNotNull(artifact).content,ManuscriptLoadPayload::class.java)
             val identity=results.findByJobIdAndKindAndEpisode(id,"identity",0) ?: throw WorldConflict()
             val identityNode:tools.jackson.databind.JsonNode=mapper.valueToTree(identity.content)

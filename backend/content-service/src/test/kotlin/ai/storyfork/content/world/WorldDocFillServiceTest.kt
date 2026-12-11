@@ -1,12 +1,12 @@
 package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
-import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode.service.dto.DraftResponse
 import ai.storyfork.content.episode.service.dto.EpisodeListResponse
 import ai.storyfork.content.episode.service.dto.EpisodeResponse
 import ai.storyfork.content.episode_version.service.dto.VersionResponse
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkAccessClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.client.InitialWorldCallFailure
 import ai.storyfork.content.world.client.InitialWorldExtractionClient
 import ai.storyfork.content.world.client.dto.WorldDocFillAiPassage
@@ -31,9 +31,9 @@ import org.mockito.Mockito.*
 class WorldDocFillServiceTest {
     private val studio = mock(WorldStudioService::class.java)
     private val ai = mock(InitialWorldExtractionClient::class.java)
-    private val links = mock(WorkWorldService::class.java)
-    private val episodes = mock(EpisodeService::class.java)
-    private val service = WorldDocFillService(studio, ai, links, episodes)
+    private val links = mock(WorkLinkClient::class.java)
+    private val access = mock(WorkAccessClient::class.java)
+    private val service = WorldDocFillService(studio, ai, links, access)
     private val world = UUID.randomUUID()
     private val owner = UUID.randomUUID()
     private val look = "키가 작고 얼굴이 검게 탔다."
@@ -58,7 +58,7 @@ class WorldDocFillServiceTest {
     private fun saved(number: Int, vararg bodies: String, inherited: Boolean = false) =
         EpisodeResponse(number, DraftResponse(), bodies.mapIndexed { i, body -> VersionResponse("v$number-$i", "제목", body, i, number, "2026-11-10T00:00:00Z") }, null, inherited, null)
 
-    private fun manuscript(vararg items: EpisodeResponse) = `when`(episodes.list("work-1", owner.toString())).thenReturn(EpisodeListResponse(items.toList()))
+    private fun manuscript(vararg items: EpisodeResponse) = `when`(access.list("work-1", owner.toString())).thenReturn(EpisodeListResponse(items.toList()))
 
     private fun ready() {
         draft(hero, rule, removed); linked()
@@ -73,7 +73,7 @@ class WorldDocFillServiceTest {
             assertEquals(422, failure.status)
             assertEquals("AI_CONSENT_REQUIRED", failure.code)
         }
-        verifyNoInteractions(studio, ai, links, episodes)
+        verifyNoInteractions(studio, ai, links, access)
     }
 
     @Test fun `sends the latest saved text around the names of the card and returns the verified lines`() {
@@ -111,7 +111,7 @@ class WorldDocFillServiceTest {
         `when`(studio.draftForReview(world, owner)).thenThrow(WorldNotFound())
 
         assertThrows<WorldNotFound> { service.fill(world, hero.id, owner, true) }
-        verifyNoInteractions(ai, links, episodes)
+        verifyNoInteractions(ai, links, access)
     }
 
     @Test fun `a card that is missing, removed, not a person, or already filled is refused with its own code`() {
@@ -131,7 +131,7 @@ class WorldDocFillServiceTest {
         val failure = assertThrows<ContentFailure> { service.fill(world, hero.id, owner, true) }
 
         assertEquals(409 to "WORLD_NOT_LINKED", failure.status to failure.code)
-        verifyNoInteractions(ai, episodes)
+        verifyNoInteractions(ai, access)
     }
 
     @Test fun `AI failures keep their kind, 503 not configured, 504 timeout and 502 for the rest`() {

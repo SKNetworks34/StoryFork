@@ -4,6 +4,7 @@ import ai.storyfork.content._common.exception.ContentExceptionHandler
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.controller.WorkWorldController
 import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.work.service.dto.WorkWorldLinkRequest
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.controller.WorldStudioController
@@ -38,10 +39,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 /** 세계관-소설 연결(DEC-46)의 HTTP 조립: 연결·독자 위키 경로와, 세계관 소유자 응답에 연결된 작품을 붙이는 일이다. 서비스는 대역이다. */
 class WorkWorldControllerTest {
     private val links = mock(WorkWorldService::class.java)
+    private val worldLinks = mock(WorkLinkClient::class.java)
     private val studio = mock(WorldStudioService::class.java)
     private val manuscripts = mock(ManuscriptBuildSnapshot::class.java)
     private val works = WorkWorldController(links)
-    private val studios = WorldStudioController(studio, mock(WorldCoverService::class.java), links, mock(ai.storyfork.content.world.service.WorldCardImageService::class.java),
+    private val studios = WorldStudioController(studio, mock(WorldCoverService::class.java), worldLinks, mock(ai.storyfork.content.world.service.WorldCardImageService::class.java),
         manuscripts)
     private val owner = UUID.randomUUID()
     private val principal = Principal { owner.toString() }
@@ -90,13 +92,13 @@ class WorkWorldControllerTest {
         val unlinked = UUID.randomUUID()
         `when`(studio.list(owner)).thenReturn(listOf(
             WorldStudioSummaryResponse(world, "연결한 세계관", "", 2, "current"), WorldStudioSummaryResponse(unlinked, "연결 없는 세계관", "", 0, "current")))
-        `when`(links.linkedWorkIds(listOf(world, unlinked))).thenReturn(mapOf(world to "work"))
+        `when`(worldLinks.linkedWorkIds(listOf(world, unlinked))).thenReturn(mapOf(world to "work"))
 
         val listed = studios.list(principal)
 
         assertEquals(listOf("work", null), listed.map { it.linkedWorkId })
         assertEquals(listOf("연결한 세계관", "연결 없는 세계관"), listed.map { it.name })
-        verify(links, times(1)).linkedWorkIds(listOf(world, unlinked))
+        verify(worldLinks, times(1)).linkedWorkIds(listOf(world, unlinked))
     }
 
     @Test fun `every draft response of the owner carries the linked work, also right after a save`() {
@@ -105,7 +107,7 @@ class WorkWorldControllerTest {
         `when`(studio.create(owner, create)).thenReturn(draft(revision = 0))
         `when`(studio.draft(world, owner, null, true)).thenReturn(draft())
         `when`(studio.edit(world, owner, edit)).thenReturn(draft(revision = 2))
-        `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
+        `when`(worldLinks.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
 
         assertEquals(draft(revision = 0).copy(linkedWorkId = "work"), studios.create(principal, create))
         assertEquals(draft().copy(linkedWorkId = "work"), studios.read(world, principal))
@@ -122,17 +124,17 @@ class WorkWorldControllerTest {
             2 to current,3 to RepublishedMemoryReview("old-v3","이전 발행본"),4 to RepublishedMemoryReview("v4","",settled=true),
         ))
         `when`(studio.draft(world,owner,null,true)).thenReturn(draft().copy(cards=listOf(card)))
-        `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
+        `when`(worldLinks.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
         `when`(manuscripts.publishedVersionIds("work")).thenReturn(mapOf(2 to "v2",3 to "new-v3",4 to "v4"))
 
         assertEquals(mapOf(2 to current),studios.read(world,principal).cards.single().memoryReviews())
-        `when`(links.linkedWorkIds(listOf(world))).thenReturn(emptyMap())
+        `when`(worldLinks.linkedWorkIds(listOf(world))).thenReturn(emptyMap())
         assertTrue(studios.read(world,principal).cards.single().memoryReviews().isEmpty())
     }
 
     @Test fun `the owner reads a draft as of an episode and a malformed episode is an input error that never reaches the service`() {
         `when`(studio.draft(world, owner, 3, true)).thenReturn(draft())
-        `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
+        `when`(worldLinks.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to "work"))
 
         assertEquals(draft().copy(linkedWorkId = "work"), studios.read(world, principal, "3"))
         verify(studio).draft(world, owner, 3, true)

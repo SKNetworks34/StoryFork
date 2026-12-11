@@ -1,7 +1,6 @@
 package ai.storyfork.content.world.service
 
-import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.work.service.WorkAccessService
+import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.studio.entity.StudioWorld
 import ai.storyfork.content.world.studio.entity.SampleSeedCompletion
 import ai.storyfork.content.world.studio.entity.WorldDraft
@@ -19,13 +18,13 @@ import tools.jackson.databind.json.JsonMapper
 /** 새 샘플 작품과 확인된 시더 결과를 같은 DB 트랜잭션에서 잠그고 연결한다. */
 @Service
 class SampleWorldLinker(
-    private val access: WorkAccessService, private val works: WorkRepository, private val legacy: WorldService,
+    private val access: WorkAccessClient, private val legacy: WorldService,
     @Qualifier("contentEntityManager") private val em: EntityManager,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate, private val mapper: JsonMapper,
 ) {
     internal fun link(sample: SampleWorld, inputHash: String, revision: UUID): Boolean = checkNotNull(transaction.execute {
         val work = access.own(sample.workId, sample.ownerId)
-        val row = works.findById(sample.workId).orElseThrow()
+        val row = access.findById(sample.workId).orElseThrow()
         // ponytail: 다른 세계관의 연결 후 해제는 이력이 없어 구별하지 못한다. 선택 이력을 남기면 재연결을 막을 수 있다.
         if (row.worldStudioId != null || work.ownerId != sample.ownerId || !work.publiclyVisible() || work.revision != 0 ||
             work.worldId != sample.workId || legacy.read(sample.workId, sample.ownerId).revision != 0) return@execute false
@@ -38,7 +37,7 @@ class SampleWorldLinker(
         if (position?.savedRevision != revision) return@execute false
         row.worldStudioId = sample.worldId
         em.persist(SampleSeedCompletion(sample.worldId))
-        works.saveAndFlush(row)
+        access.saveAndFlush(row)
         true
     })
 

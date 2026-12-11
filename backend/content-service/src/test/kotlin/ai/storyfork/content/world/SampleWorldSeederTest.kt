@@ -2,7 +2,7 @@ package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.config.ContentPersistenceConfig
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.requireCardMetadata
 import ai.storyfork.content.world.domain.requireRelationshipMetadata
@@ -41,7 +41,7 @@ class SampleWorldSeederTest {
         assertEquals("\${app.worldstudio.sample-world-link-enabled:true}", property)
     }
     private val mapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
-    private val worlds = SampleWorldSeeder(mock(WorldStudioService::class.java), mock(WorkWorldService::class.java), mock(SampleWorldLinker::class.java), mapper, true).load()
+    private val worlds = SampleWorldSeeder(mock(WorldStudioService::class.java), mock(WorkLinkClient::class.java), mock(SampleWorldLinker::class.java), mapper, true).load()
     private fun world(slug: String) = worlds.single { it.slug == slug }
 
     private class Fake(val worlds: List<SampleWorld>) {
@@ -102,7 +102,7 @@ class SampleWorldSeederTest {
             }
         }
 
-        val links: WorkWorldService = mock(WorkWorldService::class.java) { call ->
+        val links: WorkLinkClient = mock(WorkLinkClient::class.java) { call ->
             val args = call.arguments;val work = args[0] as String
             when {
                 call.method.name == "linkedWorldId" -> {

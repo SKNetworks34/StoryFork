@@ -19,7 +19,7 @@ import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.studio.entity.*
 import ai.storyfork.content.world.studio.repository.*
 import ai.storyfork.content.world.service.dto.*
-import ai.storyfork.content.work.repository.GenreRepository
+import ai.storyfork.content.world.client.WorkAccessClient
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
@@ -39,7 +39,7 @@ class WorldStudioService(
     private val revisionCards:WorldRevisionCardRepository,private val requests:WorldSaveRequestRepository,
     private val states:WorldRelationshipStateRepository,private val templatePublications:TemplatePublicationOnceRepository,private val expandedSeeds:ExpandedSeedProgressRepository,private val applications:InitialWorldApplicationRepository,private val images:SettingCardImageRepository,private val graph:Neo4jRelationshipRepository,
     @Qualifier("worldStudioTransactionManager") manager:PlatformTransactionManager,private val mapper:JsonMapper,
-    private val genres:GenreRepository,
+    private val works:WorkAccessClient,
     private val buildJobs:ManuscriptBuildJobRepository,private val buildSteps:ManuscriptBuildLoadStepRepository,
     private val cardCategories:CardCategoryRepository,
     private val events:ApplicationEventPublisher,
@@ -70,7 +70,7 @@ class WorldStudioService(
     fun publication(worldId:UUID,subject:UUID,request:PublicationRequest):PublicationResponse {
         val visibility=worldVisibility(request.visibility);val genre=request.genre
         // 새로 고를 수 있는 장르는 활성 Content 장르뿐이다(DEC-56). genre는 다른 영속 단위라 WorldStudio 트랜잭션을 열기 전에 읽는다.
-        val selectable=genre!=null && genres.existsByCodeAndActiveTrue(genre)
+        val selectable=genre!=null && works.existsByCodeAndActiveTrue(genre)
         return tx {
             val world=owned(worldId,subject)
             guardNoExpanded(worldId)

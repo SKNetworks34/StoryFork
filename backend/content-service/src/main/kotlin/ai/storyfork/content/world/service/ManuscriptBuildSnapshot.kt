@@ -3,9 +3,9 @@ package ai.storyfork.content.world.service
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
-import ai.storyfork.content.episode.service.EpisodeService
 import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
 import ai.storyfork.content.publication.repository.PublicationEventRepository
+import ai.storyfork.content.world.client.WorkAccessClient
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -13,13 +13,13 @@ import org.springframework.transaction.support.TransactionTemplate
 /** 기존 소유자 회차 조회와 같은 Content transaction 안에서 최신 저장본 전체를 고정한다. */
 @Service
 class ManuscriptBuildSnapshot(
-    private val episodes:EpisodeService,private val current:EpisodeCurrentRepository,private val versions:EpisodeVersionRepository,
+    private val access:WorkAccessClient,private val current:EpisodeCurrentRepository,private val versions:EpisodeVersionRepository,
     @Qualifier("contentTransactions") private val transaction:TransactionTemplate,private val publications:PublicationEventRepository,
 ) {
     fun read(workId:String,owner:String):ManuscriptBuildInput = checkNotNull(transaction.execute {
         // list는 실제 소유자 검증 및 작품 잠금을 수행한다. 발행본/수정 중 초안으로 대체하지 않는다.
         // 발행과 작품 생성이 만드는 끝의 빈 다음 회차 초안은 대상이 아니다. 중간의 미저장·상속 회차는 사유와 함께 422다.
-        val visible=episodes.list(workId,owner).items.dropLastWhile { it.versions.isEmpty() }
+        val visible=access.list(workId,owner).items.dropLastWhile { it.versions.isEmpty() }
         checkContent(visible.isNotEmpty(),422,"저장한 회차가 있어야 세계관을 만들 수 있어요.")
         val ids=current.findAllByWorkIdOrderBySequence(workId).associate { it.sequence to it.id }
         ManuscriptBuildInput(visible.map { episode ->

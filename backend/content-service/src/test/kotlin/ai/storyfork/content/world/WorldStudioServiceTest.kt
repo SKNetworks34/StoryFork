@@ -1,6 +1,6 @@
 package ai.storyfork.content.world
 
-import ai.storyfork.content.work.repository.GenreRepository
+import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.domain.WorldLimits
 import ai.storyfork.content.world.domain.WorldConflict
 import ai.storyfork.content.world.domain.WorldNotFound
@@ -56,7 +56,7 @@ class WorldStudioServiceTest {
     private val images=mock(SettingCardImageRepository::class.java)
     private val applications=mock(InitialWorldApplicationRepository::class.java)
     private val graph=mock(Neo4jRelationshipRepository::class.java)
-    private val genres=mock(GenreRepository::class.java)
+    private val works=mock(WorkAccessClient::class.java)
     private val buildJobs=mock(ManuscriptBuildJobRepository::class.java)
     private val buildSteps=mock(ManuscriptBuildLoadStepRepository::class.java)
     private val cardCategories=mock(CardCategoryRepository::class.java).also { `when`(it.findAll()).thenReturn(defaultCardCategories()) }
@@ -65,7 +65,7 @@ class WorldStudioServiceTest {
     }
     private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
     private val events=mock(org.springframework.context.ApplicationEventPublisher::class.java)
-    private val service=WorldStudioService(worlds,drafts,cards,cardDrafts,cardVersions,revisions,revisionCards,requests,states,templatePublications,expandedSeeds,applications,images,graph,manager,mapper,genres,buildJobs,buildSteps,cardCategories,events)
+    private val service=WorldStudioService(worlds,drafts,cards,cardDrafts,cardVersions,revisions,revisionCards,requests,states,templatePublications,expandedSeeds,applications,images,graph,manager,mapper,works,buildJobs,buildSteps,cardCategories,events)
     private val world=UUID.randomUUID()
     private val actor=UUID.randomUUID()
     private val draft=WorldDraft(worldId=world,name="편집본",draftRevision=2)
@@ -1475,7 +1475,7 @@ class WorldStudioServiceTest {
         return service.publication(world,actor,PublicationRequest(visibility,genre))
     }
     /** 운영자가 숨기지 않은(활성) Content 장르 코드다. 나머지 코드는 활성이 아니다(DEC-56). */
-    private fun active(vararg codes:String) { codes.forEach { `when`(genres.existsByCodeAndActiveTrue(it)).thenReturn(true) } }
+    private fun active(vararg codes:String) { codes.forEach { `when`(works.existsByCodeAndActiveTrue(it)).thenReturn(true) } }
 
     @Test fun `an unlinked sample cannot be made public before its seed completes`() {
         val entity=StudioWorld(world,actor)
@@ -1538,7 +1538,7 @@ class WorldStudioServiceTest {
         listOf(PublicationRequest(null,null),PublicationRequest("friends",null)).forEach {
             assertThrows(IllegalArgumentException::class.java) { service.publication(world,actor,it) }
         }
-        verifyNoInteractions(worlds,genres)
+        verifyNoInteractions(worlds,works)
     }
 
     @Test fun `a genre must be an active Content genre unless the world already has it`() {

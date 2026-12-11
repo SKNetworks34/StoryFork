@@ -3,6 +3,7 @@ package ai.storyfork.content.world
 import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkAccessService
+import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.service.*
 import ai.storyfork.content.world.service.dto.*
@@ -37,17 +38,16 @@ class SampleWorldLinkerTest {
     private val save = sampleSaveRequest(sample)
     private val receipt = WorldSaveRequest(WorldSaveKey(id, save.key), sampleRequestHash("save", id, save, mapper), revision)
     private val work = WorkEntity(id = workId, ownerId = owner.toString())
-    private val access = mock(WorkAccessService::class.java)
-    private val works = mock(WorkRepository::class.java)
+    private val access = mock(WorkAccessClient::class.java)
     private val legacy = mock(WorldService::class.java)
     private val legacyView = mock(WorldResponse::class.java)
     private val em = mock(EntityManager::class.java)
     private val manager = mock(PlatformTransactionManager::class.java).also { `when`(it.getTransaction(any())).thenReturn(SimpleTransactionStatus()) }
-    private val linker = SampleWorldLinker(access, works, legacy, em, TransactionTemplate(manager), mapper)
+    private val linker = SampleWorldLinker(access, legacy, em, TransactionTemplate(manager), mapper)
 
     init {
         `when`(access.own(workId, owner.toString())).thenReturn(WorkAccessResult(workId, owner.toString(), "", "", 0, workId, "public", true, true, null))
-        `when`(works.findById(workId)).thenReturn(Optional.of(work))
+        `when`(access.findById(workId)).thenReturn(Optional.of(work))
         `when`(legacy.read(workId, owner.toString())).thenReturn(legacyView)
         `when`(legacyView.revision).thenReturn(0)
         `when`(em.find(StudioWorld::class.java, id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(studio)
@@ -61,7 +61,7 @@ class SampleWorldLinkerTest {
         assertEquals(id, work.worldStudioId)
         verify(em).find(StudioWorld::class.java, id, LockModeType.PESSIMISTIC_WRITE)
         verify(em).persist(any(SampleSeedCompletion::class.java))
-        verify(works).saveAndFlush(work)
+        verify(access).saveAndFlush(work)
     }
 
     @Test fun `a work or legacy setting changed by its owner is left unlinked`() {
@@ -70,7 +70,7 @@ class SampleWorldLinkerTest {
         `when`(access.own(workId, owner.toString())).thenReturn(WorkAccessResult(workId, owner.toString(), "", "", 0, workId, "public", true, true, null))
         `when`(legacyView.revision).thenReturn(1)
         assertFalse(linker.link(sample, inputHash, revision))
-        verify(works, never()).saveAndFlush(any())
+        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
     }
 
     @Test fun `a concurrent connection or changed studio content is not replaced`() {
@@ -81,14 +81,14 @@ class SampleWorldLinkerTest {
         draft.draftRevision--;studio.ownerMetadataVersion++
         assertFalse(linker.link(sample, inputHash, revision))
         assertNull(work.worldStudioId)
-        verify(works, never()).saveAndFlush(any())
+        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
     }
 
     @Test fun `an owner unlink after a successful seed is not reversed on restart`() {
         `when`(em.find(SampleSeedCompletion::class.java, id)).thenReturn(SampleSeedCompletion(id))
         assertFalse(linker.link(sample, inputHash, revision))
         assertNull(work.worldStudioId)
-        verify(works, never()).saveAndFlush(any())
+        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
     }
 
     @Test fun `a manual connection made while the seeder waits for the world lock wins`() {
@@ -97,7 +97,7 @@ class SampleWorldLinkerTest {
         `when`(em.find(StudioWorld::class.java, id, LockModeType.PESSIMISTIC_WRITE)).thenAnswer { locked = true; studio }
         assertFalse(linker.link(sample, inputHash, revision))
         assertNull(work.worldStudioId)
-        verify(works, never()).saveAndFlush(any())
+        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
     }
 
     @Test fun `manual connection records a marker that prevents a later automatic relink`() {
@@ -122,7 +122,9 @@ class SampleWorldLinkerTest {
         val other=UUID.randomUUID()
         val studios=mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java)
         `when`(studios.findById(other)).thenReturn(Optional.of(StudioWorld(other,owner)))
-        val service=ai.storyfork.content.work.service.WorkWorldService(access,works,mock(ai.storyfork.content.publication.service.PublicationService::class.java),
+        val workAccess = mock(WorkAccessService::class.java)
+        val works = mock(WorkRepository::class.java)
+        val service=ai.storyfork.content.work.service.WorkWorldService(workAccess,works,mock(ai.storyfork.content.publication.service.PublicationService::class.java),
             studios,mock(ai.storyfork.content.worldclient.PublicWorldClient::class.java),mock(ai.storyfork.content.fork.repository.ForkWorldReferenceRepository::class.java),
             legacy,linker,TransactionTemplate(manager))
         service.link(workId,owner.toString(),other)
@@ -137,6 +139,6 @@ class SampleWorldLinkerTest {
             `when`(access.own(workId, owner.toString())).thenReturn(work)
             assertFalse(linker.link(sample, inputHash, revision))
         }
-        verify(works, never()).saveAndFlush(any())
+        verify(access, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(WorkEntity::class.java) ?: work)
     }
 }

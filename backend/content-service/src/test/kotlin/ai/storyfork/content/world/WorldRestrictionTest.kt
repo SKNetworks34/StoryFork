@@ -2,8 +2,8 @@ package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.interest.entity.ContentEventOutboxEntity
-import ai.storyfork.content.interest.repository.ContentEventOutboxRepository
-import ai.storyfork.content.work.service.WorkWorldService
+import ai.storyfork.content.world.client.EventClient
+import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.controller.InternalWorldStudioController
 import ai.storyfork.content.world.service.InternalWorldStudioService
 import ai.storyfork.content.world.service.dto.OperationsWorldResponse
@@ -38,9 +38,9 @@ class WorldRestrictionTest {
     private val worlds = mock(StudioWorldRepository::class.java)
     private val revisions = mock(WorldRevisionRepository::class.java)
     private val drafts = mock(WorldDraftRepository::class.java)
-    private val links = mock(WorkWorldService::class.java)
+    private val links = mock(WorkLinkClient::class.java)
     private val content = mock(EntityManager::class.java)
-    private val outbox = mock(ContentEventOutboxRepository::class.java)
+    private val outbox = mock(EventClient::class.java)
     private val studioManager = transactionManager()
     private val contentManager = transactionManager()
     private val service = InternalWorldStudioService(worlds, revisions, drafts, links, content, outbox, studioManager, contentManager)

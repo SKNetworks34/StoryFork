@@ -3,10 +3,7 @@ package ai.storyfork.content.world
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.auth.service.CoreNicknameService
-import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.search.service.SearchCandidates
-import ai.storyfork.content.work.repository.WorkRepository
-import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.relationship.Neo4jRelationshipRepository
 import ai.storyfork.content.world.service.PublicWorldService
 import ai.storyfork.content.world.studio.entity.*
@@ -35,8 +32,7 @@ class WorldHiddenCardTitlesTest {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
     private val service = PublicWorldService(worlds, revisions, revisionCards, cardVersions, mock(SettingCardImageRepository::class.java), states, mock(ExpandedSeedProgressRepository::class.java),
-        mock(Neo4jRelationshipRepository::class.java), mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), mock(WorkRepository::class.java),
-        mock(WorkAccessService::class.java), mock(ContentImageRepository::class.java), mock(PublicationService::class.java), SearchCandidates(null), manager)
+        mock(Neo4jRelationshipRepository::class.java), mock(CoreNicknameService::class.java), mock(AttachmentStorageClient::class.java), mock(ai.storyfork.content.world.client.WorkAccessClient::class.java), mock(ContentImageRepository::class.java),  SearchCandidates(null), manager)
 
     private val worldId = UUID.randomUUID()
     private val revisionId = UUID.randomUUID()
