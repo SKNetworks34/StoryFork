@@ -1,4 +1,5 @@
 import { creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditNeverExpires } from '../../../../domain/entities/creditLedger'
+import type { CreditPurchase } from '../../../../domain/entities/creditPurchase'
 import type { PlanCatalogItem } from '../../../../domain/entities/plan'
 import { openPolicy } from '../../../shared/events'
 import { kstDateTime } from '../../../shared/format'
@@ -7,6 +8,12 @@ import { usePayViewModel } from '../viewmodel/usePayViewModel'
 
 type VM = ReturnType<typeof useAccountViewModel>
 const num = (n: number) => n.toLocaleString('ko-KR')
+
+function purchaseTitle(x: CreditPurchase): string {
+  if (x.productCode === 'plan-pro') return 'Pro 요금제 구독'
+  if (x.productCode === 'plan-max') return 'Max 요금제 구독'
+  return `${num(x.credits)} 크레딧 충전`
+}
 
 /** U33 결제 내역: 요금제·모의 충전·결제 내역·크레딧 원장. */
 export function PayView({ vm }: { vm: VM }) {

@@ -24,6 +24,7 @@ export function usePayViewModel(
   const planCatalog = useAsyncData((signal) => planUseCase.catalog(signal), [planUseCase])
   const memberPlan = useAsyncData((signal) => planUseCase.current(signal), [planUseCase])
   const currentPlan = (memberPlan.data?.plan ?? 'free') as PlanCode
+  const planReady = !memberPlan.isLoading && !memberPlan.isError && memberPlan.data != null
 
   return {
     products: products.data ?? [],
@@ -47,8 +48,11 @@ export function usePayViewModel(
     currentPlan,
     planError,
     busyPlan,
-    canSubscribe: (target: PlanCode) => planUseCase.canSubscribe(currentPlan, target),
-    subscribeBlockReason: (target: PlanCode) => planUseCase.subscribeBlockReason(currentPlan, target),
+    canSubscribe: (target: PlanCode) => planReady && planUseCase.canSubscribe(currentPlan, target),
+    subscribeBlockReason: (target: PlanCode) => {
+      if (memberPlan.isLoading || !planReady) return '요금제를 확인한 뒤 구독할 수 있어요.'
+      return planUseCase.subscribeBlockReason(currentPlan, target)
+    },
     /** 확인 대화에서 orderKey를 한 번 만들고, 승인 시에만 구매한다. 성공하면 true. */
     buy: async (product: CreditProduct, onGranted: () => void): Promise<boolean> => {
       if (busy.current) return false
@@ -76,7 +80,7 @@ export function usePayViewModel(
     /** 상위 요금제 모의 구독. 성공하면 요금제·잔액을 다시 읽는다. */
     subscribe: async (item: PlanCatalogItem, onGranted: () => void): Promise<boolean> => {
       if (busy.current) return false
-      if (!planUseCase.canSubscribe(currentPlan, item.code)) return false
+      if (!planReady || !planUseCase.canSubscribe(currentPlan, item.code)) return false
       const orderKey = crypto.randomUUID()
       const ok = window.confirm(
         `모의 결제입니다. 실제로 결제되지 않아요.\n\n${item.name} · ${money(item.priceKrw)}원 · ${money(item.credits)} 크레딧\n구독할까요?`,

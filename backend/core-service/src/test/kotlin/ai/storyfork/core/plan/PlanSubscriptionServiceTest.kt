@@ -1,5 +1,7 @@
 package ai.storyfork.core.plan
 
+import ai.storyfork.core.auth.entity.AuthMember
+import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.credit.domain.CreditKind
 import ai.storyfork.core.credit.entity.CreditOrderEntity
 import ai.storyfork.core.credit.repository.CreditOrderRepository
@@ -8,6 +10,7 @@ import ai.storyfork.core.plan.domain.PlanCatalog
 import ai.storyfork.core.plan.entity.MemberPlanEntity
 import ai.storyfork.core.plan.repository.MemberPlanRepository
 import ai.storyfork.core.plan.service.PlanChangeNotAllowedException
+import ai.storyfork.core.plan.service.PlanOrderKeyConflictException
 import ai.storyfork.core.plan.service.PlanSubscriptionService
 import ai.storyfork.core.plan.service.UnknownPlanException
 import ai.storyfork.core.plan.service.dto.PlanSubscribeRequest
@@ -33,7 +36,8 @@ class PlanSubscriptionServiceTest {
     private val plans = mock(MemberPlanRepository::class.java)
     private val orders = mock(CreditOrderRepository::class.java)
     private val credits = mock(CreditService::class.java)
-    private val service = PlanSubscriptionService(plans, orders, credits)
+    private val members = mock(MemberRepository::class.java)
+    private val service = PlanSubscriptionService(plans, orders, credits, members)
 
     private fun <T : Any> eq(value: T): T = ArgumentMatchers.eq(value) ?: value
     private fun anyTime(): Instant = ArgumentMatchers.any(Instant::class.java) ?: Instant.EPOCH
@@ -75,6 +79,7 @@ class PlanSubscriptionServiceTest {
 
     @Test
     fun `upgrade from free to pro grants credits and stores order`() {
+        `when`(members.lockById(me)).thenReturn(mock(AuthMember::class.java))
         `when`(plans.findById(me)).thenReturn(Optional.empty())
         `when`(orders.findByMemberIdAndOrderKey(me, "ord-pro")).thenReturn(Optional.empty())
         `when`(orders.save(ArgumentMatchers.any(CreditOrderEntity::class.java))).thenAnswer { it.arguments[0] }
@@ -93,6 +98,7 @@ class PlanSubscriptionServiceTest {
     @Test
     fun `upgrade from pro to max is allowed`() {
         val expires = now.plusSeconds(10 * 24 * 3600L)
+        `when`(members.lockById(me)).thenReturn(mock(AuthMember::class.java))
         `when`(plans.findById(me)).thenReturn(Optional.of(MemberPlanEntity(me, "pro", now.minusSeconds(1000), expires)))
         `when`(orders.findByMemberIdAndOrderKey(me, "ord-max")).thenReturn(Optional.empty())
         `when`(orders.save(ArgumentMatchers.any(CreditOrderEntity::class.java))).thenAnswer { it.arguments[0] }
@@ -109,6 +115,7 @@ class PlanSubscriptionServiceTest {
     @Test
     fun `same or lower plan is rejected with 409 semantics`() {
         val expires = now.plusSeconds(10 * 24 * 3600L)
+        `when`(members.lockById(me)).thenReturn(mock(AuthMember::class.java))
         `when`(plans.findById(me)).thenReturn(Optional.of(MemberPlanEntity(me, "pro", now, expires)))
         `when`(orders.findByMemberIdAndOrderKey(me, "ord-same")).thenReturn(Optional.empty())
 
@@ -128,6 +135,7 @@ class PlanSubscriptionServiceTest {
             UUID.randomUUID(), me, "plan-pro", 9_900, 1_100, "paid", "ord-dup", now.minusSeconds(60),
         )
         val expires = now.plusSeconds(20 * 24 * 3600L)
+        `when`(members.lockById(me)).thenReturn(mock(AuthMember::class.java))
         `when`(orders.findByMemberIdAndOrderKey(me, "ord-dup")).thenReturn(Optional.of(existing))
         `when`(plans.findById(me)).thenReturn(Optional.of(MemberPlanEntity(me, "pro", now.minusSeconds(60), expires)))
 
@@ -138,6 +146,21 @@ class PlanSubscriptionServiceTest {
         assertEquals("pro", first.plan)
         verify(credits, never()).grant(eq(me), eq(CreditKind.PURCHASE), anyAmount(), anyTime())
         verify(orders, never()).save(ArgumentMatchers.any(CreditOrderEntity::class.java))
+        verify(plans, never()).save(ArgumentMatchers.any(MemberPlanEntity::class.java))
+    }
+
+    @Test
+    fun `same orderKey with a different product is rejected`() {
+        val existing = CreditOrderEntity(
+            UUID.randomUUID(), me, "credit-100", 1_000, 100, "paid", "ord-reuse", now.minusSeconds(60),
+        )
+        `when`(members.lockById(me)).thenReturn(mock(AuthMember::class.java))
+        `when`(orders.findByMemberIdAndOrderKey(me, "ord-reuse")).thenReturn(Optional.of(existing))
+
+        assertThrows(PlanOrderKeyConflictException::class.java) {
+            service.subscribe(me, PlanSubscribeRequest("pro", "ord-reuse"), now)
+        }
+        verify(credits, never()).grant(eq(me), eq(CreditKind.PURCHASE), anyAmount(), anyTime())
         verify(plans, never()).save(ArgumentMatchers.any(MemberPlanEntity::class.java))
     }
 

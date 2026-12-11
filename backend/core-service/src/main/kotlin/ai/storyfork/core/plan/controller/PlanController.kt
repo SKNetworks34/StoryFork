@@ -1,12 +1,14 @@
 package ai.storyfork.core.plan.controller
 
 import ai.storyfork.core.plan.service.PlanChangeNotAllowedException
+import ai.storyfork.core.plan.service.PlanOrderKeyConflictException
 import ai.storyfork.core.plan.service.PlanSubscriptionService
 import ai.storyfork.core.plan.service.UnknownPlanException
 import ai.storyfork.core.plan.service.dto.MemberPlanResponse
 import ai.storyfork.core.plan.service.dto.PlanCatalogItemResponse
 import ai.storyfork.core.plan.service.dto.PlanSubscribeRequest
 import java.util.UUID
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
@@ -41,19 +43,29 @@ class PlanController(private val subscriptions: PlanSubscriptionService) {
     @GetMapping("/api/v1/me/plan")
     fun me(@AuthenticationPrincipal jwt: Jwt): MemberPlanResponse = subscriptions.currentPlan(member(jwt))
 
-    /** 모의 구독. 상위만 허용, orderKey 멱등. */
+    /**
+     * 모의 구독. 상위만 허용, orderKey 멱등.
+     * UNIQUE 위반(동시 요청)은 트랜잭션 밖에서 한 번 재시도한다.
+     */
     @PostMapping("/api/v1/me/plan-subscriptions")
     @ResponseStatus(HttpStatus.CREATED)
     fun subscribe(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestBody body: PlanSubscribeRequest,
-    ): MemberPlanResponse = subscriptions.subscribe(member(jwt), body)
+    ): MemberPlanResponse {
+        val me = member(jwt)
+        return try {
+            subscriptions.subscribe(me, body)
+        } catch (_: DataIntegrityViolationException) {
+            subscriptions.subscribe(me, body)
+        }
+    }
 
-    @ExceptionHandler(UnknownPlanException::class)
-    fun unknown(error: UnknownPlanException): ResponseEntity<ProblemDetail> =
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun badRequest(error: IllegalArgumentException): ResponseEntity<ProblemDetail> =
         ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_PROBLEM_JSON)
             .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.message.orEmpty()).apply {
-                setProperty("code", "UNKNOWN_PLAN")
+                if (error is UnknownPlanException) setProperty("code", "UNKNOWN_PLAN")
             })
 
     @ExceptionHandler(PlanChangeNotAllowedException::class)
@@ -61,5 +73,12 @@ class PlanController(private val subscriptions: PlanSubscriptionService) {
         ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON)
             .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.message.orEmpty()).apply {
                 setProperty("code", "PLAN_CHANGE_NOT_ALLOWED")
+            })
+
+    @ExceptionHandler(PlanOrderKeyConflictException::class)
+    fun orderKeyConflict(error: PlanOrderKeyConflictException): ResponseEntity<ProblemDetail> =
+        ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.message.orEmpty()).apply {
+                setProperty("code", "PLAN_ORDER_KEY_CONFLICT")
             })
 }
