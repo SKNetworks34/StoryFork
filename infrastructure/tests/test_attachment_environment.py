@@ -33,6 +33,7 @@ class AttachmentEnvironmentTest(unittest.TestCase):
                    INTERNAL_TOKEN="synthetic-internal", OPENAI_API_KEY="synthetic-ai-key", NEO4J_PASSWORD="synthetic-graph",
                    CORE_RABBITMQ_PASSWORD="synthetic-broker", CONTENT_CORE_AUTH_TOKEN="synthetic-content-core",
                    OPERATIONS_SERVICE_TOKEN="synthetic-operations",
+                   WORLD_SERVICE_TOKEN="synthetic-world",
                    AWS_ACCESS_KEY_ID="synthetic-s3-id", AWS_SECRET_ACCESS_KEY="synthetic-s3-secret",
                    PUSH_SNS_ACCESS_KEY_ID="synthetic-sns-id", PUSH_SNS_SECRET_ACCESS_KEY="synthetic-sns-secret")
         command = ["docker", "compose", "--env-file", str(ROOT / ".env.example"), "-f", str(ROOT / "infrastructure/docker-compose.yaml"),
