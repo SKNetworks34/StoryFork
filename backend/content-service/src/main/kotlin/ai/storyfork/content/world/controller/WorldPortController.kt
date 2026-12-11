@@ -9,6 +9,7 @@ import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.client.WorkLinkClient
 import ai.storyfork.content.world.client.dto.ContentEventRequest
 import ai.storyfork.content.world.client.dto.ContentEventResponse
+import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
 import java.util.UUID
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -73,6 +74,22 @@ class WorldPortController(
     @GetMapping("/genres/{code}/active")
     fun existsByCodeAndActiveTrue(@PathVariable code: String): ActiveGenreResponse =
         ActiveGenreResponse(access.existsByCodeAndActiveTrue(code))
+
+    @GetMapping("/works/{workId}/episode-ids")
+    fun episodeIds(@PathVariable workId: String): Map<Int, String> = access.episodeIds(workId)
+
+    @GetMapping("/works/{workId}/published-build-episodes")
+    fun publishedBuildEpisodes(@PathVariable workId: String): List<PublishedBuildEpisode> =
+        access.publishedBuildEpisodes(workId)
+
+    @PostMapping("/works/{workId}/replacement-versions")
+    fun replacementContentVersions(
+        @PathVariable workId: String,
+        @RequestBody selected: Map<Int, String>,
+    ): Map<Int, String> = access.replacementContentVersions(workId, selected)
+
+    @GetMapping("/works/with-cover")
+    fun worksWithCover(@RequestParam ids: List<String>): Set<String> = access.worksWithCover(ids)
 
     @PostMapping("/events")
     fun save(@RequestBody request: ContentEventRequest): ResponseEntity<ContentEventResponse> {

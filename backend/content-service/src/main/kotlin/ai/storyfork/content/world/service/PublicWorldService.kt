@@ -2,7 +2,6 @@ package ai.storyfork.content.world.service
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
-import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.auth.service.WITHDRAWN_MEMBER_NAME
 import ai.storyfork.content.search.service.SearchCandidates
@@ -56,7 +55,7 @@ class PublicWorldService(
     private val revisionCards: WorldRevisionCardRepository, private val cardVersions: SettingCardVersionRepository, private val images: SettingCardImageRepository,
     private val states: WorldRelationshipStateRepository, private val expandedSeeds: ExpandedSeedProgressRepository, private val graph: Neo4jRelationshipRepository,
     private val nicknames: CoreNicknameService, private val storage: AttachmentStorageClient,
-    private val access: WorkAccessClient, @Lazy private val links: WorkLinkClient, private val workImages: ContentImageRepository,
+    private val access: WorkAccessClient, @Lazy private val links: WorkLinkClient,
     private val search: SearchCandidates,
     @Qualifier("worldStudioTransactionManager") manager: PlatformTransactionManager,
 ) {
@@ -265,7 +264,7 @@ class PublicWorldService(
             // 양 끝이 보이는 카드인 관계만 남았으므로 끝점은 비어 있지 않다.
             publicRelationships(relations, shown),
             if (relations == null) "unavailable" else "current", seen.world.coverObjectKey != null,
-            work?.let { PublicWorldLinkedWorkResponse(it.id, it.title, names.getValue(it.ownerId), workImages.countByWorkIdAndEpisodeNo(it.id, 0) > 0) })
+            work?.let { PublicWorldLinkedWorkResponse(it.id, it.title, names.getValue(it.ownerId), it.id in access.worksWithCover(listOf(it.id))) })
     }
 
     fun relationships(id: UUID, card: UUID?): PublicWorldRelationshipsResponse = stable {

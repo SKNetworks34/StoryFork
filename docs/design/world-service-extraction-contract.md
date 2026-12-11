@@ -270,6 +270,10 @@
 | GET | `/internal/v1/world-port/works/{id}/published-episodes` | — | `PublishedEpisodeListResponse` | `publishedEpisodes` |
 | GET | `/internal/v1/world-port/works/{id}/episodes` | `owner`, `summary?` | `EpisodeListResponse` | `list` |
 | GET | `/internal/v1/world-port/genres/{code}/active` | — | `{active}` | `existsByCodeAndActiveTrue` |
+| GET | `/internal/v1/world-port/works/{workId}/episode-ids` | — | `Map<Int,String>` | `episodeIds` |
+| GET | `/internal/v1/world-port/works/{workId}/published-build-episodes` | — | `List<PublishedBuildEpisode>` | `publishedBuildEpisodes` |
+| POST | `/internal/v1/world-port/works/{workId}/replacement-versions` | `Map<Int,String>` selected | `Map<Int,String>` | `replacementContentVersions` |
+| GET | `/internal/v1/world-port/works/with-cover` | `ids` | `Set<String>` | `worksWithCover` |
 | POST | `/internal/v1/world-port/events` | `ContentEventRequest`(`idempotencyKey` 포함) | 202 새 저장·200 같은 키(`ContentEventResponse`) | `EventClient.save` |
 
 예시 event:
