@@ -44,7 +44,7 @@ describe('계정 (U30~U35E)', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(panel.classList.contains('open')).toBe(true)
     expect(within(panel).getByText('reader@storyfork.demo')).toBeTruthy()
-    expect(within(panel).getAllByRole('link').map((link) => link.textContent)).toEqual(['프로필', '관심 소설', '저장 공간', '결제 내역', '문의하기', '공지사항', '이벤트'])
+    expect(within(panel).getAllByRole('link').map((link) => link.textContent)).toEqual(['프로필', '관심 소설', '저장 공간', '결제 내역', 'API Key', '문의하기', '공지사항', '이벤트'])
     expect(within(panel).getByRole('link', { name: '프로필' }).getAttribute('aria-current')).toBe('page')
     fireEvent.click(within(panel).getByRole('link', { name: '공지사항' }))
     await screen.findByRole('heading', { name: '공지사항' })

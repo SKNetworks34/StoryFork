@@ -115,10 +115,11 @@ class InternalAuthVerificationIntegrationTest {
     }
 
     @Test fun `internal allowlist is narrow and public mutation CSRF remains required`() {
-        for(request in listOf(get("/internal/v1/auth/verify"),post("/internal/v1/unknown"))) {
-            mvc.perform(request.header("X-Content-Service-Token",credential).header("Authorization",bearer()))
-                .andExpect(status().isForbidden())
-        }
+        // verify는 JWT·sfk_ 공용이라 Bearer를 해석하지 않으므로 GET은 익명 denyAll → 401이다.
+        mvc.perform(get("/internal/v1/auth/verify").header("X-Content-Service-Token",credential).header("Authorization",bearer()))
+            .andExpect(status().isUnauthorized())
+        mvc.perform(post("/internal/v1/unknown").header("X-Content-Service-Token",credential).header("Authorization",bearer()))
+            .andExpect(status().isForbidden())
         mvc.perform(post("/api/v1/auth/signup").header("Authorization",bearer()).contentType("application/json")
             .content("{}" )).andExpect(status().isForbidden())
         mvc.perform(get("/api/v1/works").header("Authorization",bearer())).andExpect(status().isForbidden())
