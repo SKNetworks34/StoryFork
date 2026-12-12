@@ -11,6 +11,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.security.config.Customizer.withDefaults
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.web.filter.OncePerRequestFilter
@@ -20,7 +21,7 @@ private const val SCHEDULED_VERIFICATION = "/internal/v1/auth/verify-scheduled-m
 // Content가 AI 작업에 쓰는 크레딧 예약·정산·해제와 속도 제한(사용자 Bearer 없이 서비스 토큰만).
 private val RESERVATION_PATHS = arrayOf("/internal/v1/credits/reservations", "/internal/v1/credits/reservations/settle",
     "/internal/v1/credits/reservations/release")
-private val CREDIT_PATHS = arrayOf(*RESERVATION_PATHS, "/internal/v1/ai-rate-limit/acquire")
+private val CREDIT_PATHS = arrayOf(*RESERVATION_PATHS, "/internal/v1/ai-rate-limit/acquire", "/internal/v1/mcp-rate-limit/acquire")
 private val CONTENT_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS)
 // World는 verify·닉네임과 설정집 AI의 크레딧 예약·정산·해제만. 속도 제한·운영 경로는 받지 않는다.
 private val WORLD_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", *RESERVATION_PATHS)
@@ -64,8 +65,9 @@ class InternalAuthSecurityConfig {
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests {
                 // 닉네임 조회는 사용자 JWT 없이 위 서비스 자격 필터만 통과하면 된다(필터가 403으로 걸러낸 요청은 여기 오지 않는다).
-                it.requestMatchers(HttpMethod.POST, "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS).permitAll()
-                    .requestMatchers(HttpMethod.POST, "/internal/v1/auth/verify", "/internal/v1/members/admins").authenticated()
+                // verify는 Bearer가 JWT·sfk_ 둘 다일 수 있어 서비스 자격만 통과시킨 뒤 AuthVerificationService가 판정한다.
+                it.requestMatchers(HttpMethod.POST, "/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS).permitAll()
+                    .requestMatchers(HttpMethod.POST, "/internal/v1/members/admins").authenticated()
                     .requestMatchers(HttpMethod.GET, "/internal/v1/members", "/internal/v1/members/stats").authenticated()
                     .requestMatchers(HttpMethod.PUT, "/internal/v1/members/*/restriction").authenticated()
                     .requestMatchers(HttpMethod.DELETE, "/internal/v1/members/*/restriction").authenticated()
@@ -74,7 +76,14 @@ class InternalAuthSecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/internal/v1/credits/members/*/grants", "/internal/v1/credits/members/*/revocations", "/internal/v1/credits/balances").authenticated()
                     .anyRequest().denyAll()
             }
-            .oauth2ResourceServer { it.jwt(withDefaults()) }
+            .oauth2ResourceServer {
+                // verify는 Bearer가 JWT·sfk_ 둘 다라 Resource Server가 JWT로 해석하지 않게 둔다.
+                it.jwt(withDefaults())
+                it.bearerTokenResolver { request ->
+                    if (request.requestURI == "/internal/v1/auth/verify") null
+                    else DefaultBearerTokenResolver().resolve(request)
+                }
+            }
             .addFilterBefore(serviceCredential, BearerTokenAuthenticationFilter::class.java)
             .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
         return http.build()

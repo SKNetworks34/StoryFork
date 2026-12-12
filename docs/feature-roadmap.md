@@ -39,7 +39,7 @@
 <tbody>
 <tr><td rowspan="54">Core 서비스</td><td rowspan="2">개발 데이터 관리</td><td rowspan="2">91 개발 샘플 정본 이관</td><td>기존 일반 개발 작가 subject 확인·자격증명 보존</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/180">PR #180</a></td><td rowspan="2">—</td></tr>
 <tr><td>CSV의 로그인 비활성·비운영자 샘플 subject 9개 추가</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/180">PR #180</a></td></tr>
-<tr><td rowspan="19">회원 관리</td><td rowspan="11">01 회원 CRUD</td><td>회원가입</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td><td rowspan="11"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a></td></tr>
+<tr><td rowspan="20">회원 관리</td><td rowspan="11">01 회원 CRUD</td><td>회원가입</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td><td rowspan="11"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a></td></tr>
 <tr><td>내 회원 정보 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
 <tr><td>닉네임 수정</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
 <tr><td>이메일 변경 요청</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
@@ -50,7 +50,7 @@
 <tr><td>회원 탈퇴 처리</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/294">PR #294</a> <small>(유예 만료 후 익명화·세션 폐기 · 스케줄러는 기본 꺼짐, Content 연동 전에는 켜지 않음)</small></td></tr>
 <tr><td>회원 탈퇴 상태 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/148">PR #148</a></td></tr>
 <tr><td>회원 탈퇴 요청 취소</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/148">PR #148</a></td></tr>
-<tr><td rowspan="8">02 인증·세션 관리</td><td>이메일 인증</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td><td rowspan="8"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/74">#74</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/79">PR #79</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a></td></tr>
+<tr><td rowspan="9">02 인증·세션 관리</td><td>이메일 인증</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td><td rowspan="9"><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/74">#74</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/79">PR #79</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a> · <a href="https://github.com/SKNetworks34/StoryFork/issues/11">#11</a></td></tr>
 <tr><td>인증 메일 재발송</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
 <tr><td>로그인</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
 <tr><td>접근 토큰 갱신</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
@@ -58,6 +58,8 @@
 <tr><td>로그인 기기 목록 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
 <tr><td>특정 기기 로그아웃</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
 <tr><td>전체 기기 로그아웃</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a></td></tr>
+<tr><td>MCP용 개인 API Key 발급·목록·폐기·verify</td><td>✅ <small>(#11: Core <code>api_key</code>·<code>/me/api-keys</code>·verify <code>credential</code>·계정 탭, 단위 테스트 통과)</small></td></tr>
+<tr><td>Content MCP 외부 공개·API Key·요금제별 속도 제한</td><td>✅ <small>(#12: Nginx/Vite <code>/mcp</code>, API Key만 MCP, 금지 도구 403, Core <code>mcp-rate-limit/acquire</code>·<code>mcpUsedToday</code>, 단위 테스트 통과)</small></td></tr>
 <tr><td rowspan="10">알림 관리</td><td rowspan="10">31 알림 CRUD·수신 설정</td><td>알림 생성</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/236">PR #236</a></td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/89">#89</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/236">PR #236</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/224">PR #224</a></td></tr>
 <tr><td>내 알림 목록 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/129">PR #129</a></td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/89">#89</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/129">PR #129</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/145">#145</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/146">#146</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/147">PR #147</a></td></tr>
 <tr><td>알림 상세 조회</td><td>⚠️ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/290">PR #290</a> <small>(서버 API만, 알림 단건 화면 없음)</small></td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/89">#89</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/52">#52</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/71">PR #71</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/88">PR #88</a></td></tr>
@@ -81,14 +83,14 @@
 <tr><td>크레딧 소멸 내역 조회</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/260">PR #260</a> · <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/283">PR #283</a> <small>(같은 내역 API · 계정 결제 내역 화면)</small></td></tr>
 <tr><td>실패 작업 정산 복구</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/313">PR #313</a> <small>(오래된 예약을 차감 없이 해제하는 정리 작업 · 기본 꺼짐, AI 작업 최대 실행 시간 확정 후 켬)</small></td></tr>
 <tr><td>AI 요청 속도 제한</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/300">PR #300</a> <small>(메모리 토큰 버킷 서비스와 Content용 내부 API(<code>POST /internal/v1/ai-rate-limit/acquire</code>) · 호출하는 AI 기능 없음, 한도 값 임시)</small></td></tr>
-<tr><td rowspan="10">결제 관리</td><td rowspan="10">33 구독·결제 관리</td><td>구독 상품 조회</td><td>❌</td><td rowspan="10">—</td></tr>
-<tr><td>구독 신청</td><td>❌</td></tr>
-<tr><td>구독 상태 조회</td><td>❌</td></tr>
-<tr><td>구독 변경</td><td>❌</td></tr>
-<tr><td>구독 해지</td><td>❌</td></tr>
-<tr><td>추가 크레딧 구매</td><td>❌</td></tr>
-<tr><td>결제 내역 조회</td><td>❌</td></tr>
-<tr><td>결제 취소 요청</td><td>❌</td></tr>
+<tr><td rowspan="10">결제 관리</td><td rowspan="10">33 구독·결제 관리</td><td>구독 상품 조회</td><td>✅ <small>(Free·Pro·Max · <code>GET /api/v1/plans</code> · #31)</small></td><td rowspan="10">—</td></tr>
+<tr><td>구독 신청</td><td>✅ <small>(모의 결제 · <code>POST /api/v1/me/plan-subscriptions</code> · #31)</small></td></tr>
+<tr><td>구독 상태 조회</td><td>✅ <small>(<code>GET /api/v1/me/plan</code> · 만료→free · #31)</small></td></tr>
+<tr><td>구독 변경</td><td>✅ <small>(상위만 · 같은/하위 409 · #31)</small></td></tr>
+<tr><td>구독 해지</td><td>❌ <small>(범위 밖 · 만료 시 free)</small></td></tr>
+<tr><td>추가 크레딧 구매</td><td>✅ <small>(모의 결제 · <code>POST /api/v1/me/credit-purchases</code> · #8)</small></td></tr>
+<tr><td>결제 내역 조회</td><td>✅ <small>(<code>GET /api/v1/me/credit-purchases</code> · /me/pay · #8)</small></td></tr>
+<tr><td>결제 취소 요청</td><td>❌ <small>(범위 밖)</small></td></tr>
 <tr><td>환불 요청</td><td>❌</td></tr>
 <tr><td>결제 결과 검증</td><td>❌</td></tr>
 </tbody>

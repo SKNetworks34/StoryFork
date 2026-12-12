@@ -51,6 +51,16 @@ class WorldAuthenticationFilter(
                 mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
                 return
             }
+            // World에는 MCP가 없어 api-key는 항상 거부한다.
+            if (member.credential == "api-key") {
+                SecurityContextHolder.clearContext()
+                response.status = 401
+                response.contentType = "application/json"
+                response.characterEncoding = "UTF-8"
+                response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                mapper.writeValue(response.writer, VerificationErrorResponse("API Key는 MCP 접속에만 쓸 수 있어요.", "API_KEY_NOT_ALLOWED"))
+                return
+            }
             val context = SecurityContextHolder.createEmptyContext()
             val authorities = if (member.operator) listOf(SimpleGrantedAuthority(OPERATOR_AUTHORITY)) else emptyList()
             context.authentication = UsernamePasswordAuthenticationToken.authenticated(member.memberId.toString(), null, authorities)

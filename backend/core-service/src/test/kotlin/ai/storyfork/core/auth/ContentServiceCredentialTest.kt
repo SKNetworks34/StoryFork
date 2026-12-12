@@ -1,6 +1,8 @@
 package ai.storyfork.core.auth
 
 import ai.storyfork.core.auth.entity.AuthMember
+import ai.storyfork.core.auth.helper.AuthTokenHelper
+import ai.storyfork.core.auth.repository.ApiKeyRepository
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.service.AuthException
 import ai.storyfork.core.auth.service.AuthVerificationService
@@ -10,18 +12,24 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import org.springframework.security.oauth2.jwt.JwtDecoder
 
 class ContentServiceCredentialTest {
     private val members = mock(MemberRepository::class.java)
+    private val apiKeys = mock(ApiKeyRepository::class.java)
+    private val tokens = AuthTokenHelper()
+    private val jwtDecoder = mock(JwtDecoder::class.java)
     private val content = "test-only-service-credential-32-bytes"
     private val operations = "test-only-operations-credential-32-bytes"
     private val world = "test-only-world-service-credential-32b"
+    private fun svc(c: String = "", o: String = "", w: String = "") =
+        AuthVerificationService(members, apiKeys, tokens, jwtDecoder, c, o, w)
 
     @Test fun `empty configuration missing header wrong service token and user bearer never authenticate a service`() {
-        assertFalse(AuthVerificationService(members, "", "", "").isTrusted(content, content))
-        assertFalse(AuthVerificationService(members, "short", "short", "short").isTrusted("short", "short"))
-        assertFalse(AuthVerificationService(members, "short", "short", "short").isWorld("short"))
-        val service = AuthVerificationService(members, content, operations, world)
+        assertFalse(svc().isTrusted(content, content))
+        assertFalse(svc("short", "short", "short").isTrusted("short", "short"))
+        assertFalse(svc("short", "short", "short").isWorld("short"))
+        val service = svc(content, operations, world)
         for (input in listOf(null, "", "wrong", "Bearer $content")) {
             assertFalse(service.isTrusted(input, null))
             assertFalse(service.isTrusted(null, input))
@@ -38,17 +46,18 @@ class ContentServiceCredentialTest {
         assertFalse(service.isWorld(content))
         assertFalse(service.isOperations(world))
         // 비어 있거나 32자 미만 WORLD_SERVICE_TOKEN은 거절한다.
-        assertFalse(AuthVerificationService(members, content, operations, "").isWorld(world))
-        assertFalse(AuthVerificationService(members, content, operations, "too-short-world-token").isWorld("too-short-world-token"))
+        assertFalse(svc(content, operations, "").isWorld(world))
+        assertFalse(svc(content, operations, "too-short-world-token").isWorld("too-short-world-token"))
     }
 
     @Test fun `only an existing unrestricted member with a canonical UUID subject is verified with its role`() {
-        val service = AuthVerificationService(members, "", "", "")
+        val service = svc()
         val admin = AuthMember(UUID.randomUUID(), "admin@example.test", "hash", "admin", operator = true)
         `when`(members.findById(admin.id)).thenReturn(Optional.of(admin))
         val verified = service.verify(admin.id.toString())
         assertEquals(admin.id, verified.memberId)
         assertTrue(verified.operator)
+        assertEquals("session", verified.credential)
         for (value in listOf(null, "forged-owner", "1-1-1-1-1", "", UUID.randomUUID().toString())) {
             assertEquals(AuthException.Reason.UNAUTHENTICATED, assertThrows(AuthException::class.java) { service.verify(value) }.reason)
         }

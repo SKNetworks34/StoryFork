@@ -59,6 +59,19 @@ class CreditRevokeTest {
     }
 
     @Test
+    fun `purchase grants never expire so the expiry scheduler will not touch them`() {
+        `when`(grants.save(any(CreditGrantEntity::class.java))).thenAnswer { it.arguments[0] }
+
+        service.grant(me, CreditKind.PURCHASE, BigDecimal("100"), now)
+
+        val grant = ArgumentCaptor.forClass(CreditGrantEntity::class.java)
+        verify(grants).save(grant.capture())
+        assertEquals("purchase", grant.value.kind)
+        assertEquals(CreditExpiry.never(), grant.value.expiresAt)
+        assertTrue(grant.value.expiresAt.isAfter(now.plusSeconds(86_400L * 365 * 50)))
+    }
+
+    @Test
     fun `a revoke takes the earliest expiring grant first and records revoke rows under one operator-revoke key`() {
         val early = grant("10", "2026-11-30T15:00:00Z")
         val late = grant("100", "2026-12-10T01:00:00Z")

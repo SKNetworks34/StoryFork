@@ -34,4 +34,4 @@ interface CoreAuthClient {
     fun releaseCredit(@RequestBody request: CreditReleasePayload): CreditReservationResponse?
 }
 
-data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false)
+data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false, val credential: String = "session")

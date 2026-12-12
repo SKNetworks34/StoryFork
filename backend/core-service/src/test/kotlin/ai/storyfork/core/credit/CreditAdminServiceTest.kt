@@ -1,6 +1,8 @@
 package ai.storyfork.core.credit
 
 import ai.storyfork.core.auth.entity.AuthMember
+import ai.storyfork.core.auth.helper.AuthTokenHelper
+import ai.storyfork.core.auth.repository.ApiKeyRepository
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.service.AuthException
 import ai.storyfork.core.auth.service.AuthVerificationService
@@ -30,12 +32,13 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.springframework.security.oauth2.jwt.JwtDecoder
 
 /** 운영자 크레딧 서비스의 권한·검증·위임 규칙을 DB 없이 확인한다. 크레딧 장부 규칙은 CreditRevokeTest, HTTP 경계는 CreditAdminApiIntegrationTest가 맡는다. */
 class CreditAdminServiceTest {
     private val members = mock(MemberRepository::class.java)
     private val credits = mock(CreditService::class.java)
-    private val service = CreditAdminService(credits, members, AuthVerificationService(members, "", "", ""))
+    private val service = CreditAdminService(credits, members, AuthVerificationService(members, mock(ApiKeyRepository::class.java), AuthTokenHelper(), mock(JwtDecoder::class.java), "", "", ""))
     private val operator = AuthMember(UUID.randomUUID(), "op@example.test", "hash", "운영자", operator = true)
     private val reader = AuthMember(UUID.randomUUID(), "reader@example.test", "hash", "Reader")
     private val target = UUID.randomUUID()

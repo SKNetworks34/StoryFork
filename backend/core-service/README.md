@@ -159,6 +159,18 @@ JDK **21**에서 이 디렉터리를 기준으로 실행합니다.
 | `GET /api/v1/me/withdrawal` | Bearer | 진행 중이면 `{"status":"PENDING","requestedAt","dueAt"}`, 없으면 `{"status":"NONE"}`, 200 |
 | `DELETE /api/v1/me/withdrawal` | Bearer | 유예 중 요청 취소(복구), 204. 요청 없음 404, 유예 기한 지남 409 |
 
+### MCP API Key (#11)
+
+로그인 JWT 세션만. `sfk_` API Key로는 Core `/api/v1/**` 호출 불가(MCP·내부 verify 전용).
+
+| 메서드·경로 | 인증 | 요청 → 성공 |
+|---|---|---|
+| `POST /api/v1/me/api-keys` | Bearer(JWT) | `{name}`(≤50) → `{id,name,prefix,createdAt,key}`. `key` 원문은 이 응답에만. 활성 5개 초과 409 `API_KEY_LIMIT` |
+| `GET /api/v1/me/api-keys` | Bearer(JWT) | 폐기 안 된 목록(원문·해시 없음, `lastUsedAt` 포함) |
+| `DELETE /api/v1/me/api-keys/{id}` | Bearer(JWT) | 폐기(`revoked_at`). 남의·없는 키 404 |
+
+저장: `api_key` — `prefix`(원문 앞 8자)·`secret_hash`(SHA-256 hex, UNIQUE). verify는 `Authorization: Bearer sfk_…` → 해시 조회, 폐기·탈퇴·정지 401, 아니면 `credential: "api-key"`, `operator: false`, `last_used_at` 갱신. JWT verify는 `credential: "session"`.
+
 ### 알림
 
 | 메서드·경로 | 인증 | 요청 → 성공 |
@@ -193,7 +205,7 @@ JDK **21**에서 이 디렉터리를 기준으로 실행합니다.
 
 | 메서드·경로 | 자격 | 동작 |
 |---|---|---|
-| `POST /internal/v1/auth/verify` | `X-Content-Service-Token`·`X-World-Service-Token`·`X-Operations-Service-Token` 중 하나 + 회원 Bearer | `{memberId, operator}`. 없는 회원·이용 제한 회원 401 |
+| `POST /internal/v1/auth/verify` | `X-Content-Service-Token`·`X-World-Service-Token`·`X-Operations-Service-Token` 중 하나 + 회원 Bearer(JWT 또는 `sfk_` API Key) | `{memberId, operator, credential}`(`session`\|`api-key`). API Key는 `operator: false`. 없는·제한 회원·폐기 키 401 |
 | `POST /internal/v1/auth/verify-scheduled-member` | 서비스 토큰만 | `{memberId}` → `{memberId, operator}`. 사전 승인한 예약 발행 실행 전에 회원 존재·제한을 재검증. 없는·제한 회원 401 |
 | `POST /internal/v1/members/nicknames` | 서비스 토큰만 | `{ids:[uuid…]}`(최대 200개, 중복 무시) → `{nicknames:{<uuid>:닉네임}}`. Content가 작성자·작가 표시명을 응답 때마다 조회. 없는 회원은 빠지고 제한 회원은 포함. 잘못된 UUID·200개 초과 400 |
 | `POST /internal/v1/ai-rate-limit/acquire` | 서비스 토큰만 | AI 속도 제한 확인. 부를 때마다 한도 사용 |

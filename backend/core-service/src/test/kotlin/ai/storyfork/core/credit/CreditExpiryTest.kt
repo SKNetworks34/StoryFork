@@ -29,4 +29,9 @@ class CreditExpiryTest {
         // 2026-12-01 00:00 KST = 2026-11-30T15:00:00Z -> 2027-01-01 00:00 KST
         assertEquals(Instant.parse("2026-12-31T15:00:00Z"), CreditExpiry.monthly(Instant.parse("2026-11-30T15:00:00Z")))
     }
+
+    @Test
+    fun `purchase credits use a far-future expiry sentinel because expires_at is NOT NULL`() {
+        assertEquals(Instant.parse("9999-12-31T15:00:00Z"), CreditExpiry.never())
+    }
 }

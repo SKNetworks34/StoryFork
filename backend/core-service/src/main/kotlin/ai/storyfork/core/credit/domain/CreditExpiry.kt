@@ -14,4 +14,10 @@ object CreditExpiry {
     /** 보상·이벤트 크레딧은 지급한 달의 월간 초기화 시점(다음 달 1일 00:00 KST)에 소멸한다. */
     fun monthly(grantedAt: Instant): Instant =
         grantedAt.atZone(KST).toLocalDate().withDayOfMonth(1).plusMonths(1).atStartOfDay(KST).toInstant()
+
+    /**
+     * 구매 크레딧은 만료 없음. 원장 `expires_at`이 NOT NULL이라 먼 미래로 두고,
+     * 기존 소멸 스케줄러(`expiresAt <= now`)가 사실상 건드리지 않게 한다.
+     */
+    fun never(): Instant = Instant.parse("9999-12-31T15:00:00Z")
 }

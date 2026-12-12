@@ -2,6 +2,8 @@ package ai.storyfork.core.auth.service
 
 import ai.storyfork.core.auth.entity.AuthMember
 import ai.storyfork.core.auth.entity.AuthWithdrawal
+import ai.storyfork.core.auth.helper.AuthTokenHelper
+import ai.storyfork.core.auth.repository.ApiKeyRepository
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.repository.WithdrawalRepository
 import ai.storyfork.core.auth.service.dto.AdminCreateRequest
@@ -24,12 +26,13 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.security.oauth2.jwt.JwtDecoder
 
 class MemberAdminServiceTest {
     private val members = mock(MemberRepository::class.java)
     private val withdrawals = mock(WithdrawalRepository::class.java)
     private val passwords = BCryptPasswordEncoder(4)
-    private val service = MemberAdminService(members, AuthVerificationService(members, "", "", ""), passwords, withdrawals)
+    private val service = MemberAdminService(members, AuthVerificationService(members, mock(ApiKeyRepository::class.java), AuthTokenHelper(), mock(JwtDecoder::class.java), "", "", ""), passwords, withdrawals)
     private val admin = AuthMember(UUID.randomUUID(), "admin@example.test", "hash", "운영자", operator = true)
     private val reader = AuthMember(UUID.randomUUID(), "reader@example.test", "hash", "Reader",
         createdAt = Instant.parse("2026-01-02T03:04:05Z"))

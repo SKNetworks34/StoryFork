@@ -66,15 +66,15 @@ class ContentSecurityConfig {
         return http.build()
     }
 
-    // MCP 창구(#163): 내부 전용 `/mcp`. 공개 도구는 인증 없이, 사용자 도구는 Bearer를 기존 필터로 검증한 회원으로 호출되며
-    // 인증 요구는 도구가 정하므로 여기서는 permitAll이다. 브라우저 쿠키가 아닌 서비스 간 Bearer 호출이라 이 체인에서만 CSRF·CORS를 끈다.
+    // MCP 창구(#163·#12): 공개 진입점 `/mcp`. 공개 도구는 인증 없이, 사용자 도구는 세션·API Key Bearer를 기존 필터로 검증한 회원으로 호출되며
+    // 인증 요구는 도구가 정하므로 여기서는 permitAll이다. 브라우저 쿠키가 아닌 Bearer 호출이라 이 체인에서만 CSRF·CORS를 끈다.
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 2)
     fun mcpSecurityFilterChain(http: HttpSecurity, service: CoreAuthVerificationService, mapper: JsonMapper): SecurityFilterChain {
         http.securityMatcher("/mcp", "/mcp/**").csrf { it.disable() }.cors { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { it.anyRequest().permitAll() }
-            .addFilterBefore(ContentAuthenticationFilter(service, mapper), AnonymousAuthenticationFilter::class.java)
+            .addFilterBefore(ContentAuthenticationFilter(service, mapper, allowApiKey = true), AnonymousAuthenticationFilter::class.java)
             .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
         return http.build()
     }

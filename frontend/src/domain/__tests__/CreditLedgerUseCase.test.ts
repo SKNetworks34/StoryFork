@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { CreditBalance, CreditHistoryItem } from '../entities/creditLedger'
-import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditOperationLabel } from '../entities/creditLedger'
+import { creditHistoryDetail, creditHistoryLabel, creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditNeverExpires, creditOperationLabel } from '../entities/creditLedger'
+import type { CreditProduct, CreditPurchase } from '../entities/creditPurchase'
 import type { CreditLedgerRepository } from '../repositories/CreditLedgerRepository'
+import type { CreditPurchaseRepository } from '../repositories/CreditPurchaseRepository'
 import { CreditLedgerUseCase } from '../usecases/CreditLedgerUseCase'
+import { CreditPurchaseUseCase } from '../usecases/CreditPurchaseUseCase'
 
 const balance: CreditBalance = { total: 40, items: [{ kind: 'reward', remaining: 10, expiresAt: '2026-12-01T00:00:00+09:00' }] }
 const history: CreditHistoryItem[] = [{ type: 'grant', kind: 'reward', amount: 10, occurredAt: '2026-11-10T01:00:00Z' }]
@@ -48,6 +51,7 @@ describe('크레딧 표시 이름', () => {
     expect(creditKindLabel('reward')).toBe('보상 크레딧')
     expect(creditKindLabel('event')).toBe('이벤트 크레딧')
     expect(creditKindLabel('operator')).toBe('운영자 지급 크레딧')
+    expect(creditKindLabel('purchase')).toBe('구매 크레딧')
     expect(creditKindLabel('new-kind')).toBe('new-kind')
   })
   it('내역 종류를 지급·사용·소멸로 부르고 운영자 회수는 사용과 구분해 회수로 부른다', () => {
@@ -62,6 +66,14 @@ describe('크레딧 표시 이름', () => {
     expect(creditOperationLabel('serial-summary')).toBe('AI 자율 연재 · 회차 요약')
     expect(creditOperationLabel('serial-sim')).toBe('AI 자율 연재 · 시뮬레이션 미리보기')
     expect(creditOperationLabel('operator-revoke')).toBe('운영자 회수')
+    expect(creditOperationLabel('writing-chat')).toBe('집필 AI 채팅')
+    expect(creditOperationLabel('image-generation')).toBe('AI 이미지 생성')
+    expect(creditOperationLabel('tag-suggestion')).toBe('AI 장르·태그 추천')
+    expect(creditOperationLabel('world-review')).toBe('설정집 AI 검토')
+    expect(creditOperationLabel('doc-fill')).toBe('인물 문서 채우기')
+    expect(creditOperationLabel('initial-world')).toBe('원고로 초기 세계관 분석')
+    expect(creditOperationLabel('world-preprocessing')).toBe('원고 전처리(세계관 구축)')
+    expect(creditOperationLabel('manuscript-qa')).toBe('원고 질문')
     expect(creditOperationLabel('custom-op')).toBe('custom-op')
     expect(creditOperationLabel(null)).toBe('')
     expect(creditOperationLabel(undefined)).toBe('')
@@ -91,5 +103,54 @@ describe('크레딧 표시 이름', () => {
     expect(creditHistorySourceLine({ type: 'grant', kind: 'operator', amount: 10, occurredAt: at })).toBeNull()
     expect(creditHistorySourceLine({ type: 'expire', kind: 'operator', amount: 1, occurredAt: at })).toBeNull()
     expect(creditHistorySourceLine({ type: 'revoke', kind: 'reward', amount: 5, occurredAt: at })).toBeNull()
+    expect(creditHistoryTitle({ type: 'grant', kind: 'purchase', amount: 100, occurredAt: at })).toBe('지급 · 구매')
+  })
+
+  it('구매 크레딧은 만료 없음으로 본다', () => {
+    expect(creditNeverExpires({ kind: 'purchase', remaining: 100, expiresAt: '9999-12-31T15:00:00Z' })).toBe(true)
+    expect(creditNeverExpires({ kind: 'reward', remaining: 10, expiresAt: '2026-12-01T00:00:00+09:00' })).toBe(false)
+    expect(creditNeverExpires({ kind: 'reward', remaining: 10, expiresAt: '9999-12-31T15:00:00Z' })).toBe(false)
+  })
+})
+
+describe('CreditPurchaseUseCase', () => {
+  const product: CreditProduct = { code: 'credit-100', priceKrw: 1000, credits: 100 }
+  const paid: CreditPurchase = {
+    id: 'o1', productCode: 'credit-100', priceKrw: 1000, credits: 100, status: 'paid', orderKey: 'k1', createdAt: '2026-12-11T01:00:00Z',
+  }
+  const fake = (over: Partial<CreditPurchaseRepository> = {}): CreditPurchaseRepository => ({
+    products: async () => [product],
+    list: async () => [paid],
+    purchase: async () => paid,
+    ...over,
+  })
+
+  it('상품·내역을 읽고 구매를 저장소에 위임한다', async () => {
+    const purchase = vi.fn(async () => paid)
+    const uc = new CreditPurchaseUseCase(fake({ purchase }))
+    expect(await uc.products()).toEqual([product])
+    expect(await uc.list()).toEqual([paid])
+    expect(await uc.purchase('credit-100', 'k1')).toEqual(paid)
+    expect(purchase).toHaveBeenCalledWith('credit-100', 'k1', undefined)
+  })
+
+  it('같은 orderKey로 Fake가 같은 행을 주면 그 결과를 그대로 쓴다', async () => {
+    const seen = new Map<string, CreditPurchase>()
+    const uc = new CreditPurchaseUseCase(fake({
+      purchase: async (code, orderKey) => {
+        const hit = seen.get(orderKey)
+        if (hit) return hit
+        const row = { ...paid, id: 'first', productCode: code, orderKey }
+        seen.set(orderKey, row)
+        return row
+      },
+    }))
+    expect((await uc.purchase('credit-100', 'dup')).id).toBe('first')
+    expect((await uc.purchase('credit-100', 'dup')).id).toBe('first')
+  })
+
+  it('없는 상품 실패는 그대로 올린다', async () => {
+    const uc = new CreditPurchaseUseCase(fake({ purchase: async () => { throw new Error('알 수 없는 충전 상품입니다.') } }))
+    await expect(uc.purchase('credit-999', 'x')).rejects.toThrow('알 수 없는 충전 상품입니다.')
   })
 })

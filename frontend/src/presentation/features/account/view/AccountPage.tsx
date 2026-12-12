@@ -12,14 +12,15 @@ import { RequireRole } from '../../../shared/session/RequireRole'
 import { Footer, Gnb } from '../../../shared/shell/Gnb'
 import { useDocumentTitle } from '../../../shared/useDocumentTitle'
 import { useAccountViewModel } from '../viewmodel/useAccountViewModel'
+import { ApiKeyView } from './ApiKeyView'
 import { Devices } from './Devices'
 import { PayView } from './PayView'
 import { StorageUsageView } from './StorageUsageView'
 import { Withdrawal } from './Withdrawal'
 
 type VM = ReturnType<typeof useAccountViewModel>
-const PRIVATE = ['profile', 'liked', 'pay', 'storage']
-const TITLE: Record<string, string> = { profile: '프로필', liked: '관심 소설', storage: '저장 공간', pay: '결제 내역', inquiry: '문의하기', notice: '공지사항', event: '이벤트' }
+const PRIVATE = ['profile', 'liked', 'pay', 'storage', 'api-keys']
+const TITLE: Record<string, string> = { profile: '프로필', liked: '관심 소설', storage: '저장 공간', pay: '결제 내역', 'api-keys': 'API Key', inquiry: '문의하기', notice: '공지사항', event: '이벤트' }
 
 /** 목업 mePage(sub): 로그인 전에는 프로필·관심 소설·결제 내역·저장 공간을 막습니다. */
 export function AccountPage() {
@@ -31,7 +32,7 @@ export function AccountPage() {
 /** 목업 meNav(cur) */
 function MeNav({ vm, cur }: { vm: VM; cur: string }) {
   const [open, setOpen] = useState(false)
-  const L = vm.role ? [['profile', '프로필'], ['liked', '관심 소설'], ['storage', '저장 공간'], ['pay', '결제 내역'], ['inquiry', '문의하기'], ['notice', '공지사항'], ['event', '이벤트']] : [['signup', '회원가입'], ['inquiry', '문의하기'], ['notice', '공지사항'], ['event', '이벤트']]
+  const L = vm.role ? [['profile', '프로필'], ['liked', '관심 소설'], ['storage', '저장 공간'], ['pay', '결제 내역'], ['api-keys', 'API Key'], ['inquiry', '문의하기'], ['notice', '공지사항'], ['event', '이벤트']] : [['signup', '회원가입'], ['inquiry', '문의하기'], ['notice', '공지사항'], ['event', '이벤트']]
   return (
     <nav className="menav" aria-label="계정 메뉴">
       <div className="menav-summary"><span>{L.find(([k]) => k === cur)?.[1] || '계정'}</span><button type="button" className="btn sm" aria-expanded={open} aria-controls="account-menu-links" onClick={() => setOpen(!open)}>{open ? '계정 메뉴 닫기' : '계정 메뉴 열기'}</button></div>
@@ -62,6 +63,7 @@ function Account({ sub }: { sub: string }) {
     : <div className="tcard mecard muted">소설 상세에서 ♡를 누르면 여기에 모여요.</div>}</>
   else if (sub === 'storage' && vm.data?.storage) T = <StorageUsageView usage={vm.data.storage} />
   else if (sub === 'pay') T = <PayView vm={vm} />
+  else if (sub === 'api-keys') T = <ApiKeyView />
   else if (sub === 'inquiry') T = <InquiryView vm={vm} />
   return (
     <>

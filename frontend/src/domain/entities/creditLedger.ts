@@ -10,9 +10,11 @@ export type CreditSource = { kind: string; amount: number }
 export type CreditHistoryItem = { type: CreditHistoryType; kind: string; amount: number; occurredAt: string; operation?: string | null; sources?: CreditSource[] | null }
 export type CreditOverview = { balance: CreditBalance; history: CreditHistoryItem[] }
 
-const KIND_LABEL: Record<string, string> = { 'signup-trial': '가입 체험 크레딧', reward: '보상 크레딧', event: '이벤트 크레딧', operator: '운영자 지급 크레딧' }
+const KIND_LABEL: Record<string, string> = { 'signup-trial': '가입 체험 크레딧', reward: '보상 크레딧', event: '이벤트 크레딧', operator: '운영자 지급 크레딧', purchase: '구매 크레딧' }
 /** 서버 지급 종류 코드를 화면 이름으로 바꿉니다. 모르는 코드는 숨기지 않고 그대로 보입니다. */
 export const creditKindLabel = (kind: string) => KIND_LABEL[kind] ?? kind
+/** 구매 크레딧은 만료 없음(서버 expiresAt 9999-… 표시용). */
+export const creditNeverExpires = (item: CreditBalanceItem) => item.kind === 'purchase'
 const OPERATION_LABEL: Record<string, string> = {
   'serial-run': 'AI 자율 연재 · 회차 집필',
   'serial-choice': 'AI 자율 연재 · 다음 회차 선택지',
@@ -20,6 +22,14 @@ const OPERATION_LABEL: Record<string, string> = {
   'serial-sim': 'AI 자율 연재 · 시뮬레이션 미리보기',
   'writing-proposal': 'AI 이어쓰기 제안',
   'operator-revoke': '운영자 회수',
+  'writing-chat': '집필 AI 채팅',
+  'image-generation': 'AI 이미지 생성',
+  'tag-suggestion': 'AI 장르·태그 추천',
+  'world-review': '설정집 AI 검토',
+  'doc-fill': '인물 문서 채우기',
+  'initial-world': '원고로 초기 세계관 분석',
+  'world-preprocessing': '원고 전처리(세계관 구축)',
+  'manuscript-qa': '원고 질문',
 }
 /** 사용처 접두사를 화면 이름으로 바꿉니다. 모르는 접두사는 그대로, 없으면 빈 문자열입니다. */
 export const creditOperationLabel = (op: string | null | undefined) => (op ? OPERATION_LABEL[op] ?? op : '')
