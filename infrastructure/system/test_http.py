@@ -130,7 +130,7 @@ def test_legacy_world_via_content(signed_in):
     client = signed_in["client"]
     refresh_csrf(client)
     created = client.post("/api/v1/works", json={"title": "옛설정집 시나리오", "summary": "P3-3"})
-    assert created.status_code == 200, created.text
+    assert created.status_code == 201, created.text
     work_id = created.json()["id"]
     world = client.get(f"/api/v1/works/{work_id}/world")
     assert world.status_code == 200, world.text

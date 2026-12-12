@@ -260,4 +260,29 @@ class WorldReadingBoundaryServiceTest {
         )
         assertEquals(emptyList<Any>(), service.followingSettings(fork))
     }
+
+    /** 다른 작품 회차에서 시작하는 범위는 이 작품 문맥에 쓰지 않는다(이관 전 ContentPostgresTest foreign-only range 두 건). */
+    private fun foreignOnlyRange(defaultVisibility: String, rangeVisibility: String): LegacyWorldContext {
+        history()
+        `when`(visibility.findAllById(listOf("visibility"))).thenReturn(
+            listOf(SettingVisibilityHistoryEntity(id = "visibility", settingDocumentId = doc.id, defaultVisibility = defaultVisibility)),
+        )
+        `when`(ranges.findAllByVisibilityHistoryIdIn(anyCollection())).thenReturn(
+            listOf(SettingVisibilityRangeEntity(id = "r", visibilityHistoryId = "visibility", startEpisodeId = "other-e1", endEpisodeId = null, visibility = rangeVisibility)),
+        )
+        lenient().`when`(readingDetails.findAllById(anyList())).thenReturn(emptyList())
+        return own.copy(
+            workId = "f", mode = "following", sourceWorldId = "w", sourceWorkId = "w", sourceEpisode = 1,
+            episodes = mapOf("e1" to EpisodeBound("w", 1), "other-e1" to EpisodeBound("other", 1)),
+        )
+    }
+
+    @Test fun `a public range from another work cannot revive a setting the original keeps private`() {
+        assertEquals(emptyList<Any>(), service.followingSettings(foreignOnlyRange("private", "public")))
+    }
+
+    @Test fun `a private range from another work does not hide a setting the original keeps public`() {
+        val (setting, _) = service.followingSettings(foreignOnlyRange("public", "private")).single()
+        assertEquals(listOf<Any?>("public", 1, null), listOf(setting.visibility, setting.fromEpisode, setting.toEpisode))
+    }
 }
