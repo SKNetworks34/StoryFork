@@ -13,7 +13,7 @@
 - 기존 API·CSRF·UUID·revision·잠금·불변 이력을 유지한다.
 - Flyway: 콘텐츠 스키마는 `ContentPersistenceConfig.MIGRATION_LOCATIONS`의 `db/migration/{work,episode,world,episode_version,publication,fork,proposal,plan,preprocessing,sample}`와
   단일 `content_schema_history`다. 버전은 경로를 가로질러 전역으로 매기며(현재 V1~V31·V36~V54, V24는 결번이며 V32~V35는 열린 PR 몫) 새 SQL은 최댓값 다음 번호를 쓰고 결번은 채우지 않는다(`outOfOrder` 미사용).
-  `sample/V16`은 CSV에서 생성한 개발 샘플 행이며 직접 편집하지 않는다. 샘플 변경은 다음 번호의 새 마이그레이션으로 한다. 옛 설정집 샘플은 world-service `world/V4`다.
+  `sample/V16`은 CSV에서 생성한 개발 샘플 행이며 직접 편집하지 않는다. 샘플 변경은 다음 번호의 새 마이그레이션으로 한다. 옛 설정집 샘플은 world-service `LegacySampleSeeder`(`legacy-sample-world.sql`, Content V16 예약이 있을 때만)가 넣는다.
   `db/migration/content`·root 직하 SQL을 다시 만들지 않는다. Auth·첨부 SQL 이력은 보존하고 자동 repair/reset하지 않는다. `world_studio_schema_history`·`world_legacy_schema_history`·worldstudio/`worldlegacy` migrate는 [world-service](../world-service/AGENTS.md)가 담당한다.
 - WorldStudio·옛 설정집 정본은 world-service다. Content는 `work.world_studio_id` 연결·`SampleSeedMigrationCallback`(빈 DB일 때 V16 샘플 예약)·`work_world_history`만 `content_schema_history`에서 처리한다.
 - 기존 CSV 샘플의 WorldStudio 예약·자동 연결은 시연을 위해 기본 활성이고 Content V16 트랜잭션에서 작품·옛 세계관 표가 모두 비어 있던 경우에만 예약한다. 기존 Content는 소급하지 않으며 이전 기준에서 격리 DB·인증 대역 HTTP로 검증했고 최신 develop 반영 후 격리 적재·HTTP와 실제 로그인·브라우저는 미검증이다. 관계 생성·편집은 같은 리소스 hash와 단계별 영수증으로 재개하고, 연결 직전 작품·세계관의 사용자 변경을 잠금 안에서 확인한다. `worldstudio/V19` 표식은 자동 연결 완료뿐 아니라 예약 세계관의 수동 연결·해제 때도 World `sample-manual-choice` 포트로 **연결 변경 Content 트랜잭션보다 먼저** 기록한다(표식만 있고 연결이 안 바뀌면 무해하고, 반대 순서는 안전하지 않다). 다른 세계관을 연결했다 해제한 과거 선택은 이력이 없어 자동 재연결을 막지 못한다. 표식 이후 이미 예약된 그래프 쓰기는 마무리할 수 있지만 새 자동 편집·재연결은 하지 않는다. 표식 전 미연결 공개는 비공개 정보 보호를 위해 거절한다. [계약](../../infrastructure/sample-data/README.md#worldstudio용-샘플-변환)

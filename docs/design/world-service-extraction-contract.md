@@ -258,7 +258,26 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | GET | `/internal/v1/content-port/world-studios/{id}/analyses/{analysisId}/applications/{applicationId}` | `subject` | `InitialWorldApplicationResponse` | `getInitialWorldApplication` |
 | POST | `/internal/v1/content-port/world-studios/{id}/sample-manual-choice` | — | 204 | `rememberSampleManualChoice` |
 | * | `/internal/v1/ai/manuscript-build/{id}/**` | 현 `ManuscriptBuildController`와 동일 | 동일 | AI 콜백(P3-2b) |
-| * | 옛 설정집 `/internal/v1/content-port/works/{id}/world|settings|checkpoints` | 현 `WorldService` 계약 | 동일 | P3-3 |
+| * | 옛 설정집(P3-3, 아래 표) | `LegacyWorldContext`(Content가 만든 회차·Fork 문맥) | 현 `WorldService` 계약 | `LegacyWorldClient` |
+
+옛 설정집 포트(`LegacyWorldClient`·`HttpLegacyWorldClient`, 접두 `/internal/v1/content-port`). 범위 회차가 문맥 `episodeIds`에 없으면 409, `@Version` 충돌도 409다.
+
+| Method | Path | 포트 메서드 |
+|---|---|---|
+| PUT | `/works/{id}/world/ensure` | `ensure`(작품 id = 설정집 id, 멱등) |
+| DELETE | `/works/{id}/world` | `deleteIfOrphan`(작품 생성 보상) |
+| POST | `/works/{id}/world/read`·`/public-read`·`/history`·`/following-settings` | 읽기 |
+| PUT | `/works/{id}/settings/{sid}/draft` | `saveDraft` |
+| POST | `/works/{id}/settings/{sid}/commit`·`/revert` | `commit`·`revert` |
+| POST | `/works/{id}/world/apply-source-change` | `applySourceChange`(버전 id = 원작 변경 id라 재시도해도 한 번만 반영) |
+| POST | `/works/{id}/world/snapshot`·`/source-snapshots` | 체크포인트 스냅숏 |
+| POST·GET | `/works/{id}/world/checkpoints[/{checkpointId}]` | 체크포인트 |
+| POST | `/setting-versions/read` | `readVersions` |
+| GET | `/worlds/{worldId}/settings/{logicalId}/exists` | `hasDocument`(첨부) |
+| POST | `/episodes/visibility-references` | `referencedEpisodes`(회차 id 목록 → 설정 공개 범위가 가리키는 id 집합, 순서 후보·삭제가 한 번에 묻는다) |
+| GET | `/legacy-storage-items` | `storageItems` |
+
+`is-following` 포트는 없다(Content `work_reference.reference_status`로 판정). 옛 설정집 샘플은 Flyway가 아니라 world-service `LegacySampleSeeder`가 넣는다: 기동 후 Content `GET /internal/v1/world-port/sample-world-reservations`(Content V16 예약)가 비면 건너뛰고, 있으면 `legacy-sample-world.sql`을 한 TX로 실행한다(같은 id가 있으면 아무것도 안 함).
 
 예시 `WorldDraftResponse`(필드 축소 없음, 일부):
 
@@ -370,14 +389,33 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 
 | 흐름 | 방식 | 순서 |
 |---|---|---|
-| 작품 생성 | (a) World 먼저 + 보상 | World `ensure`(id=작품 id, 멱등) → Content 커밋·응답 조립 → Content 실패 시 World `deleteIfOrphan` |
-| 설정 초안/확정/복원 | (a) World 먼저 | 회차 행 확보(Content 짧은 TX) → World 쓰기 → Content 효과(`work_world_history`·fork revision). World 실패 시 이번 요청이 만든 회차만 삭제 |
-| Fork 생성 | (b) Content 커밋 중심 | 잠금 밖 World `history` 읽기 → Content TX에서 Fork·체크포인트 저장 |
-| Fork 원작 변경 반영 | (a) World 먼저 | 잠금 밖 World `applySourceChange`·snapshot → Content 결정·체크포인트 커밋 |
+| 작품 생성 | (a) World 먼저 + 보상 | World `ensure`(id=작품 id, 멱등) → Content 커밋·응답 조립 → Content 실패 시 World `deleteIfOrphan`(보상 실패는 원래 예외에 `addSuppressed`·경고 로그) |
+| 설정 초안/확정/복원 | (a) 회차 확보 → World → 효과 | Fork면 TX 밖 World `read`로 범위 회차를 모음 → Content 짧은 TX로 Fork 회차 행 확보 → World 쓰기(새 설정 id·버전 id는 설정집 revision으로 정해 재시도가 같은 행에 수렴) → Content 효과(`work_world_history`·fork revision). World 실패 시 이번 요청이 만든 회차만 삭제(실패는 로그·`addSuppressed`), 효과 실패면 회차는 남긴다 |
+| Fork 생성 | (b) Content 커밋 중심 | 잠금 밖 World `history` 읽기 → Content TX1·TX2 각각 잠금 안에서 기준 회차·권한을 다시 확인(경합은 409) → Fork·체크포인트 저장 |
+| Fork 원작 변경 반영 | (a) World 먼저, 보상 없음 | 잠금 밖 World `applySourceChange`(결정적 버전 id) → 반영이면 `snapshot` → Content TX에서 잠금 후 이전 결정을 다시 읽어 이미 `apply`면 409 → 결정·체크포인트 커밋. 결정 행은 불변(트리거)이라 지워서 되돌리지 않고, Content 실패 뒤 재시도는 World에서 같은 버전으로 수렴한다 |
 | 회차 버전 저장 | World 호출 없음 | Content 한 TX에서 잠금 → 초안 갱신 → 버전 행 저장. 버전의 `work_world_history_id`는 Content 정본(최신 연결 이력)에서 읽는다. 버전 저장이 실패하면 초안도 함께 되돌린다 |
+| 제안 생성·수락, 원고 가져오기, 첨부 | World 읽기 먼저 | 문맥·설정을 TX 밖에서 읽어 TX 안으로 넘긴다(`ContextService.worldSettings`, 첨부는 컨트롤러가 미리 확인한 문서). 원고 가져오기 실패의 회차 정리는 TX 롤백으로 하고 World를 부르지 않는다 |
 
-회차 삭제·순서 후보, 작품 생성, Fork 생성·원작 변경 반영, 문맥, 계획 진입점은 `Propagation.SUPPORTS`다. 단독 호출이면 위 순서대로 TX 밖에서 World를 부르고, 호출부 TX가 이미 있으면 그 TX에 참여한다.
-`NOT_SUPPORTED`로 호출부 TX를 멈추면, 멈춘 TX가 쥔 작품 행 잠금을 새 TX가 기다려 교착한다(CI Content 통합 테스트 고착 원인).
+World를 부르는 Content 진입점(회차 삭제·순서 후보, 작품 생성, Fork 생성·원작 변경 반영, 문맥 읽기, 제안 수락, 계획 생성·수정)은 `Propagation.NEVER`다. 호출부 TX가 있으면 예외로 거절하므로 Content TX·행 잠금 안에서 World HTTP가 나갈 수 없다(예외 없음).
+`SUPPORTS`로 호출부 TX에 참여하면 잠금을 쥔 채 HTTP를 기다리고, `NOT_SUPPORTED`로 멈추면 멈춘 TX의 작품 행 잠금을 새 TX가 기다려 교착한다(CI Content 통합 테스트 고착 원인).
+
+#### P3-3 재적재 명령
+
+Content 이력 체크섬이 바뀌어 기존 DB는 다시 적재한다. 볼륨 전체가 아니라 `storyfork_content` DB만 다시 만들고(Core·운영·AI·Langfuse DB 보존), 같은 id를 담는 Neo4j·Elasticsearch 볼륨은 비운다. 로컬:
+
+```bash
+docker compose --env-file .env stop content-service world-service
+docker compose --env-file .env exec postgres sh -c \
+  'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+     -c "DROP DATABASE IF EXISTS storyfork_content WITH (FORCE)" \
+     -c "CREATE DATABASE storyfork_content"'
+docker compose --env-file .env stop neo4j elasticsearch
+docker compose --env-file .env rm -f neo4j elasticsearch
+docker volume rm storyfork-local_worldstudio-neo4j storyfork-local_manuscript-index
+docker compose --env-file .env up -d --build --wait
+```
+
+공유 RDS는 백업·중단 시간 확인 뒤 같은 순서(관리자 계정 `DROP/CREATE DATABASE storyfork_content`, Neo4j `MATCH (n) DETACH DELETE n`, 색인 `storyfork-manuscript-v1`·`storyfork-search-v1` 삭제, Content → World 재기동)로 한다. 명령 전문은 [infrastructure README](../../infrastructure/README.md#p3-3-옛-설정집-이관-후-db-재적재로컬시연)다. 기동 시 world-service Flyway가 `world_legacy_schema_history` V1~V3을 적용하고 시더가 샘플을 넣는다.
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
 

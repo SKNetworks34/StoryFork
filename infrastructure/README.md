@@ -162,24 +162,51 @@ docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "$1"' _ stor
 
 Content V3·V6·V7·V15·V16·첨부 V1 체크섬이 바뀌고 Content V26이 삭제됐다. 옛 설정집 표는 `worldlegacy` 스키마·`world_legacy_schema_history`로 옮겼다. **기존 개발·시연 DB는 다시 적재한다(데이터 폐기 승인).**
 
-대상 볼륨(로컬 Compose 프로젝트 `storyfork-local` 기준):
+Core(`storyfork_core`)·운영(`storyfork_operation`)·AI(`storyfork_ai`)·Langfuse(`langfuse`)도 같은 `core-postgres` 볼륨에 있으므로 **볼륨은 지우지 않고 `storyfork_content` DB만 다시 만든다.**
+`worldstudio`·`worldlegacy` 스키마도 이 DB 안에 있어 함께 비워진다.
 
-- `storyfork-local_core-postgres`(앱 PostgreSQL; DB `storyfork_content` 포함)
-
-절차:
+절차(로컬 Compose 프로젝트 `storyfork-local`, 저장소 루트에서):
 
 ```bash
-# 1) 스택 중지(볼륨 유지 시 down만, 데이터까지 지울 때 -v)
-docker compose --env-file .env down
+# 1) Content DB를 쓰는 앱만 멈춘다(postgres·neo4j·elasticsearch는 둔다)
+docker compose --env-file .env stop content-service world-service
 
-# 2) Content DB가 든 postgres 볼륨 삭제(로컬 프로젝트 이름에 맞게)
-docker volume rm storyfork-local_core-postgres
+# 2) Content DB만 지우고 빈 DB로 다시 만든다(다른 DB는 그대로)
+docker compose --env-file .env exec postgres sh -c \
+  'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+     -c "DROP DATABASE IF EXISTS storyfork_content WITH (FORCE)" \
+     -c "CREATE DATABASE storyfork_content"'
 
-# 3) 다시 기동 — Flyway가 content_schema_history·worldstudio·worldlegacy·첨부 이력을 빈 DB에 적용
+# 3) Neo4j·원고 색인을 비운다 — 둘 다 storyfork_content의 세계관·작품 id만 담아, 남기면 없는 id를 가리킨다
+docker compose --env-file .env stop neo4j elasticsearch
+docker compose --env-file .env rm -f neo4j elasticsearch
+docker volume rm storyfork-local_worldstudio-neo4j storyfork-local_manuscript-index
+
+# 4) 다시 기동 — Flyway가 content_schema_history·world_studio_schema_history·
+#    world_legacy_schema_history(V1~V3)·첨부 이력을 빈 DB에 적용하고, 시더가 옛 설정집 샘플을 넣는다
 docker compose --env-file .env up -d --build --wait
 ```
 
-시연/공유 RDS는 담당자가 백업·중단 시간을 확인한 뒤 동일하게 `storyfork_content`를 비우고 Content·World를 재기동한다. Auth(`storyfork_core`)·Operations는 이 이관만으로 재적재하지 않는다.
+- Neo4j(`worldstudio-neo4j`): 세계관 관계 정본이지만 키가 `worldstudio` 표의 id라 DB를 다시 만들면 고아가 된다. 볼륨째 비우고 샘플 적재로 다시 채운다.
+- Elasticsearch(`manuscript-index`): 원고·검색 색인으로 지워진 작품을 가리킨다. 볼륨째 비우면 Content가 기동 시 `ensureIndex`로 빈 색인(`storyfork-manuscript-v1`·`storyfork-search-v1`)을 다시 만들고 새 원고부터 색인한다.
+- 샘플 데이터가 필요하면 위 4) 뒤에 [샘플 데이터](sample-data/README.md) 적재를 다시 실행한다.
+
+시연/공유 RDS: 담당자가 백업·중단 시간을 확인한 뒤 같은 순서로 실행한다.
+
+```bash
+# Content·World 중지 후, RDS 관리자 계정으로
+psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS storyfork_content WITH (FORCE)" \
+  -c "CREATE DATABASE storyfork_content OWNER $DATABASE_USER"
+# Neo4j는 세계관 그래프만 비운다(다른 데이터 없음)
+cypher-shell -a "$NEO4J_URI" -u "$NEO4J_USERNAME" -p "$NEO4J_PASSWORD" 'MATCH (n) DETACH DELETE n'
+# Elasticsearch 원고·검색 색인 삭제(Content가 기동 시 다시 만든다)
+curl -fsS -X DELETE "$MANUSCRIPT_INDEX_URL/${MANUSCRIPT_INDEX_NAME:-storyfork-manuscript-v1}"
+curl -fsS -X DELETE "$SEARCH_INDEX_URL/storyfork-search-v1"
+# 이후 Content → World 순서로 재기동
+```
+
+Auth(`storyfork_core`)·운영·AI·Langfuse DB는 이 이관만으로 재적재하지 않는다.
 
 ### 환경 변수
 
