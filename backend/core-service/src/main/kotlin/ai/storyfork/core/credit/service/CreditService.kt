@@ -41,12 +41,13 @@ class CreditService(
         grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, CreditKind.SIGNUP_TRIAL.code, signupTrialAmount, now, CreditExpiry.signupTrial(now)))
     }
 
-    /** 보상·이벤트·운영자 지급 크레딧을 지급한다. 소멸은 지급한 달의 월간 초기화 시점이다. 가입 체험은 [grantSignupTrial]로만 지급한다. */
+    /** 보상·이벤트·운영자·구매 크레딧을 지급한다. 구매는 만료 없음([CreditExpiry.never]), 그 밖은 월간 초기화. 가입 체험은 [grantSignupTrial]로만 지급한다. */
     @Transactional
     fun grant(memberId: UUID, kind: CreditKind, amount: BigDecimal, now: Instant = Instant.now()): UUID {
         require(kind != CreditKind.SIGNUP_TRIAL) { "가입 체험 크레딧은 가입 시에만 지급합니다." }
         require(amount.signum() > 0) { "지급 크레딧은 0보다 커야 합니다." }
-        return grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, kind.code, amount, now, CreditExpiry.monthly(now))).id
+        val expiresAt = if (kind == CreditKind.PURCHASE) CreditExpiry.never() else CreditExpiry.monthly(now)
+        return grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, kind.code, amount, now, expiresAt)).id
     }
 
     @Transactional(readOnly = true)

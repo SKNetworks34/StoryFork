@@ -1,20 +1,60 @@
-import { creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel } from '../../../../domain/entities/creditLedger'
+import { creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditNeverExpires } from '../../../../domain/entities/creditLedger'
 import { openPolicy } from '../../../shared/events'
 import { kstDateTime } from '../../../shared/format'
 import type { useAccountViewModel } from '../viewmodel/useAccountViewModel'
+import { usePayViewModel } from '../viewmodel/usePayViewModel'
 
 type VM = ReturnType<typeof useAccountViewModel>
 const num = (n: number) => n.toLocaleString('ko-KR')
 
-/** U33 결제 내역: Core 크레딧 원장의 보유 크레딧·소멸 예정·지급/사용/소멸 내역. 결제·충전·구독은 MVP에서 제외라 운영자 지급만 보입니다. */
+/** U33 결제 내역: 모의 충전·결제 내역·크레딧 원장. */
 export function PayView({ vm }: { vm: VM }) {
   const { data, isLoading, isError, retry } = vm.credit
-  const first = data?.balance.items[0]
-  // 같은 달 지급분은 소멸 시각이 같으므로, 가장 빠른 시각에 소멸하는 모든 지급분을 합칩니다.
-  const expiring = data?.balance.items.filter((x) => x.expiresAt === first?.expiresAt) ?? []
+  const pay = usePayViewModel()
+  const first = data?.balance.items.find((x) => !creditNeverExpires(x))
+  // 같은 달 지급분은 소멸 시각이 같으므로, 가장 빠른 시각에 소멸하는 모든 지급분을 합칩니다(만료 없는 구매분은 제외).
+  const expiring = first ? data?.balance.items.filter((x) => x.expiresAt === first.expiresAt) ?? [] : []
   const next = first && { expiresAt: first.expiresAt, kinds: expiring.map((x) => creditKindLabel(x.kind)).join('·'), remaining: expiring.reduce((sum, x) => sum + x.remaining, 0) }
   return <>
     <h2>결제 내역</h2>
+    <p className="muted" style={{ marginTop: 0 }}>모의 결제 — 실제로 결제되지 않아요.</p>
+    <div className="tcard mecard" style={{ marginBottom: 14 }}>
+      <h3 className="st">크레딧 충전</h3>
+      {pay.productsLoading && <p role="status">상품을 불러오고 있어요.</p>}
+      {pay.productsError && <div role="alert"><p>상품을 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={pay.retryProducts}>다시 불러오기</button></div>}
+      {!!pay.products.length && (
+        <div className="kpi" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', marginTop: 8 }}>
+          {pay.products.map((p) => (
+            <div key={p.code}>
+              <small>{num(p.credits)} 크레딧</small>
+              <b>{num(p.priceKrw)}원</b>
+              <button
+                type="button"
+                className="btn sm pri"
+                style={{ marginTop: 8 }}
+                disabled={pay.busyCode !== null}
+                onClick={() => { void pay.buy(p, retry) }}
+              >{pay.busyCode === p.code ? '결제 중…' : '충전하기'}</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {pay.error && <p role="alert" style={{ marginTop: 8 }}>{pay.error}</p>}
+    </div>
+    <div className="tcard mecard" style={{ marginBottom: 14 }}>
+      <h3 className="st">결제 내역 {pay.purchases.length}</h3>
+      {pay.purchasesLoading && <p role="status">결제 내역을 불러오고 있어요.</p>}
+      {pay.purchasesError && <div role="alert"><p>결제 내역을 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={pay.retryPurchases}>다시 불러오기</button></div>}
+      {!pay.purchasesLoading && !pay.purchasesError && (pay.purchases.length
+        ? <div className="list">{pay.purchases.map((x) => (
+          <div className="rp" key={x.id}>
+            <b>{`${num(x.credits)} 크레딧 충전`}</b>
+            <span> {num(x.priceKrw)}원 · {num(x.credits)} 크레딧</span>
+            <small className="muted"> {kstDateTime(x.createdAt)}</small>
+          </div>
+        ))}</div>
+        : <p className="muted" style={{ padding: '28px 0', textAlign: 'center' }}>결제 내역이 없어요.</p>)}
+    </div>
     {isLoading && <p role="status">크레딧을 불러오고 있어요.</p>}
     {isError && <div role="alert"><p>크레딧을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p><button type="button" className="btn sm" onClick={retry}>다시 불러오기</button></div>}
     {data && <>
@@ -37,7 +77,7 @@ export function PayView({ vm }: { vm: VM }) {
             )
           })}</div>
           : <p className="muted" style={{ padding: '28px 0', textAlign: 'center' }}>지급·사용 내역이 없어요.</p>}
-        <div className="policy">결제·충전·구독은 MVP에서 제외돼 운영자 지급 크레딧만 보여요. <button type="button" className="btn sm" onClick={openPolicy}>정책 안내</button></div>
+        <div className="policy">모의 결제로 충전한 구매 크레딧은 만료되지 않아요. <button type="button" className="btn sm" onClick={openPolicy}>정책 안내</button></div>
       </div>
     </>}
   </>

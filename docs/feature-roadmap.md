@@ -86,9 +86,9 @@
 <tr><td>구독 상태 조회</td><td>❌</td></tr>
 <tr><td>구독 변경</td><td>❌</td></tr>
 <tr><td>구독 해지</td><td>❌</td></tr>
-<tr><td>추가 크레딧 구매</td><td>❌</td></tr>
-<tr><td>결제 내역 조회</td><td>❌</td></tr>
-<tr><td>결제 취소 요청</td><td>❌</td></tr>
+<tr><td>추가 크레딧 구매</td><td>✅ <small>(모의 결제 · <code>POST /api/v1/me/credit-purchases</code> · #8)</small></td></tr>
+<tr><td>결제 내역 조회</td><td>✅ <small>(<code>GET /api/v1/me/credit-purchases</code> · /me/pay · #8)</small></td></tr>
+<tr><td>결제 취소 요청</td><td>❌ <small>(범위 밖)</small></td></tr>
 <tr><td>환불 요청</td><td>❌</td></tr>
 <tr><td>결제 결과 검증</td><td>❌</td></tr>
 </tbody>

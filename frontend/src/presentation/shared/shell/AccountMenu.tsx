@@ -115,7 +115,8 @@ export function AccountMenu({ anchor, onClose, creditLedger, shortcuts }: { anch
           <Item onSelect={go('/me/profile')} className="who">
             <span className="meav" aria-hidden="true">{user.nick.slice(0, 1)}</span><span className="who-text"><b title={user.nick}>{user.nick}</b><small title={user.email}>{user.email}</small></span><em>프로필 ›</em>
           </Item>
-          <CreditRow creditLedger={creditLedger} onSelect={go('/me/pay')} /><hr />
+          <CreditRow creditLedger={creditLedger} onSelect={go('/me/pay')} />
+          <Item onSelect={go('/me/pay')}>크레딧 충전</Item><hr />
           {mobile}
           {role === 'admin' && <Item onSelect={go('/admin')}>운영자 대시보드</Item>}
           <Item onSelect={go('/lib')}>내 서재</Item><Item onSelect={go('/content?view=reports')}>내 제보·수정 제안</Item><Item onSelect={go('/me/pay')}>결제 내역</Item><hr />
