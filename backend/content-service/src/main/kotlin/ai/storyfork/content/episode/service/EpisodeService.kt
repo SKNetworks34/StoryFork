@@ -100,8 +100,8 @@ class EpisodeService(
         val source=read(id,owner,number)
         if(source.inherited) return EpisodeOrderScopeResponse(number,emptyList(),listOf("원작 기준 회차의 순서는 변경할 수 없어요."))
         val rows=contentTx.execute { episodes.findAllByWorkIdOrderBySequence(id) }!!
-        val worldRefs=rows.associate { it.id to legacyWorlds.referencesEpisode(it.id) }
-        val protected=rows.filter { !imagesAbsent(id,it.sequence) || episodes.referenceCount(it.id)>0 || worldRefs[it.id]==true }.map {it.sequence}.toSet()
+        val worldRefs=legacyWorlds.referencedEpisodes(rows.map { it.id })
+        val protected=rows.filter { !imagesAbsent(id,it.sequence) || episodes.referenceCount(it.id)>0 || it.id in worldRefs }.map {it.sequence}.toSet()
         val candidates=ai.storyfork.content.episode.domain.EpisodeMutationPolicy.candidates(number,list(id,owner).items.map {it.number},protected)
         return EpisodeOrderScopeResponse(number,candidates,listOf("이미지 참조 또는 참조 확인 불가·저장 버전·설정 공개 범위·AI·Fork 참조를 넘는 이동 제한", "후보 조회만 제공하며 실제 순서 변경과 최종 정책은 미확정입니다."))
     }
@@ -129,7 +129,7 @@ class EpisodeService(
             checkContent(before.draft.revision==revision,409,"회차가 변경됐어요. 다시 불러와 주세요.")
             (episodes.findByWorkIdAndSequence(id,number) ?: missing()).id
         }!!
-        val settingRef=legacyWorlds.referencesEpisode(episodeId)
+        val settingRef=episodeId in legacyWorlds.referencedEpisodes(listOf(episodeId))
         contentTx.executeWithoutResult {
             access.own(id,owner)
             access.requireEpisodeWritable(id,number)

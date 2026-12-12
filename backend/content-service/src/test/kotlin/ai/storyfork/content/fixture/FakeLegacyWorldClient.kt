@@ -137,7 +137,7 @@ class FakeLegacyWorldClient : LegacyWorldClient {
     override fun hasDocument(worldId: String, logicalId: String): Boolean =
         books[worldId]?.let { b -> b.history.any { it.id == logicalId } || logicalId in b.drafts } == true
 
-    override fun referencesEpisode(episodeId: String): Boolean = episodeId in episodeRefs
+    override fun referencedEpisodes(episodeIds: Collection<String>): Set<String> = episodeIds.filter { it in episodeRefs }.toSet()
 
     /** World 쿼리처럼 소유자의, Content가 넘긴 세계관의 문서(초안 또는 최신 버전)만 센다. */
     override fun storageItems(owner: String, worldIds: Collection<String>): List<StorageItem> =

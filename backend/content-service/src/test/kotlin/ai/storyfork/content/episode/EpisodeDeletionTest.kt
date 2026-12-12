@@ -99,8 +99,10 @@ class EpisodeDeletionTest {
         setup()
         val placeholder=EpisodeEntity("future","w",10)
         `when`(episodes.findAllByWorkIdOrderBySequence("w")).thenReturn(listOf(episode,placeholder))
-        `when`(legacyWorlds.referencesEpisode("future")).thenReturn(true)
+        `when`(legacyWorlds.referencedEpisodes(listOf("e","future"))).thenReturn(setOf("future"))
         assertEquals(listOf(1),service.orderScope("w","owner",1).candidateNumbers)
+        // 회차마다가 아니라 한 번에 묻는다(L-b).
+        verify(legacyWorlds,times(1)).referencedEpisodes(anyCollection())
     }
     @Test fun `new episode reuses the hidden number with a fresh ID and edit revision`() {
         setup()

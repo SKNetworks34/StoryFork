@@ -126,9 +126,8 @@ class InternalLegacyWorldPortController(
     fun hasDocument(@PathVariable worldId: String, @PathVariable logicalId: String): ExistsBody =
         ExistsBody(worlds.hasDocument(worldId, logicalId))
 
-    @GetMapping("/episodes/{episodeId}/visibility-references")
-    fun referencesEpisode(@PathVariable episodeId: String): ExistsBody =
-        ExistsBody(worlds.referencesEpisode(episodeId))
+    @PostMapping("/episodes/visibility-references")
+    fun referencedEpisodes(@RequestBody episodeIds: List<String>): Set<String> = worlds.referencedEpisodes(episodeIds)
 
     @GetMapping("/legacy-storage-items")
     fun storageItems(

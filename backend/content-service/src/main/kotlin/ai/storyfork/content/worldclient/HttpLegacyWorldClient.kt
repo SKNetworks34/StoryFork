@@ -114,10 +114,10 @@ class HttpLegacyWorldClient(private val client: RestClient) : LegacyWorldClient 
                 .retrieve().body(ExistsBody::class.java)!!.exists
         }
 
-    override fun referencesEpisode(episodeId: String): Boolean =
-        callWorld {
-            client.get().uri("/internal/v1/content-port/episodes/{episodeId}/visibility-references", episodeId)
-                .retrieve().body(ExistsBody::class.java)!!.exists
+    override fun referencedEpisodes(episodeIds: Collection<String>): Set<String> =
+        if (episodeIds.isEmpty()) emptySet() else callWorld {
+            client.post().uri("/internal/v1/content-port/episodes/visibility-references")
+                .body(episodeIds.toList()).retrieve().body(Array<String>::class.java)!!.toSet()
         }
 
     override fun storageItems(owner: String, worldIds: Collection<String>): List<StorageItem> =

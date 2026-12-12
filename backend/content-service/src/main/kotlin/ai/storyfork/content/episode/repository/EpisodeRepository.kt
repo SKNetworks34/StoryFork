@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.*
 import org.springframework.data.repository.query.Param
 
 interface EpisodeRepository : JpaRepository<EpisodeEntity, String> {
-    /** 설정 공개 범위 참조는 World 포트([LegacyWorldClient.referencesEpisode])로 본다. */
+    /** 설정 공개 범위 참조는 World 포트([LegacyWorldClient.referencedEpisodes])로 본다. */
     @Query("""select count(e) from EpisodeEntity e where e.id=:id and (
         exists(select v.id from EpisodeVersionEntity v where v.episodeId=e.id) or
         exists(select a.id from AiInputSnapshotEntity a where a.episodeId=e.id) or

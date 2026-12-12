@@ -343,8 +343,7 @@ const report = (patch: Partial<Report>): Report => ({
 })
 
 it('신고 표는 대상과 대상 종류(작품·회차·세계관)를 보이고, 상세·제한 버튼도 그 종류의 이름을 쓴다', async () => {
-  const scrollIntoView = vi.fn()
-  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView, writable: true })
+  Element.prototype.scrollIntoView = vi.fn()
   try {
     const rows = [
       report({ id: 'rep-1' }),
@@ -376,7 +375,5 @@ it('신고 표는 대상과 대상 종류(작품·회차·세계관)를 보이�
     await screen.findByRole('heading', { name: '신고 상세 · 달빛 세계' })
     expect(screen.getByText('접수 · 세계관 제한 중')).toBeTruthy()
     expect(screen.getByRole('button', { name: '세계관 제한 해제' })).toBeTruthy()
-  } finally {
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
-  }
+  } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView') }
 })

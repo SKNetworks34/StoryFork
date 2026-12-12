@@ -87,6 +87,8 @@ class LegacyWorldForkPostgresTest {
             assertTrue(detached.effects.detached)
             assertEquals(1, detached.effects.sourceSettings.size)
             assertEquals(1, count(db, "SELECT count(*) FROM worldlegacy.setting_visibility_range WHERE end_episode_id='f3'"))
+            // Content 회차 삭제·순서 후보가 한 번에 묻는 참조 회차(시작·끝 모두, L-b).
+            assertEquals(setOf("f1", "f3"), worlds.referencedEpisodes(listOf("f1", "f2", "f3", "none")))
             val versions = "SELECT count(*) FROM worldlegacy.setting_version v JOIN worldlegacy.setting_document d ON d.id=v.setting_document_id WHERE d.world_id='fork'"
             val documents = "SELECT count(*) FROM worldlegacy.setting_document WHERE world_id='fork'"
             val before = count(db, versions) to count(db, documents)
