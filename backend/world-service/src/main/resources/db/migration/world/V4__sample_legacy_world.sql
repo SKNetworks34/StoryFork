@@ -2,6 +2,15 @@
 -- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.
 -- Content public.work 행이 있을 때만 넣는다(고아 세계관 방지). ON CONFLICT DO NOTHING.
 
+-- World IT DB에는 public.work가 없다. PL/pgSQL에서만 Content 표를 본다.
+DO $seed$
+BEGIN
+  IF to_regclass('public.work') IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.work LIMIT 1) THEN
+    RETURN;
+  END IF;
 INSERT INTO world (id, owner_id, name, description, revision, created_at)
 SELECT * FROM (VALUES
 ('d384e2a3-d131-3d31-b25e-a3f85ebe2240', 'b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44', '구운몽 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
@@ -16,7 +25,6 @@ SELECT * FROM (VALUES
 ('c56c08cf-2011-3ad1-9098-0742f55adfe3', 'fa06ea41-16ad-3f50-b6f0-7f5ac0556f74', '회색 도시: 답장 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
 ('87177832-967b-3a57-8cf5-5ed94648fb62', '991e8ea4-bda8-389d-83e8-679041ea3f79', '회색 도시: 송신탑 아래 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z')
 ) AS sample(id, owner_id, name, description, revision, created_at)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO setting_document (id, world_id, logical_id, created_at)
@@ -142,7 +150,6 @@ SELECT * FROM (VALUES
 ('43b3f9f8-83f0-30d9-a22a-ceab56975759', '87177832-967b-3a57-8cf5-5ed94648fb62', '346d51dc-0fe2-3156-acfe-648f0b84aeb9', '2026-11-01T00:00:00Z'),
 ('06709705-3b4e-3744-8c7a-79afb495e14f', '87177832-967b-3a57-8cf5-5ed94648fb62', 'da41f1de-7232-3e37-95ee-401bfca12274', '2026-11-01T00:00:00Z')
 ) AS sample(id, world_id, logical_id, created_at)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO setting_visibility_history (id, setting_document_id, revision_no, default_visibility, changed_at)
@@ -268,7 +275,6 @@ SELECT * FROM (VALUES
 ('b2770632-31f8-39be-8c16-b171fc08e3bf', '43b3f9f8-83f0-30d9-a22a-ceab56975759', 0, 'private', '2026-11-01T00:00:00Z'),
 ('3a300846-fdd0-3f63-9ff6-faecb638ed15', '06709705-3b4e-3744-8c7a-79afb495e14f', 0, 'private', '2026-11-01T00:00:00Z')
 ) AS sample(id, setting_document_id, revision_no, default_visibility, changed_at)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO setting_visibility_range (id, visibility_history_id, start_episode_id, end_episode_id, visibility)
@@ -390,7 +396,6 @@ SELECT * FROM (VALUES
 ('268d73c5-0c9c-3e21-ae40-eb1d5c14dba7', 'b294a5b4-e102-3dac-afee-9527114d28b7', '14e3d3ee-840b-34f9-8488-dac6f94810f8', NULL, 'public'),
 ('b5b327de-dbc6-3271-af1d-8a54ff65a3d8', 'b2770632-31f8-39be-8c16-b171fc08e3bf', '14e3d3ee-840b-34f9-8488-dac6f94810f8', NULL, 'public')
 ) AS sample(id, visibility_history_id, start_episode_id, end_episode_id, visibility)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO setting_version (id, setting_document_id, content_version_id, revision_no, name, category_id, content, evidence, created_at, lifecycle, visibility_history_id)
@@ -516,7 +521,6 @@ SELECT * FROM (VALUES
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', '43b3f9f8-83f0-30d9-a22a-ceab56975759', '02ce1ee6-d5ec-3929-a250-3615709856ac', 5, '수취인 불명의 편지', '지식', '', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', 'b2770632-31f8-39be-8c16-b171fc08e3bf'),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', '06709705-3b4e-3744-8c7a-79afb495e14f', '76c90e09-9a95-3f4d-a3ad-ccb369bd5639', 6, '7구역의 소녀', '지식', '', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', '3a300846-fdd0-3f63-9ff6-faecb638ed15')
 ) AS sample(id, setting_document_id, content_version_id, revision_no, name, category_id, content, evidence, created_at, lifecycle, visibility_history_id)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO setting_reading_detail (setting_version_id, source_key, wiki_category, color, image, event_episode, event_line, source_basis_episode)
@@ -642,7 +646,6 @@ SELECT * FROM (VALUES
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', 'event:수취인 불명의 편지', 'event', '#7C8A9E', NULL, 1, 'm', 1),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', 'event:7구역의 소녀', 'event', '#7C8A9E', NULL, 2, 'm', 1)
 ) AS sample(setting_version_id, source_key, wiki_category, color, image, event_episode, event_line, source_basis_episode)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id) DO NOTHING;
 
 INSERT INTO setting_reading_property (setting_version_id, position, episode, name, value, public_from_episode)
@@ -917,7 +920,6 @@ SELECT * FROM (VALUES
 ('1c9856e4-48b0-33dc-8da0-aba13e648be4', 0, 0, '첫 등장', '1화', 1),
 ('fb7fc9cf-7dde-307b-8cee-3a1188c05610', 0, 0, '첫 등장', '1화', 1)
 ) AS sample(setting_version_id, position, episode, name, value, public_from_episode)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, position) DO NOTHING;
 
 INSERT INTO setting_reading_participant (setting_version_id, position, name)
@@ -975,7 +977,6 @@ SELECT * FROM (VALUES
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', 0, '도윤'),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', 1, '하람')
 ) AS sample(setting_version_id, position, name)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, position) DO NOTHING;
 
 INSERT INTO setting_reading_link (setting_version_id, position, target_logical_id, kind)
@@ -990,7 +991,6 @@ SELECT * FROM (VALUES
 ('2b78da7d-e94a-3641-96e7-63665103e28d', 0, 'a0586d81-072a-3167-ae66-aefb676cd0a2', '복선'),
 ('4dc3b08c-0840-3904-ad0b-5491edd52abc', 0, 'a2593673-a63d-354a-b987-a14fe670ff5b', '계기')
 ) AS sample(setting_version_id, position, target_logical_id, kind)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, position) DO NOTHING;
 
 INSERT INTO setting_tag (id, owner_id, name)
@@ -1032,7 +1032,6 @@ SELECT * FROM (VALUES
 ('236dad75-5231-3907-9599-1fa291cd0110', '991e8ea4-bda8-389d-83e8-679041ea3f79', '#1화'),
 ('02094a4e-d87a-3c12-b829-eda29f4797ee', '991e8ea4-bda8-389d-83e8-679041ea3f79', '#2화')
 ) AS sample(id, owner_id, name)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO setting_version_tag (setting_version_id, setting_tag_id, position)
@@ -1087,7 +1086,6 @@ SELECT * FROM (VALUES
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', '236dad75-5231-3907-9599-1fa291cd0110', 0),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', '02094a4e-d87a-3c12-b829-eda29f4797ee', 0)
 ) AS sample(setting_version_id, setting_tag_id, position)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, setting_tag_id) DO NOTHING;
 
 INSERT INTO setting_document_tag (setting_document_id, setting_tag_id)
@@ -1142,5 +1140,6 @@ SELECT * FROM (VALUES
 ('43b3f9f8-83f0-30d9-a22a-ceab56975759', '236dad75-5231-3907-9599-1fa291cd0110'),
 ('06709705-3b4e-3744-8c7a-79afb495e14f', '02094a4e-d87a-3c12-b829-eda29f4797ee')
 ) AS sample(setting_document_id, setting_tag_id)
-WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_document_id, setting_tag_id) DO NOTHING;
+END;
+$seed$;

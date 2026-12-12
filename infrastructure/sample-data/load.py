@@ -139,7 +139,7 @@ def render_sql(service, root=None):
             '-- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.\n'
             '-- Content public.work 행이 있을 때만 넣는다(고아 세계관 방지). ON CONFLICT DO NOTHING.'
         )
-    output = [header]
+    inserts = []
     for table, columns in tables.items():
         if not rows[table]:
             continue
@@ -147,15 +147,26 @@ def render_sql(service, root=None):
         keys = ', '.join(KEYS.get(table, ['id']))
         if service == 'world':
             cols = ', '.join(columns)
-            output.append(
+            inserts.append(
                 f'INSERT INTO {table} ({cols})\n'
                 f'SELECT * FROM (VALUES\n{values}\n) AS sample({cols})\n'
-                "WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)\n"
                 f'ON CONFLICT ({keys}) DO NOTHING;'
             )
         else:
-            output.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
-    return '\n\n'.join(output) + '\n'
+            inserts.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
+    if service == 'world':
+        # SQL AND는 public.work를 단락하지 않으므로 PL/pgSQL에서만 Content 표를 본다(World IT).
+        body = '\n\n'.join(inserts)
+        return (
+            header
+            + '\n\n-- World IT DB에는 public.work가 없다. PL/pgSQL에서만 Content 표를 본다.\n'
+            + 'DO $seed$\nBEGIN\n'
+            + "  IF to_regclass('public.work') IS NULL THEN\n    RETURN;\n  END IF;\n"
+            + '  IF NOT EXISTS (SELECT 1 FROM public.work LIMIT 1) THEN\n    RETURN;\n  END IF;\n'
+            + body
+            + '\nEND;\n$seed$;\n'
+        )
+    return header + '\n\n' + '\n\n'.join(inserts) + '\n'
 
 
 if __name__ == '__main__':
