@@ -37,6 +37,7 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.nullable
+import org.mockito.Mockito.doNothing
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -86,6 +87,8 @@ class PreprocessingIntegrationTest {
     private val snapshots = ConcurrentHashMap.newKeySet<String>()
     @BeforeEach fun stubCredits() {
         `when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+        doNothing().`when`(credits).settle(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)
+        doNothing().`when`(credits).release(anyString(), anyString())
     }
 
     @BeforeEach fun stubWorldPort() {
@@ -150,7 +153,7 @@ class PreprocessingIntegrationTest {
         val started = service.start(id, owner)
         assertEquals(listOf<Any?>("queued", 1, 0, null), listOf(started.status, started.total, started.done, started.startedAt))
         assertEquals(started.id, started.build?.requestKey, "요청 key 없이 접수하면 key는 작업 id다")
-        verify(ai).accept(PreprocessingAiRequest(started.id, id, listOf(1)))
+        verify(ai).accept(PreprocessingAiRequest(started.id, id, listOf(1), BigDecimal("100"), "res"))
         assertEquals("{}", jdbc.queryForObject("SELECT failed_episodes::text FROM preprocessing_job WHERE id=?", String::class.java, started.id))
         assertEquals(409, failure { service.start(id, owner) }.status, "진행 중인 작업이 있으면 새로 접수하지 않는다")
 
@@ -170,7 +173,8 @@ class PreprocessingIntegrationTest {
         snapshots += started.id
         val retried = service.retry(started.id)
         assertEquals(listOf<Any?>("queued", null, null), listOf(retried.status, retried.error, retried.finishedAt))
-        verify(ai, times(2)).accept(PreprocessingAiRequest(started.id, id, listOf(1)))
+        // retry도 회원 시작이므로 크레딧 예약·상한을 다시 싣는다.
+        verify(ai, times(2)).accept(PreprocessingAiRequest(started.id, id, listOf(1), BigDecimal("100"), "res"))
         assertEquals(409, failure { service.retry(started.id) }.status, "대기 중인 작업은 다시 실행하지 않는다")
         assertEquals(listOf("queued"), service.list(null, "0", "100").items.filter { it.workId == id }.map { it.status })
     }

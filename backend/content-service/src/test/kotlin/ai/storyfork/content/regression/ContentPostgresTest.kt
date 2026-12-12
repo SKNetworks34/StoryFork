@@ -2,7 +2,10 @@ package ai.storyfork.content.regression
 
 import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.auth.service.CoreNicknameService
+import ai.storyfork.content.context.service.dto.SelectionResponse
+import ai.storyfork.content.context.service.dto.StoryContextResponse
 import ai.storyfork.content.proposal.client.GenerationClient
+import ai.storyfork.content.proposal.client.dto.GenerationPayload
 import ai.storyfork.content.proposal.client.dto.GenerationResponse
 import ai.storyfork.content.proposal.service.dto.UsageResponse
 import ai.storyfork.content.proposal.client.dto.WritingDraftPayload
@@ -38,8 +41,13 @@ class ContentPostgresTest {
     @Autowired lateinit var proposals: ai.storyfork.content.proposal.service.ProposalService
     private fun create() = service.create("author",CreateWorkRequest("통합 검증 "+contentId()))
     private val jdbc get() = JdbcTemplate(DriverManagerDataSource(System.getenv("TEST_CONTENT_DATABASE_URL"),"content_test",""))
+    // 예약 id가 매 호출마다 달라 GenerationPayload 동등 비교가 안 되므로 any 대역이다.
+    private fun anyGen() = any(GenerationPayload::class.java)
+        ?: GenerationPayload(StoryContextResponse("", "", 1, "", emptyList(), "", emptyList(), SelectionResponse(0, 0)), "")
     @BeforeEach fun stubCredits() {
         `when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+        doNothing().`when`(credits).settle(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)
+        doNothing().`when`(credits).release(anyString(), anyString())
     }
     @Test fun `content is stored in ERD tables with episode ownership constraints`() {
         val w=create()
@@ -59,7 +67,7 @@ class ContentPostgresTest {
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='work' AND column_name IN ('world_id','allow_fork_creation','allow_fork_publication','visibility_status','genre')",Int::class.java))
         val w=create()
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM work_world_history WHERE work_id=?",Int::class.java,w.id))
-        `when`(ai.generate(service.generationRequest(w.id,"author",1,"계속",""))).thenReturn(GenerationResponse("정규화 제안","stub-model"))
+        doReturn(GenerationResponse("정규화 제안","stub-model")).`when`(ai).generate(anyGen())
         val p=service.propose(w.id,"author",ProposalRequest(0,"계속",true))
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM proposal_decision WHERE proposal_id=?",Int::class.java,p.id))
         service.accept(w.id,p.id,"author",0)
@@ -67,14 +75,14 @@ class ContentPostgresTest {
     }
     @Test fun `failed AI calls retain job failure without a successful proposal`() {
         val w=create()
-        `when`(ai.generate(service.generationRequest(w.id,"author",1,"실패",""))).thenThrow(ContentFailure(503,"테스트 장애"))
+        `when`(ai.generate(anyGen())).thenThrow(ContentFailure(503,"테스트 장애"))
         assertEquals(503,assertThrows(ContentFailure::class.java) { service.propose(w.id,"author",ProposalRequest(0,"실패",true)) }.status)
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM ai_job j JOIN ai_model_call c ON c.job_id=j.id WHERE j.work_id=? AND j.status='failed' AND c.status='failed' AND c.input_tokens IS NULL",Int::class.java,w.id))
         assertTrue(service.history(w.id,"author").proposals.isEmpty())
     }
     @Test fun `stale manuscript preserves completed provider usage but does not apply`() {
         val w=create()
-        `when`(ai.generate(service.generationRequest(w.id,"author",1,"대기",""))).thenAnswer {
+        `when`(ai.generate(anyGen())).thenAnswer {
             service.edit(w.id,"author",DraftRequest("수정","사용자의 새 원고",0))
             GenerationResponse("적용하면 안 되는 제안","stub-model",usage=UsageResponse(4,2))
         }
@@ -126,12 +134,12 @@ class ContentPostgresTest {
     }
     @Test fun `paid proposal is not applied until explicit accept and stale context is rejected`() {
         val w=create()
-        `when`(ai.generate(service.generationRequest(w.id,"author",1,"계속",""))).thenReturn(GenerationResponse("이어쓰기","stub-model"))
+        doReturn(GenerationResponse("이어쓰기","stub-model")).`when`(ai).generate(anyGen())
         val p=service.propose(w.id,"author",ProposalRequest(0,"계속",true))
         assertEquals("",service.read(w.id,"author").draft!!.body)
         assertEquals("이어쓰기",service.accept(w.id,p.id,"author",0).body)
         assertEquals(409,assertThrows(ContentFailure::class.java) { service.accept(w.id,p.id,"author",1) }.status)
-        `when`(ai.generate(service.generationRequest(w.id,"author",1,"계속",""))).thenReturn(GenerationResponse("추가","stub-model"))
+        doReturn(GenerationResponse("추가","stub-model")).`when`(ai).generate(anyGen())
         val p2=service.propose(w.id,"author",ProposalRequest(1,"계속",true))
         setting(w.id,"새 규칙","변경")
         assertEquals(409,assertThrows(ContentFailure::class.java) { service.accept(w.id,p2.id,"author",1) }.status)
@@ -167,7 +175,7 @@ class ContentPostgresTest {
         val target=service.createEpisode(work.id,"author",CreateWorkRequest("3화"))
         service.writeEpisode(work.id,"author",3,DraftRequest("3화","대상 초안",target.draft.revision),false)
         assertEquals(first.versions.last().revision,service.writing(work.id,"author",3).draft.revision)
-        `when`(ai.generate(service.generationRequest(work.id,"author",3,"계속",""))).thenReturn(GenerationResponse("제안","stub-model"))
+        doReturn(GenerationResponse("제안","stub-model")).`when`(ai).generate(anyGen())
         val revision=service.read(work.id,"author").draft!!.revision
         val proposal=service.propose(work.id,"author",ProposalRequest(revision,"계속",true,episode=3))
         assertEquals(3,jdbc.queryForObject("SELECT e.sequence FROM ai_input_snapshot i JOIN episode e ON e.id=i.episode_id WHERE i.job_id=?",Int::class.java,proposal.id))

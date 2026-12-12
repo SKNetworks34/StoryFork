@@ -34,9 +34,12 @@ class InitialBuildHttpIntegrationTest {
     class Doubles {
         @Bean @Primary fun initialBuildTestCoreAuthClient(): CoreAuthClient = mock(CoreAuthClient::class.java).also { auth ->
             val res = ai.storyfork.content.auth.client.dto.CreditReservationResponse("res", "k", "reserved", java.math.BigDecimal.ONE, null)
-            `when`(auth.reserveCredit(any())).thenReturn(res)
-            `when`(auth.settleCredit(any())).thenReturn(res)
-            `when`(auth.releaseCredit(any())).thenReturn(res)
+            val reserve = ai.storyfork.content.auth.client.dto.CreditReservePayload("m", "k", java.math.BigDecimal.ONE)
+            val settle = ai.storyfork.content.auth.client.dto.CreditSettlePayload("m", "k", java.math.BigDecimal.ONE)
+            val release = ai.storyfork.content.auth.client.dto.CreditReleasePayload("m", "k")
+            `when`(auth.reserveCredit(any() ?: reserve)).thenReturn(res)
+            `when`(auth.settleCredit(any() ?: settle)).thenReturn(res)
+            `when`(auth.releaseCredit(any() ?: release)).thenReturn(res)
         }
         @Bean @Primary fun initialBuildTestCoreNicknames(): CoreNicknameService = mock(CoreNicknameService::class.java)
         @Bean @Primary fun initialBuildTestStudio(): WorldStudioClient = mock(WorldStudioClient::class.java)
