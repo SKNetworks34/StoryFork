@@ -1,4 +1,6 @@
 import { creditHistorySign, creditHistorySourceLine, creditHistoryTitle, creditKindLabel, creditNeverExpires } from '../../../../domain/entities/creditLedger'
+import type { CreditPurchase } from '../../../../domain/entities/creditPurchase'
+import type { PlanCatalogItem } from '../../../../domain/entities/plan'
 import { openPolicy } from '../../../shared/events'
 import { kstDateTime } from '../../../shared/format'
 import type { useAccountViewModel } from '../viewmodel/useAccountViewModel'
@@ -7,7 +9,13 @@ import { usePayViewModel } from '../viewmodel/usePayViewModel'
 type VM = ReturnType<typeof useAccountViewModel>
 const num = (n: number) => n.toLocaleString('ko-KR')
 
-/** U33 결제 내역: 모의 충전·결제 내역·크레딧 원장. */
+function purchaseTitle(x: CreditPurchase): string {
+  if (x.productCode === 'plan-pro') return 'Pro 요금제 구독'
+  if (x.productCode === 'plan-max') return 'Max 요금제 구독'
+  return `${num(x.credits)} 크레딧 충전`
+}
+
+/** U33 결제 내역: 요금제·모의 충전·결제 내역·크레딧 원장. */
 export function PayView({ vm }: { vm: VM }) {
   const { data, isLoading, isError, retry } = vm.credit
   const pay = usePayViewModel()
@@ -18,6 +26,7 @@ export function PayView({ vm }: { vm: VM }) {
   return <>
     <h2>결제 내역</h2>
     <p className="muted" style={{ marginTop: 0 }}>모의 결제 — 실제로 결제되지 않아요.</p>
+    <PlanCard pay={pay} onGranted={retry} />
     <div className="tcard mecard" style={{ marginBottom: 14 }}>
       <h3 className="st">크레딧 충전</h3>
       {pay.productsLoading && <p role="status">상품을 불러오고 있어요.</p>}
@@ -32,7 +41,7 @@ export function PayView({ vm }: { vm: VM }) {
                 type="button"
                 className="btn sm pri"
                 style={{ marginTop: 8 }}
-                disabled={pay.busyCode !== null}
+                disabled={pay.busyCode !== null || pay.busyPlan !== null}
                 onClick={() => { void pay.buy(p, retry) }}
               >{pay.busyCode === p.code ? '결제 중…' : '충전하기'}</button>
             </div>
@@ -48,7 +57,7 @@ export function PayView({ vm }: { vm: VM }) {
       {!pay.purchasesLoading && !pay.purchasesError && (pay.purchases.length
         ? <div className="list">{pay.purchases.map((x) => (
           <div className="rp" key={x.id}>
-            <b>{`${num(x.credits)} 크레딧 충전`}</b>
+            <b>{purchaseTitle(x)}</b>
             <span> {num(x.priceKrw)}원 · {num(x.credits)} 크레딧</span>
             <small className="muted"> {kstDateTime(x.createdAt)}</small>
           </div>
@@ -81,4 +90,62 @@ export function PayView({ vm }: { vm: VM }) {
       </div>
     </>}
   </>
+}
+
+function PlanCard({ pay, onGranted }: { pay: ReturnType<typeof usePayViewModel>; onGranted: () => void }) {
+  const loading = pay.planCatalogLoading || pay.memberPlanLoading
+  const failed = pay.planCatalogError || pay.memberPlanError
+  const retry = () => { pay.retryPlanCatalog(); pay.retryMemberPlan() }
+  return (
+    <div className="tcard mecard" style={{ marginBottom: 14 }}>
+      <h3 className="st">요금제</h3>
+      {loading && <p role="status">요금제를 불러오고 있어요.</p>}
+      {failed && <div role="alert"><p>요금제를 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={retry}>다시 불러오기</button></div>}
+      {!loading && !failed && pay.memberPlan && (
+        <p style={{ marginTop: 0 }}>
+          현재 <b>{pay.memberPlan.plan.toUpperCase()}</b>
+          {pay.memberPlan.expiresAt
+            ? <> · 만료 {kstDateTime(pay.memberPlan.expiresAt)}</>
+            : <> · 만료 없음</>}
+        </p>
+      )}
+      {!!pay.planCatalog.length && (
+        <div className="kpi" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', marginTop: 8 }}>
+          {pay.planCatalog.map((p) => (
+            <PlanColumn key={p.code} item={p} pay={pay} onGranted={onGranted} />
+          ))}
+        </div>
+      )}
+      {pay.planError && <p role="alert" style={{ marginTop: 8 }}>{pay.planError}</p>}
+    </div>
+  )
+}
+
+function PlanColumn({
+  item, pay, onGranted,
+}: {
+  item: PlanCatalogItem
+  pay: ReturnType<typeof usePayViewModel>
+  onGranted: () => void
+}) {
+  const reason = pay.subscribeBlockReason(item.code)
+  const can = pay.canSubscribe(item.code)
+  return (
+    <div>
+      <small>{item.name}</small>
+      <b>{item.priceKrw === 0 ? '무료' : `${num(item.priceKrw)}원`}</b>
+      <span className="small muted">{num(item.credits)} 크레딧 · MCP {num(item.mcpPerMinute)}/분 · {num(item.mcpPerDay)}/일</span>
+      {can ? (
+        <button
+          type="button"
+          className="btn sm pri"
+          style={{ marginTop: 8 }}
+          disabled={pay.busyPlan !== null || pay.busyCode !== null}
+          onClick={() => { void pay.subscribe(item, onGranted) }}
+        >{pay.busyPlan === item.code ? '결제 중…' : '구독하기'}</button>
+      ) : (
+        <p className="small muted" style={{ marginTop: 8 }}>{reason}</p>
+      )}
+    </div>
+  )
 }

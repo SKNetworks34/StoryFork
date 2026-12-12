@@ -10,20 +10,20 @@
 
 | 항목 | 내용 |
 |---|---|
-| 목적 | 기능 32·33 일부, 크레딧 원장·모의 충전 화면 연결 |
-| 소유 서비스 | Core(`CreditResponses.kt`·`CreditPurchase*`), 화면은 Frontend |
-| 주요 API·큐 | `GET /api/v1/me/credits`, `GET /api/v1/me/credits/history`, `GET /api/v1/credit-products`, `POST|GET /api/v1/me/credit-purchases` |
-| 핵심 규칙 | items는 소멸이 빠른 순, 내역은 최신순. 종류 `signup-trial`·`reward`·`event`·`operator`·`purchase`. 모의 결제는 주문 `paid`+PURCHASE 지급, `orderKey` 멱등. 로딩·실패·빈 내역 구분. `--mode mockup`은 서버를 부르지 않는다 |
-| 관련 DEC | DEC-67 |
-| 미구현·범위 밖 | 실제 PG·구독·환불, 소멸 예정 알림, 스튜디오 데모 AI 차감 |
+| 목적 | 기능 32·33 일부, 크레딧 원장·모의 충전·요금제 화면 연결 |
+| 소유 서비스 | Core(`CreditResponses.kt`·`CreditPurchase*`·`Plan*`), 화면은 Frontend |
+| 주요 API·큐 | `GET /api/v1/me/credits`, `GET /api/v1/me/credits/history`, `GET /api/v1/credit-products`, `POST|GET /api/v1/me/credit-purchases`, `GET /api/v1/plans`, `GET /api/v1/me/plan`, `POST /api/v1/me/plan-subscriptions` |
+| 핵심 규칙 | items는 소멸이 빠른 순, 내역은 최신순. 종류 `signup-trial`·`reward`·`event`·`operator`·`purchase`. 모의 결제는 주문 `paid`+PURCHASE 지급, `orderKey` 멱등. 요금제는 Free·Pro·Max(DEC-68). 로딩·실패·빈 내역 구분. `--mode mockup`은 서버를 부르지 않는다 |
+| 관련 DEC | DEC-67·DEC-68 |
+| 미구현·범위 밖 | 실제 PG·환불·구독 해지·자동 갱신, 소멸 예정 알림, 스튜디오 데모 AI 차감 |
 
 ## 범위
 
 | 구분 | 내용 |
 |---|---|
-| 포함 | 보유 크레딧 합계, 지급분별 남은 양과 소멸 예정 시각, 지급·사용·소멸 내역, 모의 충전(상품 3종)·결제 내역. 로딩·실패(다시 불러오기)·빈 내역 구분. 상단 계정 메뉴의 '보유 크레딧'·'크레딧 충전'(→ `/me/pay`) |
-| 제외 | 스튜디오의 데모 AI 차감(`CreditUseCase`·`DemoCredits`), 실제 PG·구독·환불, AI 실행 연동, 소멸 예정 알림. 정책 안내 시트(U23)는 원장을 읽지 않는다. 실제 모드에서는 데모 잔액·목업·시연 문구·'다음 AI 요청 실패 시연' 체크박스를 보이지 않고 잔액은 결제 내역 화면을 보라고 안내만 한다(#732) |
-| `--mode mockup` | 서버를 부르지 않는다. 데모 크레딧 잔액만 보여 주고 지급·사용·소멸 내역은 만들지 않는다. 모의 구매는 메모리 주문만. 정책 안내 시트는 기존대로 데모 잔액·목업 처리 열·실패 시연 체크박스를 보인다 |
+| 포함 | 보유 크레딧 합계, 지급분별 남은 양과 소멸 예정 시각, 지급·사용·소멸 내역, 모의 충전(상품 3종)·요금제(Free·Pro·Max)·결제 내역. 로딩·실패(다시 불러오기)·빈 내역 구분. 상단 계정 메뉴의 '보유 크레딧'·'크레딧 충전'(→ `/me/pay`) |
+| 제외 | 스튜디오의 데모 AI 차감(`CreditUseCase`·`DemoCredits`), 실제 PG·환불·구독 해지·자동 갱신, AI 실행 연동, 소멸 예정 알림. 정책 안내 시트(U23)는 원장을 읽지 않는다. 실제 모드에서는 데모 잔액·목업·시연 문구·'다음 AI 요청 실패 시연' 체크박스를 보이지 않고 잔액은 결제 내역 화면을 보라고 안내만 한다(#732) |
+| `--mode mockup` | 서버를 부르지 않는다. 데모 크레딧 잔액만 보여 주고 지급·사용·소멸 내역은 만들지 않는다. 모의 구매·요금제 구독은 메모리만. 정책 안내 시트는 기존대로 데모 잔액·목업 처리 열·실패 시연 체크박스를 보인다 |
 
 ## API (Core, 로그인 필요, 기존 nginx·Vite의 `/api` 나머지 규칙 안)
 
@@ -34,6 +34,9 @@
 | `GET /api/v1/credit-products` | `[{ code, priceKrw, credits }]` — 상수 상품 `credit-100`(1,000원=100)·`credit-550`(5,000원=550)·`credit-1200`(10,000원=1,200) |
 | `POST /api/v1/me/credit-purchases` | body `{ productCode, orderKey }` → 주문 `{ id, productCode, priceKrw, credits, status:'paid', orderKey, createdAt }` (201). 같은 `orderKey`는 처음 결과. 없는 상품 400 `UNKNOWN_CREDIT_PRODUCT` |
 | `GET /api/v1/me/credit-purchases` | 위 주문 배열, 최신순 |
+| `GET /api/v1/plans` | `[{ code, name, priceKrw, credits, mcpPerMinute, mcpPerDay }]` — Free·Pro·Max 상수 |
+| `GET /api/v1/me/plan` | `{ plan, startedAt, expiresAt }` — 없거나 만료면 `plan:'free'`, 날짜 null |
+| `POST /api/v1/me/plan-subscriptions` | body `{ plan, orderKey }` → 위 현재 요금제(201). 같은 `orderKey`는 처음 결과. 같은/하위 409 `PLAN_CHANGE_NOT_ALLOWED`, 없는 요금제 400 `UNKNOWN_PLAN` |
 
 ### 모의 결제·주문(DEC-67, #8)
 
@@ -41,6 +44,19 @@
 - 주문 표 `credit_order`(Flyway `V17__credit_purchase.sql`): `member_id`·`product_code`·`price_krw`·`credits`·`status`·`order_key` UNIQUE(member_id, order_key)·`created_at`. #31 구독이 재사용.
 - 구매분은 만료 없음: 원장 `expires_at`이 NOT NULL이라 `CreditExpiry.never()`(9999-12-31)로 두고 기존 소멸 스케줄러가 사실상 건드리지 않는다.
 - 화면은 "모의 결제 — 실제로 결제되지 않아요"를 명시하고, 확인 대화를 열 때 `orderKey = crypto.randomUUID()` 한 번.
+
+### 요금제(DEC-68, #31)
+
+| 코드 | 이름 | 월 요금 | 구독 시 지급 | MCP 분당 | MCP 일 |
+|---|---|---|---|---|---|
+| `free` | Free | 0 | 0 | 10 | 300 |
+| `pro` | Pro | 9,900원 | 1,100 | 30 | 3,000 |
+| `max` | Max | 29,900원 | 3,600 | 60 | 10,000 |
+
+- 기간 30일, 자동 갱신 없음. 만료·행 없음 → `free`. 구독 중 **상위**만 즉시 새 30일 + 요금제 크레딧(환불 없음). 같은·하위는 만료 뒤(409 `PLAN_CHANGE_NOT_ALLOWED`).
+- 구독 지급 크레딧은 `PURCHASE`·만료 없음(`CreditExpiry.never()`). 주문 상품 코드 `plan-pro`·`plan-max`(표 `credit_order` 재사용).
+- 요금제 정의·MCP 한도는 Core `PlanCatalog`. `PlanSubscriptionService.currentPlan(memberId, now)`이 만료를 반영해 공개한다(#12 MCP 속도 제한이 읽음. 내부 API는 #12).
+- 화면(`/me/pay` 위쪽 요금제 카드): 현재 요금제·만료일, 비교표, 상위만 `구독하기`(아니면 이유), 모의 결제 확인 뒤 요금제·잔액 다시 읽기.
 
 - `kind`는 `signup-trial`·`reward`·`event`·`operator`·`purchase`이며, 화면은 각각 가입 체험·보상·이벤트·운영자 지급·구매 크레딧으로 부른다. 모르는 코드는 그대로 보인다.
 - 사용처(#1016): 장부 행은 `(type, operation_key)`로 묶어 한 줄로 준다. 한 번의 사용이 여러 지급분에서 빠져도 한 줄(합계)이고 `amount`는 장부 부호 그대로(양수)다. `occurredAt`은 묶음의 가장 늦은 시각이다.
@@ -56,5 +72,7 @@
 `PayView`(View) → `useAccountViewModel`(ViewModel, `credit`) → `CreditLedgerUseCase.overview()` → `CreditLedgerRepository` → `HttpCreditLedgerRepository`(Zod 검증).
 
 `PayView` → `usePayViewModel` → `CreditPurchaseUseCase` → `CreditPurchaseRepository` → `HttpCreditPurchaseRepository`.
+
+`PayView` → `usePayViewModel` → `PlanUseCase` → `PlanRepository` → `HttpPlanRepository`.
 
 `AccountMenu`(View) → `useCreditBalance`(ViewModel) → `CreditLedgerUseCase.balance()` → 같은 `CreditLedgerRepository.balance()`. 메뉴의 `크레딧 충전`은 `/me/pay`.

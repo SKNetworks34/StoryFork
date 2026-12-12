@@ -3,6 +3,7 @@ import { asValue } from 'awilix/browser'
 import { createFixtureDb } from '../../data/mock/fixtureDb'
 import { InMemoryCreditLedgerRepository } from '../../data/mock/InMemoryCreditLedgerRepository'
 import { InMemoryCreditPurchaseRepository } from '../../data/mock/InMemoryCreditPurchaseRepository'
+import { InMemoryPlanRepository } from '../../data/mock/InMemoryPlanRepository'
 import { InMemoryNoticeRepository } from '../../data/mock/InMemoryNoticeRepository'
 import { InMemoryPublicWorldRepository } from '../../data/mock/InMemoryPublicWorldRepository'
 import { InMemoryReadingRecordRepository, InMemorySupportInquiryRepository, InMemoryWorkRepository } from '../../data/mock/InMemoryRepositories'
@@ -23,6 +24,7 @@ import { InMemoryStoryPlanRepository } from '../../data/plans/InMemoryStoryPlanR
 import { CreditLedgerUseCase } from '../../domain/usecases/CreditLedgerUseCase'
 import { ApiKeyUseCase } from '../../domain/usecases/ApiKeyUseCase'
 import { CreditPurchaseUseCase } from '../../domain/usecases/CreditPurchaseUseCase'
+import { PlanUseCase } from '../../domain/usecases/PlanUseCase'
 import { WithdrawalUseCase } from '../../domain/usecases/WithdrawalUseCase'
 import { EpisodeUseCase } from '../../domain/usecases/EpisodeUseCase'
 import { AuthUseCase } from '../../domain/usecases/AuthUseCase'
@@ -49,6 +51,7 @@ export function registerMockupServices(container: AppContainer) {
   const manuscriptRepository = createMockupManuscriptRepository(episodeRepository)
   const creditLedgerRepository = new InMemoryCreditLedgerRepository(mockDb)
   const creditPurchaseRepository = new InMemoryCreditPurchaseRepository(mockDb)
+  const planRepository = new InMemoryPlanRepository()
   // 운영 장르 관리와 공개 장르 목록(작가 선택지·홈 칩·세계관 장르 이름)이 같은 메모리 목록을 봅니다.
   const operationsGenreRepository = new InMemoryOperationsGenreRepository()
   const genreRepository = new InMemoryGenreRepository(operationsGenreRepository)
@@ -94,6 +97,8 @@ export function registerMockupServices(container: AppContainer) {
     creditLedgerUseCase: asValue(new CreditLedgerUseCase(creditLedgerRepository)),
     creditPurchaseRepository: asValue(creditPurchaseRepository),
     creditPurchaseUseCase: asValue(new CreditPurchaseUseCase(creditPurchaseRepository)),
+    planRepository: asValue(planRepository),
+    planUseCase: asValue(new PlanUseCase(planRepository)),
     // 탈퇴 API 대신 요청 없음 상태만 보이고, 탈퇴·복구는 데모 미지원 오류로 답합니다(실제 계정을 바꾸지 않음).
     withdrawalRepository: asValue(mockupWithdrawalRepository),
     withdrawalUseCase: asValue(new WithdrawalUseCase(mockupWithdrawalRepository)),
