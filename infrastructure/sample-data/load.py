@@ -150,7 +150,7 @@ def render_sql(service, root=None):
             output.append(
                 f'INSERT INTO {table} ({cols})\n'
                 f'SELECT * FROM (VALUES\n{values}\n) AS sample({cols})\n'
-                f'WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)\n'
+                "WHERE to_regclass('public.work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.work LIMIT 1)\n"
                 f'ON CONFLICT ({keys}) DO NOTHING;'
             )
         else:
