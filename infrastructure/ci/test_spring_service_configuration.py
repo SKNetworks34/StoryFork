@@ -156,7 +156,7 @@ class SpringServiceConfigurationTest(unittest.TestCase):
             compose = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn("\n  minio:\n", compose)
             for secret in ("OPERATIONS_SERVICE_TOKEN", "OPENAI_API_KEY", "INTERNAL_TOKEN", "CONTENT_CORE_AUTH_TOKEN",
-                           "WORLD_SERVICE_TOKEN"):
+                           "WORLD_SERVICE_TOKEN", "CONTENT_WORLD_SERVICE_TOKEN"):
                 self.assertIn("${" + secret + ":?", compose, f"{path}: {secret}")
 
     def test_minio_is_built_once_per_pinned_version_and_reused(self):

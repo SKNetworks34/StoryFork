@@ -146,7 +146,7 @@ class SampleWorldTargetsTest(unittest.TestCase):
             self.assertTrue(ids.isdisjoint(taken), world["name"])
 
     def test_ids_do_not_collide_with_genre_template_worlds_cards_or_relations(self):
-        resources = ROOT / "backend/content-service/src/main/resources"
+        resources = ROOT / "backend/world-service/src/main/resources"
         template_ids = set()
         for name in ("genre-templates-v1.json", "genre-templates-v2.json", "genre-templates.json"):
             for template in json.loads((resources / name).read_text(encoding="utf-8")):

@@ -39,6 +39,7 @@ flowchart LR
 | `OPERATIONS_SERVICE_TOKEN` | 빈 값. 비거나 공백뿐이면 **보호 접근 불가**. Core·Content 호출 시 같은 값을 `X-Operations-Service-Token`으로 보냄 |
 | `OPERATIONS_CORE_BASE_URL` | `http://127.0.0.1:8080` |
 | `OPERATIONS_CONTENT_BASE_URL` | `http://127.0.0.1:8081` |
+| `OPERATIONS_WORLD_BASE_URL` | `http://127.0.0.1:8083`. 세계관·카드 카테고리 운영 호출 |
 | `OPERATIONS_LANGFUSE_BASE_URL` | `http://127.0.0.1:3000`. 관리자는 Langfuse 웹에 들어가지 않고 서비스가 프로젝트 키로만 접근 |
 | `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY` | 빈 값. AI와 같은 프로젝트 키(Basic 인증). 비면 Langfuse 호출 502, 대시보드 AI 칸 `unavailable`. 서비스 토큰은 Langfuse에 보내지 않음 |
 | `OPERATIONS_AI_BASE_URL` | `http://127.0.0.1:8000` |

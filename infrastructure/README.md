@@ -51,7 +51,8 @@ flowchart LR
 |---|---|---|
 | `web` | nginx 정적 화면·공개 `/api` 라우팅 | 80 |
 | `core-service` | 회원·인증·세션·Health | 8080 |
-| `content-service` | 콘텐츠·첨부·WorldStudio | 8081 |
+| `content-service` | 작품·회차·첨부·연결·MCP(세계관 위임) | 8081 |
+| `world-service` | WorldStudio·공개 세계관·카드 카테고리·원고 구축 | 8083 |
 | `operations-service` | 신고·회원·관리자 등 운영 공개 API. 배포 서버에서는 호스트 포트 없이 컨테이너 네트워크에서만 노출(local은 loopback 8082) | 8082 |
 | `ai-service` | 요청된 모델 실행 | 8000 |
 | `ai-worker` | 회차 원고 전처리 Celery 워커. ai-service와 같은 이미지, 브로커는 알림 사건과 같은 RabbitMQ 컨테이너·자격 | 없음 |
@@ -66,7 +67,7 @@ flowchart LR
 | 대상 | 포트 | 변수 |
 |---|---|---|
 | web | 5173 | `WEB_PORT` |
-| Core / Content / Operations | 8080 / 8081 / 8082 | `CORE_API_PORT` / `CONTENT_SERVICE_PORT` / `OPERATIONS_SERVICE_PORT` |
+| Core / Content / World / Operations | 8080 / 8081 / 8083 / 8082 | `CORE_API_PORT` / `CONTENT_SERVICE_PORT` / `WORLD_SERVICE_PORT` / `OPERATIONS_SERVICE_PORT` |
 | PostgreSQL | 5432 | `DATABASE_PORT` |
 | Mailpit SMTP / 화면 | 1025 / 8025 | `CORE_MAILPIT_SMTP_PORT` / `CORE_MAILPIT_WEB_PORT` |
 | Neo4j Bolt | 7687 | `NEO4J_BOLT_PORT` |
@@ -78,7 +79,8 @@ flowchart LR
 ```mermaid
 flowchart LR
   B["Browser"] --> W["web nginx"]
-  W -->|"/api/v1/works·public/works<br/>world-studios·public/world-studios<br/>public/genres·public/card-categories<br/>image-generations·public/cover-references<br/>me/storage-usage"| C["Content:8081"]
+  W -->|"/api/v1/works·public/works<br/>public/genres·image-generations<br/>public/cover-references·me/storage-usage"| C["Content:8081"]
+  W -->|"world-studios·public/world-studios<br/>public/card-categories<br/>(attachments만 Content)"| WD["World:8083"]
   W -->|"/api/v1/operations/{운영 경로}"| O["Operations:8082"]
   W -->|"나머지 /api<br/>me/notifications/stream SSE 포함"| K["Core:8080"]
   C --> A["AI:8000"]
@@ -178,7 +180,7 @@ docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "$1"' _ stor
 | `INTERNAL_TOKEN` | 빈 값 | Content·Operations·AI (Content/AI 생성, Operations → AI 작업 접수, AI 작업 워커 → Operations 정기 작업 실행) |
 | `AI_CELERY_BROKER_URL` | Compose는 `CORE_RABBITMQ_*`로 `amqp://<user>:***@rabbitmq:5672//`를 조립(비밀번호가 URL에 들어가 영문·숫자 권장), 네이티브는 빈 값 | AI(ai-service·ai-worker)만, 전처리 Celery 큐 |
 | `OPERATIONS_SERVICE_TOKEN` | 빈 값(운영 호출 거절) | Operations·Core·Content |
-| `WORLD_SERVICE_TOKEN` | 빈 값 | World·Core (World → Core 내부 검증) |
+| `WORLD_SERVICE_TOKEN` | 빈 값 | World·Core·Content (World → Core·Content 내부) |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | 빈 값(네이티브는 추적 끔, Compose는 필수) | AI·Operations, Langfuse 서버의 초기 프로젝트 키(세 곳이 같은 값) |
 | `CREDIT_SIGNUP_TRIAL_AMOUNT` | `0`(가입 체험 크레딧을 지급하지 않음) | Core만, 양수면 가입한 회원에게 한 번 지급(30일 뒤 소멸) |
 | `APP_CORS_ALLOWED_ORIGIN` | 빈 값이면 web 포트에서 계산 | Core/Content의 단일 origin |
@@ -232,7 +234,7 @@ prod는 **`:main` runtime 이미지와 서비스별 외부 PostgreSQL·외부 SM
 | `AUTH_JWT_SECRET` | 별도로 생성한 32바이트 이상 Base64 키, Core에만 전달 |
 | `CONTENT_CORE_AUTH_TOKEN` / `INTERNAL_TOKEN` | 각각 Core↔Content / Content↔AI의 별도 무작위 서비스 자격 |
 | `OPERATIONS_SERVICE_TOKEN` | Operations → Core/Content 내부 호출용 별도 무작위 서비스 자격(32자 이상), 세 서비스에 같은 값 전달 |
-| `WORLD_SERVICE_TOKEN` | World → Core 내부 검증용 별도 무작위 서비스 자격(32자 이상), World·Core에 같은 값 전달 |
+| `WORLD_SERVICE_TOKEN` | World → Core·Content 내부용 별도 무작위 서비스 자격(32자 이상), World·Core·Content에 같은 값 전달 |
 | `WEB_PORT` | 담당자가 준비한 비충돌 loopback 포트, TLS ingress는 별도 |
 | `MANUSCRIPT_INDEX_URL` | 외부 Elasticsearch 주소. 비우면 `config` 실패 |
 | `LANGFUSE_*` | [Langfuse 절](#집필-ai-추적용-langfuse-302)의 값(Langfuse 서버 비밀값·프로젝트 키·초기 관리자). 비어 있으면 `config`가 실패 |

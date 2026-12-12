@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'infrastructure/sample-data/genre-templates'
-RESOURCES = ROOT / 'backend/content-service/src/main/resources'
+RESOURCES = ROOT / 'backend/world-service/src/main/resources'
 TYPES = {'character', 'location', 'organization', 'ability', 'object', 'rule', 'event', 'other'}
 spec = importlib.util.spec_from_file_location('build_traditions', BASE / 'build_traditions.py')
 catalog = importlib.util.module_from_spec(spec)
