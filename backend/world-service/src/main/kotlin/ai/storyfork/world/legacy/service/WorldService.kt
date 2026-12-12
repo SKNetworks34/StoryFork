@@ -115,8 +115,6 @@ class WorldService(
         return ReadingWorldResponse(ctx.workId, episode, readingDocuments(l, episode, public = true))
     }
 
-    fun isFollowing(ctx: LegacyWorldContext): Boolean = ctx.mode == "following"
-
     fun followingSettings(ctx: LegacyWorldContext): List<Pair<SettingPayload, ai.storyfork.world.legacy.service.dto.ReadingDocumentResponse>> {
         val l = load(ctx)
         if (l.state.mode != "following" || ctx.sourceEpisode == null || ctx.sourceDeleted) return emptyList()

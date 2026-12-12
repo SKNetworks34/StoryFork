@@ -52,12 +52,6 @@ class HttpLegacyWorldClient(private val client: RestClient) : LegacyWorldClient 
                 .items.map { it.setting to it.reading }
         }
 
-    override fun isFollowing(ctx: LegacyWorldContext): Boolean =
-        callWorld {
-            client.post().uri("/internal/v1/content-port/works/{id}/world/is-following", ctx.workId)
-                .body(ctx).retrieve().body(FollowingFlag::class.java)!!.following
-        }
-
     override fun saveDraft(ctx: LegacyWorldContext, sid: String, data: SettingRequest): LegacyWorldWriteResult =
         write(ctx, "/internal/v1/content-port/works/{id}/settings/{sid}/draft", sid, data)
 
@@ -150,7 +144,6 @@ class HttpLegacyWorldClient(private val client: RestClient) : LegacyWorldClient 
         }
 
     private data class ExistsBody(val exists: Boolean = false)
-    private data class FollowingFlag(val following: Boolean = false)
     private data class FollowingSettingItem(val setting: SettingPayload, val reading: ReadingDocumentResponse)
     private data class FollowingSettingsResponse(val items: List<FollowingSettingItem> = emptyList())
 }

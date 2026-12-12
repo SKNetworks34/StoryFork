@@ -70,6 +70,22 @@ class ContextServiceTest {
         assertEquals(422, assertThrows(ContentFailure::class.java) { service.read("work", "author", ContextRequest(episode = 1)) }.status)
     }
 
+    // N1: 잠금 TX 안에서 부르는 문맥 읽기는 미리 읽은 World 설정만 쓰고 World를 부르지 않는다.
+    @Test fun `context read with pre-read settings never calls World`() {
+        ownerWithLargeSettings()
+        val settings = ContextService.WorldSettings(false, listOf(ai.storyfork.content.world.domain.Setting(id = "s", versionId = "sv", name = "짧은 설정", content = "내용")))
+        val result = service.read("work", "author", ContextRequest(episode = 1), settings)
+        assertEquals(listOf("짧은 설정"), result.settings.map { it.name })
+        verifyNoInteractions(world)
+    }
+
+    @Test fun `world settings are read once outside the transaction and skipped when not requested`() {
+        ownerWithLargeSettings()
+        assertNull(service.worldSettings("work", ContextRequest(episode = 1, includeSettings = false)))
+        assertEquals(1, service.worldSettings("work", ContextRequest(episode = 1))!!.history.size)
+        verify(world, times(1)).historyForContext("work")
+    }
+
     private fun owner() = WorkAccessResult("work", "author", "작품", "", 0, "world", "public", false, false, null)
 
     @Test fun `manuscript read returns published episodes up to the basis in number order and leaves out the draft`() {

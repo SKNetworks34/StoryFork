@@ -90,9 +90,9 @@ class ContentPostgresTest {
         assertEquals("사용자의 새 원고",service.read(w.id,"author").draft!!.body)
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM ai_job j JOIN ai_model_call c ON c.job_id=j.id WHERE j.work_id=? AND j.status='failed' AND j.failure_reason='STALE_CONTEXT' AND c.status='completed' AND c.input_tokens=4",Int::class.java,w.id))
     }
-    private fun setting(id: String,name: String,content: String,public: Boolean = true,at: Int = 1,sid: String = "new"): WorldView {
+    private fun setting(id: String,name: String,content: String,public: Boolean = true,at: Int = 1,sid: String = "new",to: Int? = null): WorldView {
         val w=service.world(id,"author")
-        val saved=service.saveSetting(id,sid,"author",SettingRequest(w.revision,Setting(name=name,content=content,visibility=if(public) "public" else "private",fromEpisode=at,knownBy=listOf("*")),w.sourceToken))
+        val saved=service.saveSetting(id,sid,"author",SettingRequest(w.revision,Setting(name=name,content=content,visibility=if(public) "public" else "private",fromEpisode=at,toEpisode=to,knownBy=listOf("*")),w.sourceToken))
         return service.commitSetting(id,saved.draft!!.id,"author",saved.revision)
     }
     @Test fun `postgres protects owners versions and publication`() {
@@ -107,28 +107,29 @@ class ContentPostgresTest {
         assertEquals(1,service.history(w.id,"author").versions.size)
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM work_rights_declaration WHERE work_id=? AND response='confirmed'",Int::class.java,w.id))
     }
-    // 옛 설정집 따라가기·분리는 world-service 통합에서 검증한다(Content는 FakeLegacyWorldClient).
-    @org.junit.jupiter.api.Disabled("P3-3: legacy world follow/detach needs world-service")
+    // World는 FakeLegacyWorldClient(World 규칙 대역). 실DB World 흐름은 world-service LegacyWorldForkPostgresTest.
+    // "범위"는 1~3화라 1화 기준 Fork(1·2화)에 없는 회차를 가리킨다: 분리 때 Content가 3화 행을 확보해야 한다(N2).
     @Test fun `fork follows detaches and applies only selected source corrections`() {
         val w=create(); val world=setting(w.id,"규칙","처음")
-        setting(w.id,"비밀","SECRET",false); setting(w.id,"미래","FUTURE",at=4)
+        setting(w.id,"비밀","SECRET",false); setting(w.id,"미래","FUTURE",at=4); setting(w.id,"범위","1~3화",to=3)
         val d=service.edit(w.id,"author",DraftRequest("1화","공개 원고",0))
         service.publish(w.id,"author",PublishRequest(d.revision,true,true,true,service.history(w.id,"author").versions.last().id))
         val fork=service.fork(w.id,"reader",ForkRequest(1,"분기"))
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM fork WHERE work_id=? AND confirmed_policy_history_id IS NOT NULL AND conditions_confirmed_at IS NOT NULL",Int::class.java,fork.id))
-        assertEquals(1,service.world(fork.id,"reader").settings.size)
+        assertEquals(listOf("규칙","범위"),service.world(fork.id,"reader").settings.map {it.name}.sorted())
         val sid=world.settings.first().id
         setting(w.id,"규칙","정정 A",sid=sid)
         var f=service.world(fork.id,"reader")
-        assertEquals("정정 A",f.settings.single().content)
-        f=service.saveSetting(fork.id,sid,"reader",SettingRequest(f.revision,f.settings.single().copy(content="독립"),f.sourceToken))
+        assertEquals("정정 A",f.settings.single {it.id==sid}.content)
+        f=service.saveSetting(fork.id,sid,"reader",SettingRequest(f.revision,f.settings.single {it.id==sid}.copy(content="독립"),f.sourceToken))
         f=service.commitSetting(fork.id,sid,"reader",f.revision)
         assertEquals("independent",f.mode)
         setting(w.id,"규칙","정정 B",sid=sid)
-        f=service.world(fork.id,"reader"); assertEquals("독립",f.settings.single().content)
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM episode WHERE work_id=?",Int::class.java,fork.id))
+        f=service.world(fork.id,"reader"); assertEquals("독립",f.settings.single {it.id==sid}.content)
         f=service.change(fork.id,"reader",ChangeRequest(f.revision,f.changes.single().id,"reject"))
         f=service.change(fork.id,"reader",ChangeRequest(f.revision,f.changes.single().id,"apply"))
-        assertEquals("정정 B",f.settings.single().content)
+        assertEquals("정정 B",f.settings.single {it.id==sid}.content)
         assertEquals(409,assertThrows(ContentFailure::class.java) { service.change(fork.id,"reader",ChangeRequest(f.revision,f.changes.single().id,"reject")) }.status)
         assertEquals(1,f.basis!!.episode)
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM fork_change_decision d JOIN fork_source_change c ON c.id=d.source_change_id WHERE c.fork_work_id=?",Int::class.java,fork.id))

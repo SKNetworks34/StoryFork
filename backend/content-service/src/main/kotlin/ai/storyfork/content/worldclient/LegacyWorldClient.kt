@@ -23,7 +23,6 @@ interface LegacyWorldClient {
     fun publicRead(ctx: LegacyWorldContext, episode: Int): ReadingWorldResponse
     fun history(ctx: LegacyWorldContext): SettingListResponse
     fun followingSettings(ctx: LegacyWorldContext): List<Pair<SettingPayload, ReadingDocumentResponse>>
-    fun isFollowing(ctx: LegacyWorldContext): Boolean
     fun saveDraft(ctx: LegacyWorldContext, sid: String, data: SettingRequest): LegacyWorldWriteResult
     fun commit(ctx: LegacyWorldContext, sid: String, revision: Int): LegacyWorldWriteResult
     fun revert(ctx: LegacyWorldContext, sid: String, data: RevertRequest): LegacyWorldWriteResult

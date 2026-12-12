@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate
 /**
  * 옛 설정집 조율(Content). fork·회차·work_world_history는 여기서 읽고 쓰며,
  * 설정 표 쓰기는 World HTTP 한 번([LegacyWorldClient])에 맡긴다.
- * 순서: Content에서 회차 확보 → World 멱등 쓰기 → Content 효과 커밋(락 안에서 World HTTP 없음).
+ * 순서는 [write]를 본다. Content TX·잠금 안에서 World HTTP를 부르지 않는다.
  */
 @Service
 class WorldService(
@@ -58,6 +58,8 @@ class WorldService(
     private val decisions: ForkChangeDecisionRepository,
     @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
+    private val log = org.slf4j.LoggerFactory.getLogger(WorldService::class.java)
+
     fun read(id: String, owner: String): WorldResponse = legacy.read(context(access.own(id, owner)))
 
     fun publicRead(id: String, episode: Int): ReadingWorldResponse {
@@ -66,48 +68,63 @@ class WorldService(
         return legacy.publicRead(context(work, readerEpisodeOk = ok), episode)
     }
 
-    fun isFollowingForContext(id: String): Boolean = legacy.isFollowing(context(access.get(id)))
+    /** 따라가기 여부는 Content 정본(fork_world_reference)이라 World를 부르지 않는다. */
+    fun isFollowingForContext(id: String): Boolean = references.findById(id).orElse(null)?.referenceStatus == "following"
 
     fun followingSettings(id: String, owner: String): List<Pair<Setting, ReadingDocumentResponse>> =
         legacy.followingSettings(context(access.own(id, owner))).map { it.first.toDomain() to it.second }
 
     fun historyForContext(id: String): SettingListResponse = legacy.history(context(access.get(id)))
 
-    fun saveDraft(id: String, sid: String, owner: String, data: SettingRequest): WorldResponse {
-        val work = access.own(id, owner)
-        val reserved = contentTx.execute { ensureEpisodeRows(work.id, episodeNumbers(data.setting)) }!!
-        try {
-            val ctx = context(work, ensureEpisodes = emptyList())
-            val result = legacy.saveDraft(ctx, sid, data)
-            applyEffects(work.id, result.effects)
-            return result.response
-        } catch (error: RuntimeException) {
-            contentTx.executeWithoutResult {
-                reserved.forEach { episodes.deleteById(it) }
-            }
-            throw error
-        }
-    }
+    fun saveDraft(id: String, sid: String, owner: String, data: SettingRequest): WorldResponse =
+        write(access.own(id, owner), episodeNumbers(data.setting)) { legacy.saveDraft(it, sid, data) }
 
-    fun commit(id: String, sid: String, owner: String, expected: Int): WorldResponse {
-        val work = access.own(id, owner)
-        val ctx = context(work)
-        val result = legacy.commit(ctx, sid, expected)
-        applyEffects(work.id, result.effects)
-        return result.response
-    }
+    fun commit(id: String, sid: String, owner: String, expected: Int): WorldResponse =
+        write(access.own(id, owner)) { legacy.commit(it, sid, expected) }
 
-    fun revert(id: String, sid: String, owner: String, data: RevertRequest): WorldResponse {
-        val work = access.own(id, owner)
-        val result = legacy.revert(context(work), sid, data)
-        applyEffects(work.id, result.effects)
-        return result.response
-    }
+    fun revert(id: String, sid: String, owner: String, data: RevertRequest): WorldResponse =
+        write(access.own(id, owner)) { legacy.revert(it, sid, data) }
 
     fun applySourceChange(id: String, owner: String, data: ChangeRequest) {
-        val work = access.own(id, owner)
-        val result = legacy.applySourceChange(context(work), data)
+        write(access.own(id, owner)) { legacy.applySourceChange(it, data) }
+    }
+
+    /**
+     * World 쓰기 한 번(TX·잠금 밖). 순서: 필요한 회차 행 확보(Content TX) → World 쓰기 → Content 효과(Content TX).
+     * - Fork는 분리·원작 반영·복원이 원작 설정 범위를 이 작품으로 복사하므로, 그 범위 회차를 World 읽기로 미리 모아 확보한다(N2).
+     * - World 쓰기가 실패하면 이번에 만든 회차만 지운다. World가 성공한 뒤 효과 단계가 실패하면 회차를 지우지 않는다
+     *   (World 초안·버전이 그 회차를 가리킨다). 이때 Content가 옛 revision·following으로 남지만, World 쓰기는
+     *   같은 문맥·revision이면 같은 id로 다시 쓰므로 재시도가 같은 상태로 수렴한다(N4).
+     */
+    private fun write(
+        work: WorkAccessResult,
+        numbers: List<Int> = emptyList(),
+        call: (LegacyWorldContext) -> LegacyWorldWriteResult,
+    ): WorldResponse {
+        val needed = numbers + if (work.source == null) emptyList() else rangeEpisodes(legacy.read(context(work)))
+        val reserved = contentTx.execute { ensureEpisodeRows(work.id, needed) }!!
+        val result = try {
+            call(context(work))
+        } catch (error: RuntimeException) {
+            release(work.id, reserved, error)
+            throw error
+        }
         applyEffects(work.id, result.effects)
+        return result.response
+    }
+
+    private fun rangeEpisodes(world: WorldResponse): List<Int> =
+        (world.history + world.drafts + world.changes.flatMap { listOfNotNull(it.before, it.after) })
+            .flatMap { listOfNotNull(it.fromEpisode, it.toEpisode) }
+
+    private fun release(workId: String, reserved: List<String>, error: RuntimeException) {
+        if (reserved.isEmpty()) return
+        try {
+            contentTx.executeWithoutResult { reserved.forEach { episodes.deleteById(it) } }
+        } catch (cleanup: RuntimeException) {
+            error.addSuppressed(cleanup)
+            log.warn("설정 저장 실패 뒤 미리 만든 회차 정리 실패 work={} episodes={}", workId, reserved, cleanup)
+        }
     }
 
     fun snapshot(id: String, owner: String, number: Int): WorldSnapshotResult =
@@ -142,13 +159,11 @@ class WorldService(
     private fun context(
         work: WorkAccessResult,
         readerEpisodeOk: Boolean = true,
-        ensureEpisodes: Collection<Int> = emptyList(),
     ): LegacyWorldContext {
         val f = forks.findById(work.id).orElse(null)
         val reference = f?.let { references.findById(work.id).orElseThrow() }
         val mode = reference?.referenceStatus ?: "own"
         val source = work.source?.let { access.get(it.workId) }
-        contentTx.execute { ensureEpisodeRows(work.id, ensureEpisodes) }
         val workEpisodes = episodes.findAllByWorkIdOrderBySequence(work.id)
         val sourceEpisodes = source?.let { episodes.findAllByWorkIdOrderBySequence(it.id) }.orEmpty()
         val episodeIds = workEpisodes.associate { it.sequence to it.id }.toMutableMap()

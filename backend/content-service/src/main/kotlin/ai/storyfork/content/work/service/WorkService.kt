@@ -144,7 +144,7 @@ class WorkService(
      * World ensure(작품 id=세계관 id, 멱등) → Content 커밋·응답 조립을 한 TX에서.
      * Content 실패 시 World 고아 행을 보상 삭제한다. 클래스 TX를 풀어 HTTP를 잠금 밖에서 부른다.
      */
-    @Transactional(propagation = Propagation.SUPPORTS)
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun create(owner: String,data: CreateWorkRequest): WorkResponse {
         checkContent(data.title.isNotBlank() && data.title.length<=120 && data.summary.length<=2000,message="작품 제목과 소개를 확인해 주세요.")
         val registered=data.creationType!=null || data.genres.isNotEmpty() || data.hashtags.isNotEmpty() || data.rightsConfirmed!=null

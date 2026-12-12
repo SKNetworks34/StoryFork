@@ -25,9 +25,20 @@ class ContextService(
     @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
 
-    /** World 설정 읽기는 잠금·TX 밖에서. */
-    @Transactional(propagation = Propagation.SUPPORTS)
-    fun read(id: String,owner: String?,request: ContextRequest): StoryContextResponse {
+    /** 잠금 TX에 참여하는 호출부가 미리 읽어 넘기는 World 설정(N1). */
+    data class WorldSettings(val following: Boolean, val history: List<ai.storyfork.content.world.domain.Setting>)
+
+    /** World HTTP는 TX·잠금 밖에서만: 이미 TX가 열려 있으면 NEVER가 거절한다. */
+    @Transactional(transactionManager="contentTransactionManager", propagation = Propagation.NEVER)
+    fun read(id: String,owner: String?,request: ContextRequest): StoryContextResponse = read(id,owner,request,worldSettings(id,request))
+
+    /** 설정을 포함하는 문맥이면 World 설정을 한 번 읽는다. TX·잠금 밖에서 부른다. */
+    @Transactional(transactionManager="contentTransactionManager", propagation = Propagation.NEVER)
+    fun worldSettings(id: String,request: ContextRequest): WorldSettings? =
+        if(!request.includeSettings) null else WorldSettings(world.isFollowingForContext(id),world.historyForContext(id).items.map {it.toDomain()})
+
+    /** World를 부르지 않으므로 호출부 TX에 참여해도 된다. [preRead]는 [worldSettings]로 미리 읽은 값이다. */
+    fun read(id: String,owner: String?,request: ContextRequest,preRead: WorldSettings?): StoryContextResponse {
         val basis=request.episode ?: throw ContentFailure(422,"기준 회차를 선택해 주세요.")
         val query=request.query.take(2000)
         val character=request.character.take(80)
@@ -38,10 +49,8 @@ class ContextService(
             checkContent(if(owner==null) published.any {it.number==basis} else basis in 1..max,message="공개 회차 또는 현재 작성 회차를 선택해 주세요.")
             Triple(w, published, max)
         }!!
-        val settings=if(!request.includeSettings) emptyList() else {
-            val following=w.source!=null && world.isFollowingForContext(id)
-            selectSettings(world.historyForContext(id).items.map {it.toDomain()},basis,owner==null || following,character)
-        }
+        val settings=if(!request.includeSettings || preRead==null) emptyList() else
+            selectSettings(preRead.history,basis,owner==null || (w.source!=null && preRead.following),character)
         val draft=if(owner!=null && character.isEmpty() && basis==max) {
             episodes.findByWorkIdAndSequence(id,max)?.let {drafts.findById(it.id).orElse(null)?.content} ?: ""
         } else ""

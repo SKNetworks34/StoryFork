@@ -61,10 +61,6 @@ class InternalLegacyWorldPortController(
         return FollowingSettingsResponse(pairs.map { FollowingSettingItem(it.first, it.second) })
     }
 
-    @PostMapping("/works/{id}/world/is-following")
-    fun isFollowing(@PathVariable id: String, @RequestBody ctx: LegacyWorldContext): FollowingFlag =
-        FollowingFlag(worlds.isFollowing(ctx.copy(workId = id)))
-
     @PutMapping("/works/{id}/settings/{sid}/draft")
     fun draft(
         @PathVariable id: String,
@@ -142,7 +138,6 @@ class InternalLegacyWorldPortController(
 
     data class EnsureResponse(val id: String, val revision: Int)
     data class ExistsBody(val exists: Boolean)
-    data class FollowingFlag(val following: Boolean)
     data class FollowingSettingItem(val setting: SettingPayload, val reading: ai.storyfork.world.legacy.service.dto.ReadingDocumentResponse)
     data class FollowingSettingsResponse(val items: List<FollowingSettingItem>)
     data class LegacyWriteBody<T>(val ctx: LegacyWorldContext, val data: T)

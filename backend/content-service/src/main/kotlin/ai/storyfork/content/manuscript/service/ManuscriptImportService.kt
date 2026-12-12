@@ -272,7 +272,7 @@ class ManuscriptImportService(
         if (episode.images.isEmpty()) {
             // 새 회차 만들기와 저장 버전이 한 트랜잭션이라 하나라도 실패하면 둘 다 취소된다.
             transactions.executeWithoutResult {
-                val revision = existing?.draft?.revision ?: createEpisode(work, owner, item.number, title).draft.revision
+                val revision = existing?.draft?.revision ?: createEpisode(work, owner, item.number, title, rollback = true).draft.revision
                 stack(work, owner, item.number, existing, revision, title, episode.text)
             }
         } else {
@@ -318,11 +318,14 @@ class ManuscriptImportService(
         return episode.draft.title != latest.title || episode.draft.body != latest.body || episode.draft.authorNote != latest.authorNote
     }
 
-    /** 다른 편집으로 회차 수가 바뀌어 만든 번호가 어긋나면 엉뚱한 회차에 저장하지 않도록 만든 회차를 정리하고 거절한다. */
-    private fun createEpisode(work: String, owner: String, number: Int, title: String): EpisodeResponse {
+    /**
+     * 다른 편집으로 회차 수가 바뀌어 만든 번호가 어긋나면 엉뚱한 회차에 저장하지 않도록 만든 회차를 정리하고 거절한다.
+     * [rollback]이면 호출부 TX 롤백이 회차를 취소한다. 잠금 TX 안에서 회차 삭제(World 참조 확인 HTTP)를 부르지 않는다(N1).
+     */
+    private fun createEpisode(work: String, owner: String, number: Int, title: String, rollback: Boolean = false): EpisodeResponse {
         val made = episodes.create(work, owner, CreateEpisodeRequest(title))
         if (made.number != number) {
-            removeEpisode(work, owner, made)
+            if (!rollback) removeEpisode(work, owner, made)
             throw ContentFailure(409, "회차 번호가 바뀌었어요. 다시 시도해 주세요.")
         }
         return made

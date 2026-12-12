@@ -95,7 +95,7 @@ class EpisodeService(
         return readCurrent(id,number)
     }
     /** 번호 변경은 실행하지 않고 현재 참조 기준의 후보 구간만 반환한다. World 참조는 TX 밖에서 묻는다. */
-    @Transactional(propagation = Propagation.SUPPORTS)
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun orderScope(id: String, owner: String, number: Int): EpisodeOrderScopeResponse {
         val source=read(id,owner,number)
         if(source.inherited) return EpisodeOrderScopeResponse(number,emptyList(),listOf("원작 기준 회차의 순서는 변경할 수 없어요."))
@@ -119,7 +119,7 @@ class EpisodeService(
         works.findById(id).orElseThrow().revision++
         em.flush()
     }
-    @Transactional(propagation = Propagation.SUPPORTS)
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun deleteEpisode(id: String, owner: String, number: Int, revision: Int) {
         val episodeId=contentTx.execute {
             access.own(id,owner)

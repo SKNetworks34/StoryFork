@@ -48,10 +48,13 @@ class ForkService(
     @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
 
-    /** World 읽기(잠금 밖) → Content 커밋. */
-    @Transactional(propagation = Propagation.SUPPORTS)
+    /**
+     * 원작 잠금 TX에서 조건 확인 → 잠금 밖 World 읽기 → 다시 잠그고 **같은 조건을 재확인**한 뒤 Content 커밋(N10).
+     * 그 사이 원작 삭제·비공개·Fork 금지·같은 회원의 동시 Fork는 두 번째 확인에서 403/404/409가 된다.
+     */
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun create(id: String,owner: String,data: ForkRequest): WorkResponse {
-        val (original, published) = contentTx.execute {
+        fun verify(): Pair<WorkAccessResult,List<ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse>> {
             access.lockScope(id)
             val original=access.get(id)
             checkContent(!original.deleted,404,"작품을 찾을 수 없어요.")
@@ -63,12 +66,13 @@ class ForkService(
             checkContent(data.episode in access.forkable(id,published.map {it.number}),403,"이 회차에서는 분기할 수 없어요.")
             checkContent(forks.findAllByOwnerIdAndSourceWorkId(owner,id).isEmpty(),409,"이미 만든 분기 작품이 있어요.")
             checkContent(data.title.isNotBlank() && data.title.length<=120 && data.summary.length<=2000 && data.direction.length<=2000,message="분기 작품 입력을 확인해 주세요.")
-            original to published
-        }!!
+            return original to published
+        }
+        contentTx.execute { verify() }
         members.ensure(owner)
         val basisSettings=selectSettings(world.historyForContext(id).items.map {it.toDomain()},data.episode,true).map {it.toPayload()}
         return contentTx.execute {
-            access.lockScope(id)
+            val (original, published)=verify()
             val forkId=contentId();val prefix=published.filter {it.number<=data.episode}
             works.saveAndFlush(WorkEntity(id=forkId,ownerId=owner,title=data.title.trim(),description=data.summary,originKind="fork",revision=0))
             val history=workWorlds.saveAndFlush(WorkWorldHistoryEntity(id=contentKey("work-world",forkId,"0"),workId=forkId,worldId=original.worldId,revisionNo=0))
@@ -89,8 +93,12 @@ class ForkService(
         }!!
     }
 
-    /** World 쓰기 먼저 → Content 효과 커밋(방식 a). 재시도는 World 멱등·Content 결정 행으로 수렴. */
-    @Transactional(propagation = Propagation.SUPPORTS)
+    /**
+     * World 반영(잠금 밖) → Content 결정·결과 체크포인트(작품 잠금 TX). 결정 행은 불변 트리거라 지워 보상할 수 없어 순서로 수렴시킨다:
+     * World는 원본 변경 반영 버전 id를 변경 id로 정하므로 Content 단계가 실패한 뒤 다시 반영해도 버전이 늘지 않는다.
+     * Content TX는 잠금 뒤 이전 결정을 다시 읽어 그 사이 다른 요청이 반영했으면 409다(N4·N10).
+     */
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun decideChange(id: String,owner: String,data: ChangeRequest): WorldResponse {
         val prepared=contentTx.execute {
             val w=access.own(id,owner)
@@ -106,13 +114,12 @@ class ForkService(
         checkContent(change.decision!="apply",409,"이미 반영한 변경이에요. 버전 복원을 이용해 주세요.")
         val snapshots=world.sourceSnapshots(id,owner)
         val changeId=contentKey("source-change",id,change.id)
-        val previous=contentTx.execute {
-            decisions.findAllBySourceChangeIdInOrderByDecidedAtAscIdAsc(listOf(changeId)).lastOrNull()
-        }
         world.applySourceChange(id,owner,data)
-        val appliedSnapshot=if(data.decision=="apply" && previous?.decision!=data.decision) world.snapshot(id,owner,source.episode) else null
+        val appliedSnapshot=if(data.decision=="apply") world.snapshot(id,owner,source.episode) else null
         contentTx.executeWithoutResult {
             access.own(id,owner)
+            val previous=decisions.findAllBySourceChangeIdInOrderByDecidedAtAscIdAsc(listOf(changeId)).lastOrNull()
+            checkContent(previous?.decision!="apply",409,"이미 반영한 변경이에요. 버전 복원을 이용해 주세요.")
             if(previous?.decision!=data.decision) {
                 val beforeId=contentKey("change-before",changeId);val afterId=contentKey("change-after",changeId)
                 checkpoints.capture(CheckpointRequest(beforeId,source.workId,source.workId,source.episode,prefix,snapshots.sourceWorldId,snapshots.before))
