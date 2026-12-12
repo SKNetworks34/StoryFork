@@ -902,7 +902,7 @@ local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core와 Content DB�
 | V22 | `publication` | `episode_current.publication_status`(공개 중단·재공개) |
 | V23 | `episode` | 초안·저장 버전의 작가의 말(DEC-44) |
 | V25 | `publication` | 예약 발행 `publication_schedule`(회차당 대기 1건 부분 유니크, 실행 결과·실패 이유) |
-| V26 | `world` | 세계관 체크포인트 `world_checkpoint`(작품별 저장 설정 스냅샷, 소유자 전용) |
+| V26 | — | 결번(체크포인트·옛 설정집은 world-service `world_legacy_schema_history`) |
 | V27 | `episode` | 회차 기준 세계관 `episode.basis_world_id`·`basis_world_revision_id`·`basis_revision`(소유자 전용) |
 | V28 | `work` | 제보 `feedback_report`(등록 시점 발행 버전 고정, 삭제 없음)·정정/철회 `feedback_report_amendment`·답변 `feedback_report_response` |
 | V29 | `work` | 수정 제안 `edit_suggestion`(등록 시점 발행 버전 고정, 원래 문장·작가 편집안·승인 뒤 반영 결과를 따로 기록) |

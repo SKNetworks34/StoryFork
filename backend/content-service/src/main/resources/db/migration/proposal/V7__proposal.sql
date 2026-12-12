@@ -14,7 +14,7 @@ CREATE TABLE ai_model_call (
 CREATE TABLE ai_input_snapshot (
     id varchar(36) PRIMARY KEY, job_id varchar(36) NOT NULL REFERENCES ai_job(id),
     episode_id varchar(36) REFERENCES episode(id), episode_version_id varchar(36) REFERENCES episode_version(id),
-    setting_version_id varchar(36) REFERENCES setting_version(id), source_kind text NOT NULL,
+    setting_version_id varchar(36), source_kind text NOT NULL,
     position text, content_snapshot text NOT NULL, draft_revision integer, captured_at timestamptz NOT NULL,
     CHECK(num_nonnulls(episode_id,episode_version_id,setting_version_id)<=1)
 );
@@ -25,7 +25,7 @@ CREATE TABLE ai_proposal (
 );
 CREATE TABLE ai_evidence (
     id varchar(36) PRIMARY KEY, episode_version_id varchar(36) REFERENCES episode_version(id),
-    setting_version_id varchar(36) REFERENCES setting_version(id), kind text NOT NULL, position text,
+    setting_version_id varchar(36), kind text NOT NULL, position text,
     excerpt_snapshot text NOT NULL, captured_at timestamptz NOT NULL,
     CHECK(num_nonnulls(episode_version_id,setting_version_id)<=1)
 );

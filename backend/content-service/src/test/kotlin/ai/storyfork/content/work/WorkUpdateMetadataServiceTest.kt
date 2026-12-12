@@ -15,16 +15,26 @@ import ai.storyfork.content.work.entity.*
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.work.service.*
 import ai.storyfork.content.work.service.dto.*
-import ai.storyfork.content.world.repository.*
+import ai.storyfork.content.world.service.WorldService
+import org.springframework.transaction.support.TransactionTemplate
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.Spy
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyList
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.*
 import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.junit.jupiter.MockitoSettings
+import org.mockito.quality.Strictness
+import org.springframework.transaction.support.SimpleTransactionStatus
+import org.springframework.transaction.support.TransactionCallback
 import java.util.Optional
+import java.util.function.Consumer
 
 /**
  * 작품 수정이 장르·해시태그를 선택으로 받는 계약을 DB 없이 검증한다. 생략(null)은 저장된 값 유지, 값이 오면 등록과 같은 규칙으로 검증해 통째로 교체한다.
@@ -32,11 +42,13 @@ import java.util.Optional
  * 실제 SQL(삭제 뒤 같은 키 재삽입)은 CI의 WorkUpdatePostgresTest가 확인한다.
  */
 @ExtendWith(MockitoExtension::class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class WorkUpdateMetadataServiceTest {
     @Mock lateinit var access: WorkAccessService
     @Mock lateinit var members: ContentMemberService
     @Mock lateinit var works: WorkRepository
-    @Mock lateinit var worlds: WorldRepository
+    @Mock lateinit var legacyWorlds: WorldService
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @Mock lateinit var workWorlds: WorkWorldHistoryRepository
     @Mock lateinit var visibility: WorkPublicationHistoryRepository
     @Mock lateinit var policies: ForkPolicyHistoryRepository
@@ -65,6 +77,22 @@ class WorkUpdateMetadataServiceTest {
     private val sf=GenreEntity("genre-14","genre-14","SF")
     /** 운영자가 숨긴 SF다. 이미 붙은 작품은 그대로 두고 새로 붙이는 것만 막는다(DEC-56). */
     private val hiddenSf=GenreEntity("genre-14","genre-14","SF",active=false)
+
+    @BeforeEach fun contentTxRuns() {
+        doAnswer { it.arguments[0] }.`when`(works).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        doAnswer { it.arguments[0] }.`when`(workWorlds).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        doAnswer { it.arguments[0] }.`when`(visibility).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        doAnswer { it.arguments[0] }.`when`(drafts).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        `when`(nicknames.nicknames(anyCollection())).thenReturn(mapOf("owner" to "작성자"))
+        `when`(publication.nextEpisodeNumber(anyString())).thenReturn(1)
+        `when`(publication.publishedEpisodes(anyString())).thenReturn(PublishedEpisodeListResponse(emptyList()))
+        `when`(episodes.countWritingAt(anyString(), anyInt())).thenReturn(0)
+        `when`(covers.countByWorkIdAndEpisodeNo(anyString(), anyInt())).thenReturn(0)
+        `when`(workGenres.findAllByWorkId(anyString())).thenReturn(emptyList())
+        `when`(hashtagRows.findAllByWorkIdOrderByPosition(anyString())).thenReturn(emptyList())
+        `when`(access.forkable(anyString(), anyList())).thenReturn(emptyList())
+    }
+
     private fun active(vararg rows: GenreEntity) { `when`(genreRows.findActive()).thenReturn(rows.toList()) }
     private fun own(w: WorkAccessResult = work) { `when`(access.own("w","owner")).thenReturn(w) }
     /** 수정 뒤 응답을 만드는 읽기 경로가 쓰는 대역이다(검증에 실패하는 테스트는 여기까지 오지 않는다). */
@@ -219,7 +247,7 @@ class WorkUpdateMetadataServiceTest {
         // SF는 숨겼다(활성 목록에 없음). 작품에는 아직 붙은 장르가 없어 유지 허용도 없다.
         assertEquals(422,assertThrows(ContentFailure::class.java) {register(listOf("SF"))}.status)
         assertEquals(422,assertThrows(ContentFailure::class.java) {register(listOf("판타지","없는장르"))}.status)
-        verifyNoInteractions(members,works,worlds,workGenres,hashtagRows)
+        verifyNoInteractions(members,works,legacyWorlds,workGenres,hashtagRows)
     }
 
     @Test fun `a bad genre count, a duplicate or an unknown type is 422 and nothing is created`() {
@@ -227,7 +255,7 @@ class WorkUpdateMetadataServiceTest {
             assertEquals(422,assertThrows(ContentFailure::class.java) {register(it)}.status)
         }
         assertEquals(422,assertThrows(ContentFailure::class.java) {register(listOf("판타지"),type=null)}.status)
-        verifyNoInteractions(members,works,worlds,workGenres,hashtagRows)
+        verifyNoInteractions(members,works,legacyWorlds,workGenres,hashtagRows)
     }
 
     @Test fun `a work created without registration metadata reads no genre`() {
@@ -235,5 +263,24 @@ class WorkUpdateMetadataServiceTest {
         service.create("owner",CreateWorkRequest("새 작품","소개"))
         verify(genreRows,never()).findActive()
         assertTrue(written(workGenres,"saveAll").isEmpty())
+    }
+
+    /** World ensure 뒤 Content 커밋이 실패하면 World 고아 세계관을 지우고 원래 오류를 던진다(CodeRabbit 작품 생성 보상). */
+    @Test fun `a failed Content commit after World ensure removes the orphan world`() {
+        val failure=IllegalStateException("content db down")
+        doThrow(failure).`when`(works).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        assertSame(failure,assertThrows(IllegalStateException::class.java) {service.create("owner",CreateWorkRequest("새 작품","소개"))})
+        val ensured=written(legacyWorlds,"ensureForWork").single().getArgument<String>(0)
+        verify(legacyWorlds).deleteOrphanWorld(ensured)
+    }
+
+    /** 보상까지 실패하면 원래 오류를 던지고 보상 실패는 suppressed로 남긴다(로그 없이 삼키지 않는다, L-f). */
+    @Test fun `a failed compensation keeps the original error and records the cleanup failure`() {
+        val failure=IllegalStateException("content db down")
+        doThrow(failure).`when`(works).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        doThrow(IllegalStateException("world down")).`when`(legacyWorlds).deleteOrphanWorld(anyString())
+        val thrown=assertThrows(IllegalStateException::class.java) {service.create("owner",CreateWorkRequest("새 작품","소개"))}
+        assertSame(failure,thrown)
+        assertEquals(listOf("world down"),thrown.suppressed.map {it.message})
     }
 }

@@ -78,9 +78,10 @@ class EpisodeVersionService(
     }
     private fun saveVersion(id: String,owner: String,number: Int,draft: DraftResponse,restoredFrom: String? = null): VersionResponse {
         val e=episodes.findByWorkIdAndSequence(id,number) ?: throw ContentFailure(404,"회차를 찾을 수 없어요.")
-        val snapshot=world.snapshot(id,owner,number)
+        // 버전은 Content의 작품-세계관 연결 이력만 가리킨다. World 호출이 없어 초안 갱신과 버전 저장이 한 TX로 남는다.
+        val worldHistory=world.historyId(id)
         val contentVersion=contentId()
-        val v=EpisodeVersionEntity(id=episodeVersionId(id,number,contentVersion),episodeId=e.id,contentVersionId=contentVersion,revisionNo=draft.revision,title=draft.title,content=draft.body,authorNote=draft.authorNote,isSaved=true,workWorldHistoryId=snapshot.workWorldHistoryId,restoredFromId=restoredFrom)
+        val v=EpisodeVersionEntity(id=episodeVersionId(id,number,contentVersion),episodeId=e.id,contentVersionId=contentVersion,revisionNo=draft.revision,title=draft.title,content=draft.body,authorNote=draft.authorNote,isSaved=true,workWorldHistoryId=worldHistory,restoredFromId=restoredFrom)
         versions.saveAndFlush(v)
         return VersionResponse(v.contentVersionId,v.title,v.content,v.revisionNo,number,v.createdAt.toString(),v.authorNote)
     }

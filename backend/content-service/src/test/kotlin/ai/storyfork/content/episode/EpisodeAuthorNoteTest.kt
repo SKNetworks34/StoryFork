@@ -11,7 +11,6 @@ import ai.storyfork.content.episode_version.service.dto.*
 import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.dto.WorldSnapshotResult
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -34,12 +33,13 @@ class EpisodeAuthorNoteTest {
     @Mock lateinit var checkpointEpisodes: CheckpointEpisodeRepository
     @Mock lateinit var checkpointSettings: CheckpointSettingRepository
     @Mock lateinit var em: EntityManager
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @InjectMocks lateinit var service: EpisodeVersionService
 
     private fun response(note: String, revision: Int = 1) = EpisodeResponse(1,DraftResponse("제목","본문",revision,note),emptyList(),null,false,null)
     private fun snapshot() {
         `when`(episodes.findByWorkIdAndSequence("w",1)).thenReturn(EpisodeEntity("e","w",1))
-        `when`(world.snapshot("w","owner",1)).thenReturn(WorldSnapshotResult("world","history",emptyList()))
+        `when`(world.historyId("w")).thenReturn("history")
     }
     @Test fun `saved version retains author note and does not publish`() {
         val request=DraftRequest("제목","본문",0,"후기")
@@ -75,7 +75,7 @@ class EpisodeAuthorNoteTest {
         `when`(publication.nextEpisodeNumber("w")).thenReturn(2)
         `when`(world.historyForContext("w")).thenReturn(ai.storyfork.content.world.service.dto.SettingListResponse(emptyList()))
         val mapper=tools.jackson.databind.json.JsonMapper.builder().build()
-        val context=ai.storyfork.content.context.service.ContextService(access,world,publication,episodes,drafts,mapper)
+        val context=ai.storyfork.content.context.service.ContextService(access,world,publication,episodes,drafts,mapper,ai.storyfork.content.fixture.immediateTransactions())
         val result=context.read("w","owner",ai.storyfork.content.context.service.dto.ContextRequest(1,"",""))
         val json=mapper.writeValueAsString(result)
         assertTrue(json.contains("본문"))

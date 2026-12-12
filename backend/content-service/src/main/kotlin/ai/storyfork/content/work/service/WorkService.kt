@@ -14,14 +14,16 @@ import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.publication.entity.*
 import ai.storyfork.content.publication.repository.*
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse
-import ai.storyfork.content.world.entity.*
-import ai.storyfork.content.world.repository.*
 import ai.storyfork.content.work.domain.*
 import ai.storyfork.content.like.service.WorkLikeService
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.search.service.SearchCandidates
 import ai.storyfork.content.auth.service.WITHDRAWN_MEMBER_NAME
+import ai.storyfork.content.world.service.WorldService
 import java.time.Instant
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.support.TransactionTemplate
 
 @Service
 @Transactional(transactionManager="contentTransactionManager")
@@ -29,8 +31,9 @@ class WorkService(
     private val access: WorkAccessService,
     private val members: ContentMemberService,
     private val works: WorkRepository,
-    private val worlds: WorldRepository,
+    private val legacyWorlds: WorldService,
     private val workWorlds: WorkWorldHistoryRepository,
+    @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
     private val visibility: WorkPublicationHistoryRepository,
     private val policies: ForkPolicyHistoryRepository,
     private val selectedPolicyEpisodes: ForkPolicyEpisodeRepository,
@@ -137,6 +140,11 @@ class WorkService(
         return work.readerEpisodes(listOf(publication.readerEpisode(id, number))).singleOrNull()
             ?: throw ContentFailure(404,"공개 회차를 찾을 수 없어요.")
     }
+    /**
+     * World ensure(작품 id=세계관 id, 멱등) → Content 커밋·응답 조립을 한 TX에서.
+     * Content 실패 시 World 고아 행을 보상 삭제한다. 클래스 TX를 풀어 HTTP를 잠금 밖에서 부른다.
+     */
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun create(owner: String,data: CreateWorkRequest): WorkResponse {
         checkContent(data.title.isNotBlank() && data.title.length<=120 && data.summary.length<=2000,message="작품 제목과 소개를 확인해 주세요.")
         val registered=data.creationType!=null || data.genres.isNotEmpty() || data.hashtags.isNotEmpty() || data.rightsConfirmed!=null
@@ -146,18 +154,28 @@ class WorkService(
         val genreIds=active.filter {it.name in data.genres}
         members.ensure(owner)
         val id=contentId()
-        worlds.saveAndFlush(WorldEntity(id=id,ownerId=owner,name=data.title.trim()+" 설정집"))
-        works.saveAndFlush(WorkEntity(id=id,ownerId=owner,title=data.title.trim(),description=data.summary.trim(),originKind="original",revision=0,creationType=meta?.type?.code ?: "original"))
-        workWorlds.saveAndFlush(WorkWorldHistoryEntity(id=contentKey("work-world",id,"0"),workId=id,worldId=id,revisionNo=0))
-        visibility.saveAndFlush(WorkPublicationHistoryEntity(id=contentKey("work-publication",id,"0"),workId=id,revisionNo=0,visibility="private"))
-        if(meta!=null) {
-            workGenres.saveAll(genreIds.map {WorkGenreEntity(workId=id,genreId=it.id)})
-            hashtagRows.saveAll(meta.hashtags.mapIndexed {i,tag->WorkHashtagEntity(id=contentKey("work-hashtag",id,i.toString()),workId=id,tag=tag,position=i)})
-            rightsRows.save(WorkRightsDeclarationEntity(id=contentId(),workId=id,memberId=owner,noticeVersion="registration-rights-v1",response="confirmed"))
+        legacyWorlds.ensureForWork(id, owner, data.title)
+        try {
+            return contentTx.execute {
+                works.saveAndFlush(WorkEntity(id=id,ownerId=owner,title=data.title.trim(),description=data.summary.trim(),originKind="original",revision=0,creationType=meta?.type?.code ?: "original"))
+                workWorlds.saveAndFlush(WorkWorldHistoryEntity(id=contentKey("work-world",id,"0"),workId=id,worldId=id,revisionNo=0))
+                visibility.saveAndFlush(WorkPublicationHistoryEntity(id=contentKey("work-publication",id,"0"),workId=id,revisionNo=0,visibility="private"))
+                if(meta!=null) {
+                    workGenres.saveAll(genreIds.map {WorkGenreEntity(workId=id,genreId=it.id)})
+                    hashtagRows.saveAll(meta.hashtags.mapIndexed {i,tag->WorkHashtagEntity(id=contentKey("work-hashtag",id,i.toString()),workId=id,tag=tag,position=i)})
+                    rightsRows.save(WorkRightsDeclarationEntity(id=contentId(),workId=id,memberId=owner,noticeVersion="registration-rights-v1",response="confirmed"))
+                }
+                val episode=episodes.saveAndFlush(EpisodeEntity(id=episodeId(id,1),workId=id,sequence=1))
+                drafts.saveAndFlush(EpisodeDraftEntity(episodeId=episode.id,title="새 회차",content="",editRevision=0))
+                read(id,owner)
+            }!!
+        } catch (error: RuntimeException) {
+            try { legacyWorlds.deleteOrphanWorld(id) } catch (cleanup: RuntimeException) {
+                error.addSuppressed(cleanup)
+                org.slf4j.LoggerFactory.getLogger(WorkService::class.java).warn("작품 생성 실패 뒤 옛 설정집 보상 삭제 실패 work={}", id, cleanup)
+            }
+            throw error
         }
-        val episode=episodes.saveAndFlush(EpisodeEntity(id=episodeId(id,1),workId=id,sequence=1))
-        drafts.saveAndFlush(EpisodeDraftEntity(episodeId=episode.id,title="새 회차",content="",editRevision=0))
-        return read(id,owner)
     }
     /**
      * 작품 제목·소개를 수정한다. 장르·해시태그는 생략(null)하면 저장된 값을 그대로 두고, 오면(빈 배열 포함) 등록과 같은 규칙으로

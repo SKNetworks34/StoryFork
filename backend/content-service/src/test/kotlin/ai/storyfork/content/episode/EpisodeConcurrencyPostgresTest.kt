@@ -1,5 +1,8 @@
 package ai.storyfork.content.episode
 
+import ai.storyfork.content.fixture.ContentTestConfig
+import org.springframework.context.annotation.Import
+
 import ai.storyfork.content.auth.service.CoreNicknameService
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import ai.storyfork.content._common.exception.ContentFailure
@@ -16,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 
 @EnabledIfEnvironmentVariable(named="TEST_CONTENT_DATABASE_URL",matches=".+")
+@Import(ContentTestConfig::class)
 @SpringBootTest(properties=["DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}","DATABASE_USER=content_test","DATABASE_PASSWORD="])
 class EpisodeConcurrencyPostgresTest {
     // 작가명·작성자명은 Core 닉네임이다. 이 테스트는 이름을 보지 않으므로 Core 조회는 빈 결과를 돌려주는 대역이다.

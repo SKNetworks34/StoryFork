@@ -12,14 +12,17 @@ ROOT = HERE.parents[1]
 MIGRATIONS = {
     'core': ROOT / 'backend/core-service/src/main/resources/db/migration/sample/V9__sample_auth_member.sql',
     'content': ROOT / 'backend/content-service/src/main/resources/db/migration/sample/V16__sample_content.sql',
+    # P3-3: 옛 설정집 샘플은 마이그레이션이 아니라 world-service 시더(LegacySampleSeeder)가 Content 샘플 예약을 확인한 뒤 적용한다.
+    'world': ROOT / 'backend/world-service/src/main/resources/legacy-sample-world.sql',
 }
+# CSV 폴더. world 표는 여전히 content/*.csv에 두고 렌더만 world 시드 리소스로 보낸다.
+CSV_ROOT = {'core': HERE / 'core', 'content': HERE / 'content', 'world': HERE / 'content'}
 # Fixed schema/column allowlist, in FK insertion order. No CSV value becomes an SQL identifier.
 TABLES = {
     'core': {'auth_member': 'id,email,password_hash,nickname,operator'},
     'content': {
         'member': 'id',
         'work': 'id,owner_id,title,description,origin_kind,creation_type,revision,deleted_episode_revision,created_at,slug,author_name,theme,hook,hanja,hero_line1,hero_line2,hero_background',
-        'world': 'id,owner_id,name,description,revision,created_at',
         'work_world_history': 'id,work_id,world_id,revision_no,changed_at',
         'work_publication_history': 'id,work_id,revision_no,visibility,changed_at',
         'work_genre': 'work_id,genre_id',
@@ -28,6 +31,15 @@ TABLES = {
         'episode_version': 'id,episode_id,content_version_id,revision_no,title,content,created_at,is_saved,work_world_history_id',
         'publication_event': 'id,episode_version_id,actor_id,action,outcome,occurred_at,trigger_kind',
         'fork_policy_history': 'id,work_id,allow_creation,allow_publication,episode_scope,start_episode_id,changed_at,revision_no',
+        'checkpoint': 'id,work_id,episode_id,basis_episode_version_id,status,created_at',
+        'checkpoint_episode': 'checkpoint_id,source_work_id,episode_id,episode_version_id',
+        'checkpoint_setting': 'checkpoint_id,setting_document_id,setting_version_id',
+        'fork': 'work_id,source_work_id,owner_id,source_checkpoint_id,confirmed_policy_history_id,conditions_confirmed_at,source_title,direction,world_revision,created_at',
+        'fork_source_setting': 'fork_work_id,setting_document_id,setting_version_id',
+        'fork_world_reference': 'fork_work_id,source_world_id,reference_status,last_followed_checkpoint_id,detached_at',
+    },
+    'world': {
+        'world': 'id,owner_id,name,description,revision,created_at',
         'setting_document': 'id,world_id,logical_id,created_at',
         'setting_visibility_history': 'id,setting_document_id,revision_no,default_visibility,changed_at',
         'setting_visibility_range': 'id,visibility_history_id,start_episode_id,end_episode_id,visibility',
@@ -41,12 +53,6 @@ TABLES = {
         'setting_tag': 'id,owner_id,name',
         'setting_version_tag': 'setting_version_id,setting_tag_id,position',
         'setting_document_tag': 'setting_document_id,setting_tag_id',
-        'checkpoint': 'id,work_id,episode_id,basis_episode_version_id,status,created_at',
-        'checkpoint_episode': 'checkpoint_id,source_work_id,episode_id,episode_version_id',
-        'checkpoint_setting': 'checkpoint_id,setting_document_id,setting_version_id',
-        'fork': 'work_id,source_work_id,owner_id,source_checkpoint_id,confirmed_policy_history_id,conditions_confirmed_at,source_title,direction,world_revision,created_at',
-        'fork_source_setting': 'fork_work_id,setting_document_id,setting_version_id',
-        'fork_world_reference': 'fork_work_id,source_world_id,reference_status,last_followed_checkpoint_id,detached_at',
     },
 }
 TABLES = {service: {table: columns.split(',') for table, columns in tables.items()} for service, tables in TABLES.items()}
@@ -114,20 +120,44 @@ def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def render_sql(service, root=HERE):
+def render_sql(service, root=None):
+    csv_root = Path(root) if root is not None else CSV_ROOT[service]
     tables = TABLES[service]
-    if {p.stem for p in (root / service).glob('*.csv')} != set(tables):
-        raise ValueError('CSV table set does not match the fixed service allowlist')
-    rows = {t: read_table(root / service / (t + '.csv'), cols) for t, cols in tables.items()}  # Validate everything first.
-    output = [f'-- Generated from infrastructure/sample-data/{service}/*.csv by load.py. Do not edit by hand.\n'
-              '-- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).']
+    # content CSV 폴더는 content·world 표를 함께 둔다. 폴더를 쓰는 서비스들의 allowlist 합과 정확히 같아야 한다.
+    sharing = [s for s, r in CSV_ROOT.items() if r == csv_root] or [service]
+    expected = set().union(*(TABLES[s] for s in sharing))
+    if {p.stem for p in csv_root.glob('*.csv')} != expected:
+        raise ValueError(f'Unexpected CSV set for {service}')
+    rows = {t: read_table(csv_root / (t + '.csv'), cols) for t, cols in tables.items()}  # Validate everything first.
+    header = (
+        f'-- Generated from infrastructure/sample-data/{csv_root.name}/*.csv by load.py. Do not edit by hand.\n'
+        '-- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).'
+    )
+    if service == 'world':
+        header = (
+            '-- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy 스키마. Flyway가 아니라 LegacySampleSeeder가 실행한다.\n'
+            '-- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.\n'
+            '-- 시더는 Content가 샘플 작품을 예약했을 때만 부른다(world-port). Content 표는 읽지 않는다.\n'
+            '-- 샘플 세계관이 하나라도 이미 있으면 아무것도 넣지 않는다(작가 수정 보존). 그 밖의 키 충돌은 ON CONFLICT DO NOTHING.'
+        )
+    inserts = []
     for table, columns in tables.items():
         if not rows[table]:
             continue
         values = ',\n'.join('(' + ', '.join(sql_literal(row[c]) for c in columns) + ')' for row in rows[table])
         keys = ', '.join(KEYS.get(table, ['id']))
-        output.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
-    return '\n\n'.join(output) + '\n'
+        inserts.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
+    if service == 'world':
+        ids = ', '.join(sql_literal(row['id']) for row in rows['world'])
+        return (
+            header
+            + '\n\nDO $seed$\nBEGIN\n'
+            + '  LOCK TABLE world IN SHARE ROW EXCLUSIVE MODE;\n'
+            + f'  IF EXISTS (SELECT 1 FROM world WHERE id IN ({ids})) THEN\n    RETURN;\n  END IF;\n'
+            + '\n\n'.join(inserts)
+            + '\nEND;\n$seed$;\n'
+        )
+    return header + '\n\n' + '\n\n'.join(inserts) + '\n'
 
 
 if __name__ == '__main__':

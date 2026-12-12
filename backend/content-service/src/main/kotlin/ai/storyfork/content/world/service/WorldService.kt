@@ -1,45 +1,54 @@
 package ai.storyfork.content.world.service
 
-import ai.storyfork.content._common.exception.*
-import ai.storyfork.content._common.helper.*
-import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
-import org.springframework.beans.factory.annotation.Qualifier
-import jakarta.persistence.EntityManager
+import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content._common.helper.contentKey
+import ai.storyfork.content.episode.entity.EpisodeEntity
+import ai.storyfork.content.episode.repository.EpisodeCurrentRepository
+import ai.storyfork.content.episode.repository.EpisodeRepository
+import ai.storyfork.content.episode_version.repository.CheckpointSettingRepository
+import ai.storyfork.content.episode_version.service.dto.RevertRequest
+import ai.storyfork.content.fork.entity.ForkSourceSettingEntity
+import ai.storyfork.content.fork.repository.ForkChangeDecisionRepository
+import ai.storyfork.content.fork.repository.ForkRepository
+import ai.storyfork.content.fork.repository.ForkSourceChangeRepository
+import ai.storyfork.content.fork.repository.ForkSourceSettingRepository
+import ai.storyfork.content.fork.repository.ForkWorldReferenceRepository
+import ai.storyfork.content.fork.service.dto.ChangeRequest
+import ai.storyfork.content.work.entity.WorkWorldHistoryEntity
+import ai.storyfork.content.work.repository.WorkWorldHistoryRepository
+import ai.storyfork.content.work.service.WorkAccessService
+import ai.storyfork.content.work.service.dto.WorkAccessResult
+import ai.storyfork.content.world.domain.Setting
+import ai.storyfork.content.world.service.dto.LegacyWorldContext
+import ai.storyfork.content.world.service.dto.LegacyWorldContentEffects
+import ai.storyfork.content.world.service.dto.LegacyWorldWriteResult
+import ai.storyfork.content.world.service.dto.ReadingDocumentResponse
+import ai.storyfork.content.world.service.dto.ReadingWorldResponse
+import ai.storyfork.content.world.service.dto.SettingListResponse
+import ai.storyfork.content.world.service.dto.SettingPayload
+import ai.storyfork.content.world.service.dto.SettingRequest
+import ai.storyfork.content.world.service.dto.SourceSnapshotsResult
+import ai.storyfork.content.world.service.dto.WorldResponse
+import ai.storyfork.content.world.service.dto.WorldSnapshotResult
+import ai.storyfork.content.world.service.dto.toDomain
+import ai.storyfork.content.worldclient.LegacyWorldClient
 import java.time.Instant
-import ai.storyfork.content.work.entity.*
-import ai.storyfork.content.work.repository.*
-import ai.storyfork.content.work.service.dto.*
-import ai.storyfork.content.episode.entity.*
-import ai.storyfork.content.episode.repository.*
-import ai.storyfork.content.episode_version.repository.*
-import ai.storyfork.content.episode_version.service.dto.*
-import ai.storyfork.content.world.entity.*
-import ai.storyfork.content.world.repository.*
-import ai.storyfork.content.world.service.dto.*
-import ai.storyfork.content.fork.entity.*
-import ai.storyfork.content.fork.repository.*
-import ai.storyfork.content.fork.service.dto.*
-import ai.storyfork.content.world.domain.*
+import java.time.temporal.ChronoUnit
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
 
+/**
+ * 옛 설정집 조율(Content). fork·회차·work_world_history는 여기서 읽고 쓰며,
+ * 설정 표 쓰기는 World HTTP 한 번([LegacyWorldClient])에 맡긴다.
+ * 순서는 [write]를 본다. Content TX·잠금 안에서 World HTTP를 부르지 않는다.
+ */
 @Service
-@Transactional(transactionManager="contentTransactionManager")
 class WorldService(
-    private val access: ai.storyfork.content.work.service.WorkAccessService,
-    private val worlds: WorldRepository,
+    private val access: WorkAccessService,
+    private val legacy: LegacyWorldClient,
     private val workWorlds: WorkWorldHistoryRepository,
-    private val documents: SettingDocumentRepository,
-    private val versions: SettingVersionRepository,
-    private val readingDetails: SettingReadingDetailRepository,
     private val currentEpisodes: EpisodeCurrentRepository,
-    private val drafts: SettingDraftRepository,
-    private val visibility: SettingVisibilityHistoryRepository,
-    private val ranges: SettingVisibilityRangeRepository,
-    private val tags: SettingTagRepository,
-    private val versionTags: SettingVersionTagRepository,
-    private val documentTags: SettingDocumentTagRepository,
-    private val knowledge: SettingKnowledgeScopeRepository,
-    private val origins: SettingOriginRepository,
     private val episodes: EpisodeRepository,
     private val forks: ForkRepository,
     private val references: ForkWorldReferenceRepository,
@@ -47,234 +56,208 @@ class WorldService(
     private val checkpointSettings: CheckpointSettingRepository,
     private val changes: ForkSourceChangeRepository,
     private val decisions: ForkChangeDecisionRepository,
-    @Qualifier("contentEntityManager") private val em: EntityManager,
+    @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
+    private val log = org.slf4j.LoggerFactory.getLogger(WorldService::class.java)
 
-    private data class Loaded(val work: WorkAccessResult, val state: WorldState, val basis: BasisResponse?, val sourceWorld: String?, val sourceHistory: List<Setting>)
-    fun read(id: String, owner: String): WorldResponse = view(load(access.own(id,owner)))
+    fun read(id: String, owner: String): WorldResponse = legacy.read(context(access.own(id, owner)))
+
     fun publicRead(id: String, episode: Int): ReadingWorldResponse {
-        val l=load(access.published(id))
-        checkContent(episode>0 && currentEpisodes.findByWorkIdAndSequence(id,episode)?.readerVersionId!=null,404,"공개된 회차를 찾을 수 없어요.")
-        return ReadingWorldResponse(id, episode, readingDocuments(l, episode, public = true))
+        val work = access.published(id)
+        val ok = episode > 0 && currentEpisodes.findByWorkIdAndSequence(id, episode)?.readerVersionId != null
+        return legacy.publicRead(context(work, readerEpisodeOk = ok), episode)
     }
-    private fun readingDocuments(l: Loaded, episode: Int, public: Boolean): List<ReadingDocumentResponse> {
-        if(l.state.mode=="following" && l.work.source?.deleted==true) return emptyList()
-        val selected=selectSettings(effective(l),episode,public)
-        val world=if(l.state.mode=="following") l.sourceWorld!! else ownedWorld(l)
-        val details=readingDetails.findAllById(selected.map {settingVersionId(world,it.id,it.versionId)}).associateBy {it.settingVersionId}
-        val visible=selected.filter {s -> details[settingVersionId(world,s.id,s.versionId)]?.eventEpisode?.let {it<=episode} ?: true}
-        val ids=visible.map {it.id}.toSet()
-        return visible.map {toReadingResponse(it,details[settingVersionId(world,it.id,it.versionId)],episode,ids,if(l.state.mode=="following") l.work.source?.episode else null)}
+
+    /** 따라가기 여부는 Content 정본(fork_world_reference)이라 World를 부르지 않는다. */
+    fun isFollowingForContext(id: String): Boolean = references.findById(id).orElse(null)?.referenceStatus == "following"
+
+    fun followingSettings(id: String, owner: String): List<Pair<Setting, ReadingDocumentResponse>> =
+        legacy.followingSettings(context(access.own(id, owner))).map { it.first.toDomain() to it.second }
+
+    fun historyForContext(id: String): SettingListResponse = legacy.history(context(access.get(id)))
+
+    fun saveDraft(id: String, sid: String, owner: String, data: SettingRequest): WorldResponse =
+        write(access.own(id, owner), episodeNumbers(data.setting)) { legacy.saveDraft(it, sid, data) }
+
+    fun commit(id: String, sid: String, owner: String, expected: Int): WorldResponse =
+        write(access.own(id, owner)) { legacy.commit(it, sid, expected) }
+
+    fun revert(id: String, sid: String, owner: String, data: RevertRequest): WorldResponse =
+        write(access.own(id, owner)) { legacy.revert(it, sid, data) }
+
+    fun applySourceChange(id: String, owner: String, data: ChangeRequest) {
+        write(access.own(id, owner)) { legacy.applySourceChange(it, data) }
     }
-    fun isFollowingForContext(id: String): Boolean = load(access.get(id)).state.mode=="following"
+
     /**
-     * Fork [id]의 '원작 추종 중' 설정집에서 Fork 독립(#737)이 세계관 카드로 복사할 설정과 그 wiki 상세다. 소유자 Fork만 볼 수 있고, 추종 중이 아니거나 원작이 지워졌으면 비어 있다.
-     * 설정은 [effective] 이력에서 설정마다 마지막 구간 하나이고(설정집이 보이는 것과 같다) 원작 작가가 공개한(public) 것만이다. 나중에 비공개로 바뀌어 '공개 범위에서 제외'가 된 설정은 옛 공개 버전이 남아 있어도 싣지 않는다.
-     * wiki 상세는 독자가 기준 회차에 보는 것과 같은 규칙([toReadingResponse])으로 거른다.
+     * World 쓰기 한 번(TX·잠금 밖). 순서: 필요한 회차 행 확보(Content TX) → World 쓰기 → Content 효과(Content TX).
+     * - Fork는 분리·원작 반영·복원이 원작 설정 범위를 이 작품으로 복사하므로, 그 범위 회차를 World 읽기로 미리 모아 확보한다(N2).
+     * - World 쓰기가 실패하면 이번에 만든 회차만 지운다. World가 성공한 뒤 효과 단계가 실패하면 회차를 지우지 않는다
+     *   (World 초안·버전이 그 회차를 가리킨다). 이때 Content가 옛 revision·following으로 남지만, World 쓰기는
+     *   같은 문맥·revision이면 같은 id로 다시 쓰므로 재시도가 같은 상태로 수렴한다(N4).
      */
-    fun followingSettings(id: String, owner: String): List<Pair<Setting, ReadingDocumentResponse>> {
-        val l=load(access.own(id,owner))
-        if(l.state.mode!="following" || l.work.source?.deleted==true) return emptyList()
-        val shown=effective(l).associateBy {it.id}.values.filter {it.visibility=="public"}
-        val basis=l.work.source!!.episode;val world=l.sourceWorld!!;val ids=shown.map {it.id}.toSet()
-        val details=readingDetails.findAllById(shown.map {settingVersionId(world,it.id,it.versionId)}).associateBy {it.settingVersionId}
-        return shown.map {it to toReadingResponse(it,details[settingVersionId(world,it.id,it.versionId)],basis,ids,basis)}
+    private fun write(
+        work: WorkAccessResult,
+        numbers: List<Int> = emptyList(),
+        call: (LegacyWorldContext) -> LegacyWorldWriteResult,
+    ): WorldResponse {
+        val needed = numbers + if (work.source == null) emptyList() else rangeEpisodes(legacy.read(context(work)))
+        val reserved = contentTx.execute { ensureEpisodeRows(work.id, needed) }!!
+        val result = try {
+            call(context(work))
+        } catch (error: RuntimeException) {
+            release(work.id, reserved, error)
+            throw error
+        }
+        applyEffects(work.id, result.effects)
+        return result.response
     }
-    fun historyForContext(id: String): SettingListResponse {
-        val loaded=load(access.get(id))
-        if(loaded.state.mode=="following" && loaded.work.source?.deleted==true) return SettingListResponse(emptyList())
-        return SettingListResponse(effective(loaded).map {it.toPayload()})
+
+    private fun rangeEpisodes(world: WorldResponse): List<Int> =
+        (world.history + world.drafts + world.changes.flatMap { listOfNotNull(it.before, it.after) })
+            .flatMap { listOfNotNull(it.fromEpisode, it.toEpisode) }
+
+    private fun release(workId: String, reserved: List<String>, error: RuntimeException) {
+        if (reserved.isEmpty()) return
+        try {
+            contentTx.executeWithoutResult { reserved.forEach { episodes.deleteById(it) } }
+        } catch (cleanup: RuntimeException) {
+            error.addSuppressed(cleanup)
+            log.warn("설정 저장 실패 뒤 미리 만든 회차 정리 실패 work={} episodes={}", workId, reserved, cleanup)
+        }
     }
-    fun saveDraft(id: String, sid: String, owner: String, data: SettingRequest): WorldResponse {
-        val l=load(access.own(id,owner));val s=l.state
-        revision(l,data.revision);requireEditable(l,sid);validateSetting(data.setting.toDomain())
-        val before=view(l)
-        checkContent(data.sourceToken==before.sourceToken,409,"참조 원본 설정이 변경됐어요. 다시 불러와 주세요.")
-        checkContent(sid=="new" || effective(l).any {it.id==sid} || sid in s.drafts,404,"설정을 찾을 수 없어요.")
-        detach(l)
-        val setting=data.setting.toDomain().copy(id=if(sid=="new") contentId() else sid,versionId="")
-        s.drafts[setting.id]=setting;s.revision++
-        persist(l);return view(load(access.get(id)))
+
+    fun snapshot(id: String, owner: String, number: Int): WorldSnapshotResult =
+        legacy.snapshot(context(access.own(id, owner)), number).copy(workWorldHistoryId = historyId(id))
+
+    /** 작품의 최신 작품-세계관 연결 이력 id(Content 정본). 회차 버전이 이 id를 기록한다. */
+    fun historyId(id: String): String = workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(id)?.id
+        ?: throw ContentFailure(409, "작품의 세계관 연결이 없어요.")
+
+    fun readCheckpoint(checkpoint: String, scopeWork: String): SettingListResponse {
+        val versionIds = checkpointSettings.findAllByCheckpointId(checkpoint).map { it.settingVersionId }
+        val eps = episodeBounds(scopeWork)
+        return legacy.readVersions(versionIds, scopeWork, eps)
     }
-    fun commit(id: String,sid: String,owner: String,expected: Int): WorldResponse {
-        val l=load(access.own(id,owner));revision(l,expected)
-        val setting=l.state.drafts[sid] ?: throw ContentFailure(409,"설정 초안을 먼저 저장해 주세요.")
-        requireEditable(l,sid);append(l.state,setting);persist(l);return view(load(access.get(id)))
+
+    fun sourceSnapshots(id: String, owner: String): SourceSnapshotsResult =
+        legacy.sourceSnapshots(context(access.own(id, owner)))
+
+    /** 작품 생성: World 멱등 ensure 후 Content가 work_world_history를 쓴다(TX 밖에서 World 호출). */
+    fun ensureForWork(id: String, owner: String, title: String) {
+        legacy.ensure(id, owner, title.trim() + " 설정집")
     }
-    fun revert(id: String,sid: String,owner: String,data: RevertRequest): WorldResponse {
-        val l=load(access.own(id,owner));revision(l,data.revision)
-        checkContent(l.state.drafts.isEmpty(),409,"작성 중인 설정 초안을 먼저 확정해 주세요.")
-        val setting=effective(l).find {it.id==sid && it.versionId==data.versionId && it.content.isNotEmpty()}
-            ?: throw ContentFailure(404,"설정 버전을 찾을 수 없어요.")
-        requireEditable(l,sid);detach(l);append(l.state,setting);persist(l);return view(load(access.get(id)))
+
+    fun deleteOrphanWorld(id: String) = legacy.deleteIfOrphan(id)
+
+
+    fun hasDocument(worldId: String, logicalId: String): Boolean = legacy.hasDocument(worldId, logicalId)
+
+    /** 체크포인트 등 Content 인가 뒤 World에 넘길 문맥. */
+    fun contextFor(id: String, owner: String): LegacyWorldContext = context(access.own(id, owner))
+
+    private fun context(
+        work: WorkAccessResult,
+        readerEpisodeOk: Boolean = true,
+    ): LegacyWorldContext {
+        val f = forks.findById(work.id).orElse(null)
+        val reference = f?.let { references.findById(work.id).orElseThrow() }
+        val mode = reference?.referenceStatus ?: "own"
+        val source = work.source?.let { access.get(it.workId) }
+        val workEpisodes = episodes.findAllByWorkIdOrderBySequence(work.id)
+        val sourceEpisodes = source?.let { episodes.findAllByWorkIdOrderBySequence(it.id) }.orEmpty()
+        val episodeIds = workEpisodes.associate { it.sequence to it.id }.toMutableMap()
+        val episodeBounds = LinkedHashMap<String, LegacyWorldContext.EpisodeBound>()
+        (workEpisodes + sourceEpisodes).forEach {
+            episodeBounds[it.id] = LegacyWorldContext.EpisodeBound(it.workId, it.sequence)
+        }
+        val basisSettings = f?.let {
+            readCheckpoint(it.sourceCheckpointId, it.sourceWorkId).items
+        }.orEmpty()
+        val snapshotIds = if (f != null) sourceSettings.findAllByForkWorkId(work.id).map { it.settingVersionId } else emptyList()
+        val decisionMap = if (f != null) {
+            val byId = changes.findAllByForkWorkId(work.id).associateBy { it.id }
+            decisions.findAllBySourceChangeIdInOrderByDecidedAtAscIdAsc(byId.keys)
+                .associate { byId.getValue(it.sourceChangeId).sourceChangeRef to it.decision }
+        } else emptyMap()
+        return LegacyWorldContext(
+            workId = work.id,
+            ownerId = work.ownerId,
+            title = work.title,
+            worldId = work.worldId,
+            mode = mode,
+            forkRevision = f?.worldRevision,
+            sourceWorldId = source?.worldId,
+            sourceWorkId = source?.id,
+            sourceEpisode = work.source?.episode,
+            sourceVersion = work.source?.version,
+            basisSettings = basisSettings,
+            sourceSnapshotVersionIds = snapshotIds,
+            decisions = decisionMap,
+            episodes = episodeBounds,
+            episodeIds = episodeIds,
+            readerEpisodeOk = readerEpisodeOk,
+            sourceDeleted = source?.deleted == true || work.source?.deleted == true,
+        )
     }
-    fun applySourceChange(id: String,owner: String,data: ChangeRequest) {
-        val l=load(access.own(id,owner));revision(l,data.revision)
-        val change=view(l).changes.find {it.id==data.changeId} ?: throw ContentFailure(409,"원본 변경이 달라졌어요. 알림을 다시 확인해 주세요.")
-        checkContent(change.decision!="apply",409,"이미 반영한 변경이에요. 버전 복원을 이용해 주세요.")
-        if(data.decision=="apply") {
-            requireEditable(l,change.settingId,copySource=true)
-            checkContent(l.state.drafts.isEmpty(),409,"설정 초안을 먼저 확정해 주세요.")
-            append(l.state,(change.after ?: change.before!!.copy(visibility="private",content="원본 공개 범위에서 제외됨")).toDomain())
-        } else l.state.revision++
-        persist(l)
-    }
-    fun snapshot(id: String,owner: String,number: Int): WorldSnapshotResult {
-        val l=load(access.own(id,owner))
-        val history=workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(id) ?: throw ContentFailure(409,"세계관 기준을 찾을 수 없어요.")
-        return WorldSnapshotResult(if(l.state.mode=="following") l.sourceWorld!! else ownedWorld(l),history.id,
-            selectSettings(effective(l),number).map {it.toPayload()})
-    }
-    fun readCheckpoint(checkpoint: String, scopeWork: String): SettingListResponse = SettingListResponse(readRows(
-        versions.findAllById(checkpointSettings.findAllByCheckpointId(checkpoint).map {it.settingVersionId}).sortedBy {it.revisionNo},scopeWork).map {it.toPayload()})
-    fun sourceSnapshots(id: String,owner: String): SourceSnapshotsResult {
-        val l=load(access.own(id,owner))
-        val basis=l.work.source?.episode ?: throw ContentFailure(409,"원작이 없는 작품이에요.")
-        return SourceSnapshotsResult(l.sourceWorld!!,l.state.sourceSnapshot.map {it.toPayload()},selectSettings(l.sourceHistory,basis,true).map {it.toPayload()})
-    }
-    private fun load(w: WorkAccessResult): Loaded {
-        em.flush()
-        val f=forks.findById(w.id).orElse(null)
-        val reference=f?.let {references.findById(w.id).orElseThrow()}
-        val mode=reference?.referenceStatus ?: "own"
-        val worldId=if(w.source==null) w.worldId else w.id
-        val world=worlds.findById(worldId).orElse(null)
-        val state=WorldState(revision=if(mode=="following") f!!.worldRevision else world?.revision ?: 0,mode=mode)
-        if(mode!="following") {
-            state.history=readHistory(worldId,w.id).toMutableList()
-            val docs=documents.findAllByWorldId(worldId).associateBy {it.id}
-            drafts.findAllBySettingDocumentIdInOrderByEditOrder(docs.keys).forEach {d ->
-                state.drafts[docs.getValue(d.settingDocumentId).logicalId]=Setting(id=docs.getValue(d.settingDocumentId).logicalId,name=d.name,content=d.content,category=d.categoryId,tags=d.tags,visibility=d.visibilityStatus,fromEpisode=d.fromEpisode,toEpisode=d.toEpisode,knownBy=d.knownBy,evidence=d.evidence)
+
+    private fun episodeNumbers(setting: SettingPayload): List<Int> =
+        listOfNotNull(setting.fromEpisode, setting.toEpisode)
+
+    /** 새로 만든 회차 id 목록을 돌려준다(실패 시 보상 삭제용). */
+    private fun ensureEpisodeRows(workId: String, numbers: Collection<Int>): List<String> {
+        val created = mutableListOf<String>()
+        numbers.filter { it > 0 }.distinct().forEach { number ->
+            if (episodes.findByWorkIdAndSequence(workId, number) == null) {
+                val id = ai.storyfork.content._common.helper.contentId()
+                episodes.saveAndFlush(EpisodeEntity(id = id, workId = workId, sequence = number))
+                created += id
             }
         }
-        val source=w.source?.let {access.get(it.workId)}
-        val sourceHistory=if(source==null) emptyList() else readHistory(source.worldId,source.id)
-        val basis=f?.let { BasisResponse(w.source!!.episode,w.source.version,readCheckpoint(it.sourceCheckpointId,it.sourceWorkId).items) }
-        if(f!=null) {
-            state.sourceSnapshot=readRows(versions.findAllById(sourceSettings.findAllByForkWorkId(w.id).map {it.settingVersionId}).sortedBy {it.revisionNo},f.sourceWorkId)
-            val byId=changes.findAllByForkWorkId(w.id).associateBy {it.id}
-            decisions.findAllBySourceChangeIdInOrderByDecidedAtAscIdAsc(byId.keys).forEach {state.decisions[byId.getValue(it.sourceChangeId).sourceChangeRef]=it.decision}
-        }
-        return Loaded(w,state,basis,source?.worldId,sourceHistory)
+        return created
     }
-    private fun readHistory(world: String, scopeWork: String): List<Setting> = readRows(versions.findAllBySettingDocumentIdInOrderByRevisionNo(documents.findAllByWorldId(world).map {it.id}),scopeWork)
-    private fun readRows(rows: List<SettingVersionEntity>, scopeWork: String): List<Setting> {
-        if(rows.isEmpty()) return emptyList()
-        val docs=documents.findAllById(rows.map {it.settingDocumentId}).associateBy {it.id}
-        val policies=visibility.findAllById(rows.mapNotNull {it.visibilityHistoryId}).associateBy {it.id}
-        val policyRanges=ranges.findAllByVisibilityHistoryIdIn(policies.keys)
-        val bounds=episodes.findAllById(policyRanges.flatMap {listOfNotNull(it.startEpisodeId,it.endEpisodeId)}).associateBy {it.id}
-        val localRanges=policyRanges.filter {bounds[it.startEpisodeId]?.workId==scopeWork}.groupBy {it.visibilityHistoryId}
-        val tagLinks=versionTags.findAllBySettingVersionIdInOrderByPosition(rows.map {it.id}).groupBy {it.settingVersionId}
-        val tagById=tags.findAllById(tagLinks.values.flatten().map {it.settingTagId}).associateBy {it.id}
-        val known=knowledge.findAllBySettingVersionIdInOrderByPositionAscCharacterNameAsc(rows.map {it.id}).groupBy {it.settingVersionId}
-        return rows.flatMap {v ->
-            val doc=docs.getValue(v.settingDocumentId)
-            val policy=policies[v.visibilityHistoryId] ?: throw ContentFailure(409,"설정 공개 정책이 누락됐어요.")
-            val scoped=localRanges[policy.id].orEmpty().sortedBy {it.id}
-            (if(scoped.isEmpty()) listOf<SettingVisibilityRangeEntity?>(null) else scoped).map {r ->
-                Setting(doc.logicalId,v.contentVersionId,v.name,v.content,v.categoryId,
-                    tagLinks[v.id].orEmpty().sortedWith(compareBy<SettingVersionTagEntity> {it.position}.thenBy {tagById.getValue(it.settingTagId).name}).map {tagById.getValue(it.settingTagId).name},
-                    r?.visibility ?: policy.defaultVisibility,r?.let {bounds.getValue(it.startEpisodeId).sequence} ?: 1,
-                    r?.endEpisodeId?.let {bounds.getValue(it).sequence},known[v.id].orEmpty().map {it.characterName},v.evidence)
+
+    private fun episodeBounds(scopeWork: String): Map<String, LegacyWorldContext.EpisodeBound> =
+        episodes.findAllByWorkIdOrderBySequence(scopeWork)
+            .associate { it.id to LegacyWorldContext.EpisodeBound(it.workId, it.sequence) }
+
+    private fun applyEffects(workId: String, effects: LegacyWorldContentEffects) {
+        if (effects.workWorldId == null && effects.forkRevision == null && effects.forkMode == null &&
+            !effects.detached && effects.sourceSettings.isEmpty()
+        ) return
+        contentTx.executeWithoutResult {
+            val worldId = effects.workWorldId
+            if (worldId != null) {
+                val current = workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(workId)
+                if (current?.worldId != worldId) {
+                    val revision = (current?.revisionNo ?: -1) + 1
+                    workWorlds.saveAndFlush(
+                        WorkWorldHistoryEntity(
+                            id = contentKey("work-world", workId, revision.toString()),
+                            workId = workId, worldId = worldId, revisionNo = revision,
+                        ),
+                    )
+                }
             }
-        }
-    }
-    private fun effective(l: Loaded): List<Setting> = if(l.state.mode=="following") followingHistory(l.sourceHistory,l.work.source!!.episode) else l.state.history.toList()
-    private fun detach(l: Loaded) {
-        if(l.state.mode!="following") return
-        l.state.history=effective(l).toMutableList()
-        l.state.sourceSnapshot=selectSettings(l.sourceHistory,l.work.source!!.episode,true)
-        l.state.mode="independent"
-    }
-    private fun append(state: WorldState, setting: Setting) {
-        state.history.add(setting.copy(versionId=contentId()));state.drafts.remove(setting.id);state.revision++
-    }
-    private fun revision(l: Loaded, expected: Int) = checkContent(l.state.revision==expected,409,"설정집이 변경됐어요. 최신 데이터를 불러와 주세요.")
-    /** 구형 쓰기 DTO에 없는 wiki 필드를 새 버전에서 소실시키지 않는다. 전용 편집 계약 전까지 명시적 읽기 전용이다. */
-    private fun requireEditable(l: Loaded, sid: String, copySource: Boolean = false) {
-        val world=if(l.state.mode=="following") l.sourceWorld!! else ownedWorld(l)
-        // Following detach copies its effective history; ordinary writes only replace the target.
-        val affected=effective(l).filter {l.state.mode=="following" || it.id==sid}
-        val ids=affected.map {settingVersionId(world,it.id,it.versionId)} +
-            (if(copySource) l.sourceHistory.filter {it.id==sid}.map {settingVersionId(l.sourceWorld!!,it.id,it.versionId)} else emptyList())
-        if(ids.isNotEmpty()) checkContent(readingDetails.findAllById(ids.distinct()).isEmpty(),409,"구조화된 wiki 설정은 현재 읽기 전용이에요. 기존 내용은 변경하지 않았어요.")
-    }
-    private fun ownedWorld(l: Loaded) = if(l.work.source==null) l.work.worldId else l.work.id
-    private fun view(l: Loaded): WorldResponse {
-        val h=effective(l);val before=l.state.sourceSnapshot.associateBy {it.id}
-        val after=l.work.source?.let {selectSettings(l.sourceHistory,it.episode,true)}.orEmpty().associateBy {it.id}
-        val changes=if(l.state.mode!="independent") emptyList() else (before.keys+after.keys).sorted().mapNotNull {id ->
-            val a=before[id];val b=after[id]
-            if(a==b) null else { val token=settingsToken(listOfNotNull(a,b));WorldChangeResponse(token,id,a?.toPayload(),b?.toPayload(),l.state.decisions[token] ?: "pending") }
-        }
-        return WorldResponse(l.work.id,l.work.title+" 설정집",l.state.revision,l.state.mode,l.basis,l.state.drafts.values.lastOrNull()?.toPayload(),l.state.drafts.values.map {it.toPayload()},
-            h.associateBy {it.id}.values.filter {it.content.isNotEmpty()}.map {it.toPayload()},h.map {it.toPayload()},settingsToken(h),changes)
-    }
-    private fun persist(l: Loaded) {
-        val worldId=ownedWorld(l);val state=l.state
-        val world=worlds.findById(worldId).orElse(null) ?: WorldEntity(id=worldId,ownerId=l.work.ownerId,name=l.work.title+" 설정집")
-        world.revision=state.revision;worlds.saveAndFlush(world)
-        val current=workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(l.work.id)
-        if(current?.worldId!=worldId) {
-            val revision=(current?.revisionNo ?: -1)+1
-            workWorlds.saveAndFlush(WorkWorldHistoryEntity(id=contentKey("work-world",l.work.id,revision.toString()),workId=l.work.id,worldId=worldId,revisionNo=revision))
-        }
-        val all=(state.history+state.drafts.values).associateBy {it.id}
-        all.values.forEach {s -> val id=settingDocumentId(worldId,s.id)
-            if(!documents.existsById(id)) documents.saveAndFlush(SettingDocumentEntity(id=id,worldId=worldId,logicalId=s.id))
-        }
-        state.history.forEachIndexed {index,s ->
-            val doc=settingDocumentId(worldId,s.id);val id=settingVersionId(worldId,s.id,s.versionId)
-            if(!versions.existsById(id)) {
-                val visibilityId=contentKey("visibility",id)
-                visibility.saveAndFlush(SettingVisibilityHistoryEntity(id=visibilityId,settingDocumentId=doc,revisionNo=index,defaultVisibility="private"))
-                fun ensure(number: Int): EpisodeEntity = episodes.findByWorkIdAndSequence(l.work.id,number) ?: episodes.saveAndFlush(EpisodeEntity(id=contentId(),workId=l.work.id,sequence=number))
-                val first=ensure(s.fromEpisode);val last=s.toEpisode?.let(::ensure)
-                ranges.saveAndFlush(SettingVisibilityRangeEntity(id=contentKey("range",id),visibilityHistoryId=visibilityId,startEpisodeId=first.id,endEpisodeId=last?.id,visibility=s.visibility))
-                versions.saveAndFlush(SettingVersionEntity(id=id,settingDocumentId=doc,contentVersionId=s.versionId,revisionNo=index,name=s.name,categoryId=s.category,content=s.content,evidence=s.evidence,visibilityHistoryId=visibilityId))
-                s.knownBy.forEachIndexed {position,name -> knowledge.save(SettingKnowledgeScopeEntity(settingVersionId=id,characterName=name,position=position))}
-                s.tags.forEachIndexed {position,tag ->
-                    val tagId=contentKey("tag",l.work.ownerId,tag)
-                    if(!tags.existsById(tagId)) tags.saveAndFlush(SettingTagEntity(id=tagId,ownerId=l.work.ownerId,name=tag))
-                    versionTags.save(SettingVersionTagEntity(settingVersionId=id,settingTagId=tagId,position=position))
+            val f = forks.findById(workId).orElse(null) ?: return@executeWithoutResult
+            effects.forkRevision?.let { f.worldRevision = it }
+            val ref = references.findById(workId).orElse(null) ?: return@executeWithoutResult
+            effects.forkMode?.let { ref.referenceStatus = it }
+            if (effects.detached && ref.detachedAt == null) {
+                ref.detachedAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
+            }
+            effects.sourceSettings.forEach { s ->
+                val key = ForkSourceSettingEntity.Key(workId, s.settingDocumentId)
+                if (!sourceSettings.existsById(key)) {
+                    sourceSettings.save(
+                        ForkSourceSettingEntity(
+                            forkWorkId = workId,
+                            settingDocumentId = s.settingDocumentId,
+                            settingVersionId = s.settingVersionId,
+                        ),
+                    )
                 }
             }
         }
-        em.flush()
-        state.history.associateBy {it.id}.values.forEach {s ->
-            val doc=settingDocumentId(worldId,s.id);val wanted=s.tags.map {contentKey("tag",l.work.ownerId,it)}.toSet()
-            val old=documentTags.findAllBySettingDocumentId(doc)
-            documentTags.deleteAll(old.filter {it.settingTagId !in wanted})
-            val existing=old.map {it.settingTagId}.toSet()
-            wanted.filter {it !in existing}.forEach {documentTags.save(SettingDocumentTagEntity(settingDocumentId=doc,settingTagId=it))}
-            if(l.sourceWorld!=null && !origins.existsById(doc)) {
-                val origin=settingVersionId(l.sourceWorld,s.id,s.versionId)
-                if(versions.existsById(origin)) origins.save(SettingOriginEntity(settingDocumentId=doc,sourceSettingVersionId=origin))
-            }
-        }
-        val docs=documents.findAllByWorldId(worldId).associateBy {it.id}
-        val oldDrafts=drafts.findAllBySettingDocumentIdInOrderByEditOrder(docs.keys).associateBy {it.settingDocumentId}
-        drafts.deleteAll(oldDrafts.values.filter {docs.getValue(it.settingDocumentId).logicalId !in state.drafts})
-        state.drafts.values.forEachIndexed {index,s ->
-            val doc=settingDocumentId(worldId,s.id);val d=oldDrafts[doc] ?: SettingDraftEntity(settingDocumentId=doc)
-            d.name=s.name;d.categoryId=s.category;d.content=s.content;d.fromEpisode=s.fromEpisode;d.toEpisode=s.toEpisode;d.visibilityStatus=s.visibility
-            d.knownBy=s.knownBy;d.tags=s.tags;d.evidence=s.evidence;d.editOrder=index;d.editRevision=state.revision;d.updatedAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
-            drafts.save(d)
-        }
-        val f=forks.findById(l.work.id).orElse(null)
-        if(f!=null) {
-            f.worldRevision=state.revision
-            val ref=references.findById(l.work.id).orElseThrow()
-            ref.referenceStatus=state.mode
-            if(state.mode=="independent" && ref.detachedAt==null) ref.detachedAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
-            state.sourceSnapshot.forEach {s ->
-                val doc=settingDocumentId(l.sourceWorld!!,s.id)
-                val key=ForkSourceSettingEntity.Key(l.work.id,doc)
-                if(!sourceSettings.existsById(key)) sourceSettings.save(ForkSourceSettingEntity(forkWorkId=l.work.id,settingDocumentId=doc,settingVersionId=settingVersionId(l.sourceWorld,s.id,s.versionId)))
-            }
-        }
-        em.flush()
     }
-
 }

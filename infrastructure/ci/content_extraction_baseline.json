@@ -11,7 +11,7 @@
     "db/migration/content/V8__validate_setting_visibility_range.sql": "a9adcbff41fb54709e99c1d541062296a8ede4b205251e8ee575d4e74a54d9aa",
     "db/migration/content/V9__episode_draft_revision_floor.sql": "acd0274dce6f9f5de7e63b4efe4c175a6fb425c3bffbafda373900a097ad9b0d",
     "db/migration/contentimage/V1__content_image.sql": "dff5d9d0983913a4fce88493c15f854cc3f2c73a7c4e16ce5b67f0c5199c50d4",
-    "db/migration/settingattachment/V1__setting_attachment.sql": "8e0a1b04ebd7e5e279ca2f49c9f037144c083b8bd43e8fe00c221b78affcef2e",
+    "db/migration/settingattachment/V1__setting_attachment.sql": "91cebb54d6d60b715b07fd0d2def0911c0fa9a862b3b131f49f278a56d4eb464",
     "db/migration/worldstudio/V1__independent_worldstudio.sql": "3f0689a58a02a3d7031526dee50619dbe7bdfd5029da03af10020a11d14e0a2a"
   },
   "controller_mappings": {

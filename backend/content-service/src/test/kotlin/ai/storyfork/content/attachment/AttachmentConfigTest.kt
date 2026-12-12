@@ -19,12 +19,15 @@ class AttachmentConfigTest {
     @Test fun `attachment pool is bounded managed and separate from content transaction`() {
         val url=System.getenv("TEST_ATTACHMENT_DATABASE_URL")
         lateinit var pool:HikariDataSource
-        SpringApplicationBuilder(ContentServiceApplication::class.java).run(
+        SpringApplicationBuilder(ContentServiceApplication::class.java, ai.storyfork.content.fixture.ContentTestConfig::class.java).run(
             "--server.port=0",
             "--DATABASE_URL=$url","--DATABASE_USER=content_test","--DATABASE_PASSWORD=",
             "--CONTENT_CORE_AUTH_TOKEN=content-test-service-credential-at-least-32",
+            "--WORLD_SERVICE_BASE_URL=http://127.0.0.1:9",
+            "--CONTENT_WORLD_SERVICE_TOKEN=content-world-test-service-token-32chars",
             "--app.setting-attachments.bucket=issue87-test","--app.setting-attachments.region=us-east-1",
             "--app.setting-attachments.endpoint=http://127.0.0.1:19087",
+            "--spring.task.scheduling.enabled=false",
         ).use { context ->
             val factory=context.getBean("&attachmentEntityManagerFactory",LocalContainerEntityManagerFactoryBean::class.java)
             pool=assertInstanceOf(HikariDataSource::class.java,factory.dataSource)

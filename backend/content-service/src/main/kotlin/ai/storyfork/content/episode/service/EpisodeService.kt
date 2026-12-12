@@ -15,6 +15,9 @@ import ai.storyfork.content.episode.domain.restrictedInherited
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.repository.*
 import ai.storyfork.content.episode_version.service.dto.*
+import ai.storyfork.content.worldclient.LegacyWorldClient
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.support.TransactionTemplate
 
 @Service
 @Transactional(transactionManager="contentTransactionManager")
@@ -30,6 +33,8 @@ class EpisodeService(
     private val forks: ai.storyfork.content.fork.repository.ForkRepository,
     private val checkpointEpisodes: CheckpointEpisodeRepository,
     private val publicationEvents: ai.storyfork.content.publication.repository.PublicationEventRepository,
+    private val legacyWorlds: LegacyWorldClient,
+    @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
 
     fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse {
@@ -89,12 +94,14 @@ class EpisodeService(
         works.findById(id).orElseThrow().revision++
         return readCurrent(id,number)
     }
-    /** 번호 변경은 실행하지 않고 현재 참조 기준의 후보 구간만 반환한다. */
+    /** 번호 변경은 실행하지 않고 현재 참조 기준의 후보 구간만 반환한다. World 참조는 TX 밖에서 묻는다. */
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun orderScope(id: String, owner: String, number: Int): EpisodeOrderScopeResponse {
         val source=read(id,owner,number)
         if(source.inherited) return EpisodeOrderScopeResponse(number,emptyList(),listOf("원작 기준 회차의 순서는 변경할 수 없어요."))
-        val rows=episodes.findAllByWorkIdOrderBySequence(id)
-        val protected=rows.filter { !imagesAbsent(id,it.sequence) || episodes.referenceCount(it.id)>0 }.map {it.sequence}.toSet()
+        val rows=contentTx.execute { episodes.findAllByWorkIdOrderBySequence(id) }!!
+        val worldRefs=legacyWorlds.referencedEpisodes(rows.map { it.id })
+        val protected=rows.filter { !imagesAbsent(id,it.sequence) || episodes.referenceCount(it.id)>0 || it.id in worldRefs }.map {it.sequence}.toSet()
         val candidates=ai.storyfork.content.episode.domain.EpisodeMutationPolicy.candidates(number,list(id,owner).items.map {it.number},protected)
         return EpisodeOrderScopeResponse(number,candidates,listOf("이미지 참조 또는 참조 확인 불가·저장 버전·설정 공개 범위·AI·Fork 참조를 넘는 이동 제한", "후보 조회만 제공하며 실제 순서 변경과 최종 정책은 미확정입니다."))
     }
@@ -112,22 +119,34 @@ class EpisodeService(
         works.findById(id).orElseThrow().revision++
         em.flush()
     }
+    @Transactional(transactionManager = "contentTransactionManager", propagation = Propagation.NEVER)
     fun deleteEpisode(id: String, owner: String, number: Int, revision: Int) {
-        access.own(id,owner)
-        access.requireEpisodeWritable(id,number)
-        val before=readCurrent(id,number)
-        checkContent(!before.inherited,403,"원작 기준 회차는 삭제할 수 없어요.")
-        checkContent(before.draft.revision==revision,409,"회차가 변경됐어요. 다시 불러와 주세요.")
-        val e=episodes.findByWorkIdAndSequence(id,number) ?: missing()
-        val following=list(id,owner).items.any {it.number>number}
-        checkContent(ai.storyfork.content.episode.domain.EpisodeMutationPolicy.canDelete(before.inherited,!imagesAbsent(id,number) || episodes.referenceCount(e.id)>0,following),409,"마지막 회차만 삭제할 수 있어요. 저장 버전·발행본·이미지가 있거나 설정 공개 범위·AI·Fork가 참조하는 회차는 삭제할 수 없어요.")
-        val work=works.findById(id).orElseThrow()
-        val currentRevision=maxOf(work.revision,revision)
-        checkContent(currentRevision<Int.MAX_VALUE,409,"편집 번호 한도에 도달했어요.")
-        e.deletedAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
-        work.revision=currentRevision+1
-        work.deletedEpisodeRevision=work.revision
-        em.flush()
+        val episodeId=contentTx.execute {
+            access.own(id,owner)
+            access.requireEpisodeWritable(id,number)
+            val before=readCurrent(id,number)
+            checkContent(!before.inherited,403,"원작 기준 회차는 삭제할 수 없어요.")
+            checkContent(before.draft.revision==revision,409,"회차가 변경됐어요. 다시 불러와 주세요.")
+            (episodes.findByWorkIdAndSequence(id,number) ?: missing()).id
+        }!!
+        val settingRef=episodeId in legacyWorlds.referencedEpisodes(listOf(episodeId))
+        contentTx.executeWithoutResult {
+            access.own(id,owner)
+            access.requireEpisodeWritable(id,number)
+            val before=readCurrent(id,number)
+            checkContent(!before.inherited,403,"원작 기준 회차는 삭제할 수 없어요.")
+            checkContent(before.draft.revision==revision,409,"회차가 변경됐어요. 다시 불러와 주세요.")
+            val e=episodes.findByWorkIdAndSequence(id,number) ?: missing()
+            val following=list(id,owner).items.any {it.number>number}
+            checkContent(ai.storyfork.content.episode.domain.EpisodeMutationPolicy.canDelete(before.inherited,!imagesAbsent(id,number) || episodes.referenceCount(e.id)>0 || settingRef,following),409,"마지막 회차만 삭제할 수 있어요. 저장 버전·발행본·이미지가 있거나 설정 공개 범위·AI·Fork가 참조하는 회차는 삭제할 수 없어요.")
+            val work=works.findById(id).orElseThrow()
+            val currentRevision=maxOf(work.revision,revision)
+            checkContent(currentRevision<Int.MAX_VALUE,409,"편집 번호 한도에 도달했어요.")
+            e.deletedAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+            work.revision=currentRevision+1
+            work.deletedEpisodeRevision=work.revision
+            em.flush()
+        }
     }
     /** 원고 저장·복원·발행에서 동일한 이미지 참조 권한을 확인한다. 첨부 비활성 시 참조는 거부한다. */
     fun requireImageReferences(work: String, number: Int, body: String) {

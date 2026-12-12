@@ -64,7 +64,7 @@ class SampleSeedMigrationCallbackTest {
         `when`(results.getBoolean(1)).thenReturn(true)
         callback.handle(Event.BEFORE_EACH_MIGRATE, context)
         callback.handle(Event.AFTER_EACH_MIGRATE, context)
-        verify(statement).execute("LOCK TABLE work, world IN SHARE ROW EXCLUSIVE MODE")
+        verify(statement).execute("LOCK TABLE work IN SHARE ROW EXCLUSIVE MODE")
         verify(statement).execute(contains("sample_world_reservation"))
         verify(reserved, times(11)).executeUpdate()
         verify(connection, never()).prepareStatement(contains("worldstudio"))

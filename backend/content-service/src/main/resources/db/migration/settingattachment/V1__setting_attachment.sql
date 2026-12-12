@@ -1,6 +1,6 @@
 CREATE TABLE setting_attachment (
     id varchar(36) PRIMARY KEY,
-    setting_document_id varchar(36) NOT NULL REFERENCES setting_document(id),
+    setting_document_id varchar(36) NOT NULL,
     object_key varchar(200) NOT NULL UNIQUE,
     filename varchar(120) NOT NULL,
     media_type varchar(100) NOT NULL,

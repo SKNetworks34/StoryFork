@@ -90,9 +90,9 @@ class ContentPostgresTest {
         assertEquals("사용자의 새 원고",service.read(w.id,"author").draft!!.body)
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM ai_job j JOIN ai_model_call c ON c.job_id=j.id WHERE j.work_id=? AND j.status='failed' AND j.failure_reason='STALE_CONTEXT' AND c.status='completed' AND c.input_tokens=4",Int::class.java,w.id))
     }
-    private fun setting(id: String,name: String,content: String,public: Boolean = true,at: Int = 1,sid: String = "new"): WorldView {
+    private fun setting(id: String,name: String,content: String,public: Boolean = true,at: Int = 1,sid: String = "new",to: Int? = null): WorldView {
         val w=service.world(id,"author")
-        val saved=service.saveSetting(id,sid,"author",SettingRequest(w.revision,Setting(name=name,content=content,visibility=if(public) "public" else "private",fromEpisode=at,knownBy=listOf("*")),w.sourceToken))
+        val saved=service.saveSetting(id,sid,"author",SettingRequest(w.revision,Setting(name=name,content=content,visibility=if(public) "public" else "private",fromEpisode=at,toEpisode=to,knownBy=listOf("*")),w.sourceToken))
         return service.commitSetting(id,saved.draft!!.id,"author",saved.revision)
     }
     @Test fun `postgres protects owners versions and publication`() {
@@ -107,26 +107,29 @@ class ContentPostgresTest {
         assertEquals(1,service.history(w.id,"author").versions.size)
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM work_rights_declaration WHERE work_id=? AND response='confirmed'",Int::class.java,w.id))
     }
+    // World는 FakeLegacyWorldClient(World 규칙 대역). 실DB World 흐름은 world-service LegacyWorldForkPostgresTest.
+    // "범위"는 1~3화라 1화 기준 Fork(1·2화)에 없는 회차를 가리킨다: 분리 때 Content가 3화 행을 확보해야 한다(N2).
     @Test fun `fork follows detaches and applies only selected source corrections`() {
         val w=create(); val world=setting(w.id,"규칙","처음")
-        setting(w.id,"비밀","SECRET",false); setting(w.id,"미래","FUTURE",at=4)
+        setting(w.id,"비밀","SECRET",false); setting(w.id,"미래","FUTURE",at=4); setting(w.id,"범위","1~3화",to=3)
         val d=service.edit(w.id,"author",DraftRequest("1화","공개 원고",0))
         service.publish(w.id,"author",PublishRequest(d.revision,true,true,true,service.history(w.id,"author").versions.last().id))
         val fork=service.fork(w.id,"reader",ForkRequest(1,"분기"))
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM fork WHERE work_id=? AND confirmed_policy_history_id IS NOT NULL AND conditions_confirmed_at IS NOT NULL",Int::class.java,fork.id))
-        assertEquals(1,service.world(fork.id,"reader").settings.size)
+        assertEquals(listOf("규칙","범위"),service.world(fork.id,"reader").settings.map {it.name}.sorted())
         val sid=world.settings.first().id
         setting(w.id,"규칙","정정 A",sid=sid)
         var f=service.world(fork.id,"reader")
-        assertEquals("정정 A",f.settings.single().content)
-        f=service.saveSetting(fork.id,sid,"reader",SettingRequest(f.revision,f.settings.single().copy(content="독립"),f.sourceToken))
+        assertEquals("정정 A",f.settings.single {it.id==sid}.content)
+        f=service.saveSetting(fork.id,sid,"reader",SettingRequest(f.revision,f.settings.single {it.id==sid}.copy(content="독립"),f.sourceToken))
         f=service.commitSetting(fork.id,sid,"reader",f.revision)
         assertEquals("independent",f.mode)
         setting(w.id,"규칙","정정 B",sid=sid)
-        f=service.world(fork.id,"reader"); assertEquals("독립",f.settings.single().content)
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM episode WHERE work_id=?",Int::class.java,fork.id))
+        f=service.world(fork.id,"reader"); assertEquals("독립",f.settings.single {it.id==sid}.content)
         f=service.change(fork.id,"reader",ChangeRequest(f.revision,f.changes.single().id,"reject"))
         f=service.change(fork.id,"reader",ChangeRequest(f.revision,f.changes.single().id,"apply"))
-        assertEquals("정정 B",f.settings.single().content)
+        assertEquals("정정 B",f.settings.single {it.id==sid}.content)
         assertEquals(409,assertThrows(ContentFailure::class.java) { service.change(fork.id,"reader",ChangeRequest(f.revision,f.changes.single().id,"reject")) }.status)
         assertEquals(1,f.basis!!.episode)
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM fork_change_decision d JOIN fork_source_change c ON c.id=d.source_change_id WHERE c.fork_work_id=?",Int::class.java,fork.id))
@@ -185,79 +188,6 @@ class ContentPostgresTest {
         assertEquals(result.id,jdbc.queryForObject("SELECT v.content_version_id FROM proposal_episode_change c JOIN proposal_application a ON a.id=c.application_id JOIN proposal_decision d ON d.id=a.decision_id JOIN episode_version v ON v.id=c.result_version_id WHERE d.proposal_id=?",String::class.java,proposal.id))
         service.policy(work.id,"author",PolicyRequest(service.read(work.id,"author").draft!!.revision,true,true))
         assertEquals(3,jdbc.queryForObject("SELECT e.sequence FROM ai_input_snapshot i JOIN episode e ON e.id=i.episode_id WHERE i.job_id=?",Int::class.java,proposal.id))
-    }
-
-    @Test fun `visibility range rejects another work and reversed episode boundaries`() {
-        val a=create();val b=create()
-        service.createEpisode(a.id,"author",CreateWorkRequest("2화"))
-        setting(a.id,"범위","내용")
-        val policy=jdbc.queryForObject("SELECT h.id FROM setting_visibility_history h JOIN setting_document d ON d.id=h.setting_document_id JOIN work_current w ON w.world_id=d.world_id WHERE w.id=?",String::class.java,a.id)!!
-        fun episode(work:String,number:Int)=jdbc.queryForObject("SELECT id FROM episode WHERE work_id=? AND sequence=?",String::class.java,work,number)!!
-        for((start,end) in listOf(episode(a.id,1) to episode(b.id,1),episode(a.id,2) to episode(a.id,1))) {
-            assertThrows(org.springframework.dao.DataIntegrityViolationException::class.java) {
-                jdbc.update("INSERT INTO setting_visibility_range VALUES (?,?,?,?,?)",contentId(),policy,start,end,"public")
-            }
-        }
-    }
-
-    @Test fun `a visibility range for another work is not used in this works context`() {
-        val a=create();val b=create()
-        setting(a.id,"비공개 규칙","원작 비밀",false)
-        val policy=jdbc.queryForObject("SELECT h.id FROM setting_visibility_history h JOIN setting_document d ON d.id=h.setting_document_id JOIN work_current w ON w.world_id=d.world_id WHERE w.id=?",String::class.java,a.id)!!
-        val other=jdbc.queryForObject("SELECT id FROM episode WHERE work_id=? AND sequence=1",String::class.java,b.id)!!
-        jdbc.update("INSERT INTO setting_visibility_range VALUES (?,?,?,?,?)",contentId(),policy,other,null,"public")
-        assertEquals(1,service.world(a.id,"author").history.size)
-        assertEquals("private",service.world(a.id,"author").settings.single().visibility)
-    }
-
-    private fun foreignOnlyRange(work: String,sid: String,other: String,defaultVisibility: String) {
-        val policy=jdbc.queryForObject("""SELECT v.visibility_history_id FROM setting_version v JOIN setting_document d ON d.id=v.setting_document_id
-            JOIN work_current w ON w.world_id=d.world_id WHERE w.id=? AND d.logical_id=? ORDER BY v.revision_no DESC LIMIT 1""",String::class.java,work,sid)!!
-        jdbc.update("UPDATE setting_visibility_history SET default_visibility=? WHERE id=?",defaultVisibility,policy)
-        assertEquals(1,jdbc.update("""UPDATE setting_visibility_range SET start_episode_id=(SELECT id FROM episode WHERE work_id=? AND sequence=1),
-            end_episode_id=NULL,visibility=? WHERE visibility_history_id=?""",other,if(defaultVisibility=="private") "public" else "private",policy))
-    }
-
-    @Test fun `foreign only range preserves latest private setting and cannot revive older public content`() {
-        val a=create();val b=create()
-        val sid=setting(a.id,"규칙","이전 공개 내용").settings.single().id
-        val d=service.edit(a.id,"author",DraftRequest("1화","발행 원고",0))
-        service.publish(a.id,"author",PublishRequest(d.revision,true,true,true,service.history(a.id,"author").versions.last().id))
-        val latest=setting(a.id,"규칙","현재 비공개 내용",false,sid=sid).settings.single()
-        foreignOnlyRange(a.id,sid,b.id,"private")
-
-        val world=service.world(a.id,"author")
-        assertEquals(2,world.history.size)
-        assertEquals(latest.versionId,world.settings.single().versionId)
-        assertEquals("private",world.settings.single().visibility)
-        assertTrue(service.readContext(a.id,null,1,"","").settings.isEmpty())
-        val fork=service.fork(a.id,"private-range-reader",ForkRequest(1,"비공개 설정 제외"))
-        assertTrue(service.world(fork.id,"private-range-reader").settings.isEmpty())
-        assertTrue(service.world(fork.id,"private-range-reader").basis!!.settings.isEmpty())
-    }
-
-    @Test fun `foreign only range retains default public setting in fork basis and source snapshot`() {
-        val a=create();val b=create()
-        val original=setting(a.id,"규칙","기본 공개 설정").settings.single()
-        val d=service.edit(a.id,"author",DraftRequest("1화","발행 원고",0))
-        service.publish(a.id,"author",PublishRequest(d.revision,true,true,true,service.history(a.id,"author").versions.last().id))
-        foreignOnlyRange(a.id,original.id,b.id,"public")
-
-        val fork=service.fork(a.id,"public-range-reader",ForkRequest(1,"기본 정책 승계"))
-        var world=service.world(fork.id,"public-range-reader")
-        val basis=world.basis!!
-        assertEquals(original.versionId,basis.settings.single().versionId)
-        assertEquals("public",basis.settings.single().visibility)
-        assertEquals(original.versionId,world.settings.single().versionId)
-        world=service.saveSetting(fork.id,original.id,"public-range-reader",SettingRequest(world.revision,world.settings.single().copy(content="독립 수정"),world.sourceToken))
-        world=service.commitSetting(fork.id,original.id,"public-range-reader",world.revision)
-        assertEquals("independent",world.mode)
-        assertEquals("독립 수정",world.settings.single().content)
-        val restored=service.world(fork.id,"public-range-reader")
-        assertEquals(original.versionId,restored.basis!!.settings.single().versionId)
-        assertEquals(original.versionId,jdbc.queryForObject("SELECT v.content_version_id FROM fork_source_setting s JOIN setting_version v ON v.id=s.setting_version_id WHERE s.fork_work_id=?",String::class.java,fork.id))
-        assertEquals("public",jdbc.queryForObject("SELECT h.default_visibility FROM fork_source_setting s JOIN setting_version v ON v.id=s.setting_version_id JOIN setting_visibility_history h ON h.id=v.visibility_history_id WHERE s.fork_work_id=?",String::class.java,fork.id))
-        assertTrue(world.changes.isEmpty())
     }
 
 }
