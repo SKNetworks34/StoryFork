@@ -120,12 +120,6 @@ class HttpLegacyWorldClient(private val client: RestClient) : LegacyWorldClient 
                 .retrieve().body(ExistsBody::class.java)!!.exists
         }
 
-    override fun hasSettings(worldId: String): Boolean =
-        callWorld {
-            client.get().uri("/internal/v1/content-port/worlds/{worldId}/has-settings", worldId)
-                .retrieve().body(ExistsBody::class.java)!!.exists
-        }
-
     override fun referencesEpisode(episodeId: String): Boolean =
         callWorld {
             client.get().uri("/internal/v1/content-port/episodes/{episodeId}/visibility-references", episodeId)

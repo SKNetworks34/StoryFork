@@ -115,7 +115,6 @@ class FakeLegacyWorldClient : LegacyWorldClient {
     override fun hasDocument(worldId: String, logicalId: String): Boolean =
         settings[worldId].orEmpty().any { it.id == logicalId }
 
-    override fun hasSettings(worldId: String): Boolean = settings[worldId].orEmpty().isNotEmpty()
 
     override fun referencesEpisode(episodeId: String): Boolean = episodeId in episodeRefs
 

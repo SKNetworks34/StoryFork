@@ -96,8 +96,6 @@ class WorldService(
     fun hasDocument(worldId: String, logicalId: String): Boolean =
         documents.existsById(settingDocumentId(worldId, logicalId))
 
-    fun hasSettings(worldId: String): Boolean = documents.existsByWorldId(worldId)
-
     fun referencesEpisode(episodeId: String): Boolean = ranges.countByEpisodeId(episodeId) > 0
 
     fun storageItems(owner: String, worldIds: Collection<String> = emptyList()): List<StorageItem> =
