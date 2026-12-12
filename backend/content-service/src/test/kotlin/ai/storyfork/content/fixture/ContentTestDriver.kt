@@ -77,7 +77,7 @@ class ContentTestConfig {
         org.mockito.Mockito.mock(ai.storyfork.content.worldclient.ManuscriptBuildClient::class.java)
 
     /** 브로커 없는 CI에서 outbox 스케줄이 AMQP 접속으로 막히지 않게 한다. */
-    @Bean
+    @Bean(name = ["rabbitTemplate", "amqpTemplate"])
     @org.springframework.context.annotation.Primary
     fun testAmqpTemplate(): org.springframework.amqp.core.AmqpTemplate =
         org.mockito.Mockito.mock(org.springframework.amqp.core.AmqpTemplate::class.java)

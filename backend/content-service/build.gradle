@@ -102,6 +102,8 @@ tasks.register('integrationTest', Test) {
     // outbox·원고 색인 스케줄이 브로커/AI 접속으로 테스트를 막지 않게 한다.
     systemProperty 'spring.task.scheduling.enabled', 'false'
     systemProperty 'spring.main.allow-bean-definition-overriding', 'true'
+    systemProperty 'spring.rabbitmq.connection-timeout', '1s'
+    systemProperty 'spring.autoconfigure.exclude', 'org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     include integrationTestClasses

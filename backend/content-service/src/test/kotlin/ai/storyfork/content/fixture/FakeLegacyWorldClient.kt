@@ -40,6 +40,9 @@ class FakeLegacyWorldClient : LegacyWorldClient {
     override fun read(ctx: LegacyWorldContext): WorldResponse = emptyWorld(ctx)
 
     override fun publicRead(ctx: LegacyWorldContext, episode: Int): ReadingWorldResponse {
+        if (episode <= 0 || !ctx.readerEpisodeOk) {
+            throw ai.storyfork.content._common.exception.ContentFailure(404, "공개된 회차를 찾을 수 없어요.")
+        }
         val docs = selectSettings(settings[ctx.workId].orEmpty().map { it.toDomain() }, episode, public = true).map { s ->
             ReadingDocumentResponse(
                 s.id, s.versionId, s.category, s.name, s.content,
