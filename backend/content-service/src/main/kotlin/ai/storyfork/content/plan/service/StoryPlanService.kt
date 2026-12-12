@@ -34,7 +34,7 @@ class StoryPlanService(
         access.own(workId, owner)
         return response(active(workId, id))
     }
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun create(workId: String, owner: String, data: StoryPlanRequest): StoryPlanResponse {
         val settings=if(data.characterIds.isNotEmpty() || data.placeIds.isNotEmpty()) world.read(workId, owner).settings else emptyList()
         return contentTx.execute {
@@ -48,7 +48,7 @@ class StoryPlanService(
             response(row)
         }!!
     }
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun update(workId: String, owner: String, id: String, data: StoryPlanRequest): StoryPlanResponse {
         val settings=if(data.characterIds.isNotEmpty() || data.placeIds.isNotEmpty()) world.read(workId, owner).settings else emptyList()
         return contentTx.execute {

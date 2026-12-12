@@ -26,7 +26,7 @@ class ContextService(
 ) {
 
     /** World 설정 읽기는 잠금·TX 밖에서. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun read(id: String,owner: String?,request: ContextRequest): StoryContextResponse {
         val basis=request.episode ?: throw ContentFailure(422,"기준 회차를 선택해 주세요.")
         val query=request.query.take(2000)

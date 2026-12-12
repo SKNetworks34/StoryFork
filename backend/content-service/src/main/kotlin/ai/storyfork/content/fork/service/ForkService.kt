@@ -49,7 +49,7 @@ class ForkService(
 ) {
 
     /** World 읽기(잠금 밖) → Content 커밋. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun create(id: String,owner: String,data: ForkRequest): WorkResponse {
         val (original, published) = contentTx.execute {
             access.lockScope(id)
@@ -90,7 +90,7 @@ class ForkService(
     }
 
     /** World 쓰기 먼저 → Content 효과 커밋(방식 a). 재시도는 World 멱등·Content 결정 행으로 수렴. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun decideChange(id: String,owner: String,data: ChangeRequest): WorldResponse {
         val prepared=contentTx.execute {
             val w=access.own(id,owner)

@@ -37,12 +37,12 @@ class EpisodeVersionService(
             .sortedWith(compareBy<EpisodeVersionEntity> {it.createdAt}.thenBy {it.revisionNo})
             .map {VersionResponse(it.contentVersionId,it.title,it.content,it.revisionNo,numbers.getValue(it.episodeId).sequence,it.createdAt.toString(),it.authorNote)})
     }
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun save(id: String,owner: String,number: Int,data: DraftRequest): EpisodeResponse {
         saveWithVersion(id, owner, number, data)
         return episodeService.read(id, owner, number)
     }
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun saveWithVersion(id: String, owner: String, number: Int, data: DraftRequest): VersionResponse {
         val changed=contentTx.execute {
             access.own(id, owner)
@@ -52,7 +52,7 @@ class EpisodeVersionService(
         return saveVersion(id, owner, number, changed.draft)
     }
     /** 자율 연재 실행 자신의 저장이다(AI 집필 잠금을 건너뛴다). SerialService만 부르고 공개 API는 [saveWithVersion]만 쓴다. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun saveWithVersionForSerial(id: String, owner: String, number: Int, data: DraftRequest): VersionResponse {
         val changed=contentTx.execute {
             access.own(id, owner)
@@ -60,7 +60,7 @@ class EpisodeVersionService(
         }!!
         return saveVersion(id, owner, number, changed.draft)
     }
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun restore(id: String,owner: String,number: Int,data: RevertRequest): EpisodeResponse {
         val changed=contentTx.execute {
             access.own(id,owner)
@@ -75,7 +75,7 @@ class EpisodeVersionService(
         return episodeService.read(id,owner,number)
     }
     /** 기존 작품 단위 작성 API: revision은 작품 기준이며 회차 API와 혼동하지 않는다. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.SUPPORTS)
     fun saveCurrent(id: String,owner: String,data: DraftRequest): SavedEpisodeVersionResult {
         val prepared=contentTx.execute {
             val w=access.own(id,owner)
@@ -92,7 +92,8 @@ class EpisodeVersionService(
         return SavedEpisodeVersionResult(prepared.second,version)
     }
     private fun saveVersion(id: String,owner: String,number: Int,draft: DraftResponse,restoredFrom: String? = null): VersionResponse {
-        // World snapshot은 호출부 TX 밖에서(저장 진입점이 NOT_SUPPORTED이거나 이 경로만 분리).
+        // 저장 진입점은 SUPPORTS다: 단독 호출이면 World snapshot이 TX 밖이고, 호출부 TX(수정 제안 승인·원고 가져오기·연재)가 있으면 그 TX에 참여한다.
+        // NOT_SUPPORTED로 호출부 TX를 멈추면 그 TX가 쥔 작품 잠금을 새 TX가 기다려 교착한다.
         val snapshot=world.snapshot(id,owner,number)
         return contentTx.execute {
             val e=episodes.findByWorkIdAndSequence(id,number) ?: throw ContentFailure(404,"회차를 찾을 수 없어요.")
