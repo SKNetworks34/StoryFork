@@ -52,7 +52,10 @@ services:
   ai-worker:
     init: true
     command: [celery, -A, app.preprocessing.worker, worker, -Q, preprocessing, "--concurrency=${AI_PREPROCESSING_CONCURRENCY:-3}", --loglevel=INFO]
-    environment: *ai-environment
+    environment:
+      <<: *ai-environment
+      # 전처리 콜백만 World로 보낸다(Retrieval·MCP는 ai-service의 content-service:8081 그대로).
+      CONTENT_SERVICE_BASE_URL: http://world-service:8083
 
   # 작업 Celery 워커(회귀 평가·운영 정기 작업, 계약 operations-funnel-credit-contract §4). ai-service와 같은 이미지·환경으로 jobs 큐의 작업을
   # AI_JOBS_CONCURRENCY(기본 4)개까지 동시에 실행한다. 원고 전처리 워커(ai-worker)와 큐·동시성이 따로다.
@@ -137,6 +140,13 @@ services:
     depends_on:
       core-service:
         condition: service_healthy
+    # Bash는 JRE 이미지에 있다. Content Flyway가 끝난 뒤에야 healthy가 된다.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
     environment:
       SERVER_ADDRESS: 0.0.0.0
       # 관계 정본. local·dev는 neo4j 컨테이너로 고정한다.
@@ -146,6 +156,10 @@ services:
       NEO4J_DATABASE: ${NEO4J_DATABASE:-neo4j}
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:-}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:-}
+      # World → Content 내부 포트. 비어 있으면 World 호출을 거절한다.
+      WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:-}
+      CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:-}
+      WORLD_SERVICE_BASE_URL: http://world-service:8083
       CORE_AUTH_BASE_URL: http://core-service:8080
       CORE_AUTH_CONNECT_TIMEOUT: ${CORE_AUTH_CONNECT_TIMEOUT:-1s}
       CORE_AUTH_READ_TIMEOUT: ${CORE_AUTH_READ_TIMEOUT:-3s}
@@ -159,8 +173,6 @@ services:
       SERIAL_SUMMARY_CREDIT_LIMIT: ${SERIAL_SUMMARY_CREDIT_LIMIT:-5}
       SERIAL_EPISODE_CREDIT_LIMIT: ${SERIAL_EPISODE_CREDIT_LIMIT:-1000}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
-      # 원고 기반 최초 세계관 구축(app.manuscript-build.enabled, Spring 완화 바인딩 이름). 실모델 4화 실측 뒤 시연용으로 켠다.
-      APP_MANUSCRIPTBUILD_ENABLED: ${APP_MANUSCRIPTBUILD_ENABLED:-true}
       # 알림 사건 발행(outbox → storyfork.events). Core와 같은 rabbitmq 컨테이너·자격을 쓴다.
       CORE_RABBITMQ_HOST: ${CORE_RABBITMQ_HOST:-rabbitmq}
       CORE_RABBITMQ_PORT: ${CORE_RABBITMQ_PORT:-5672}
@@ -182,6 +194,7 @@ services:
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:-}
       OPERATIONS_CORE_BASE_URL: http://core-service:8080
       OPERATIONS_CONTENT_BASE_URL: http://content-service:8081
+      OPERATIONS_WORLD_BASE_URL: http://world-service:8083
       # 대시보드·LLMOps 중계(DEC-55). Langfuse는 컨테이너 내부 주소로, AI와 같은 프로젝트 API 키로만 부른다(화면 링크 없음).
       OPERATIONS_LANGFUSE_BASE_URL: http://langfuse-web:3000
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
@@ -205,14 +218,43 @@ services:
     depends_on:
       core-service:
         condition: service_healthy
+      content-service:
+        condition: service_healthy
     environment:
       SERVER_ADDRESS: 0.0.0.0
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_USER: ${DATABASE_USER:-}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
+      NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
+      NEO4J_DATABASE: ${NEO4J_DATABASE:-neo4j}
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:-}
+      CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:-}
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:-}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
       CORE_AUTH_BASE_URL: http://core-service:8080
       CORE_AUTH_CONNECT_TIMEOUT: ${CORE_AUTH_CONNECT_TIMEOUT:-1s}
       CORE_AUTH_READ_TIMEOUT: ${CORE_AUTH_READ_TIMEOUT:-3s}
+      CONTENT_SERVICE_BASE_URL: http://content-service:8081
+      AI_SERVICE_BASE_URL: http://ai-service:8000
+      # 원고 기반 최초 세계관 구축 — 원고 구축은 world-service 소유(app.manuscript-build.enabled, Spring 완화 바인딩 이름). 실모델 4화 실측 뒤 시연용으로 켠다.
+      APP_MANUSCRIPTBUILD_ENABLED: ${APP_MANUSCRIPTBUILD_ENABLED:-true}
+      AI_SERVICE_CONNECT_TIMEOUT: ${AI_SERVICE_CONNECT_TIMEOUT:-1s}
+      AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-12s}
+      ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
+      ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}
+      ATTACHMENT_S3_ENDPOINT: ${ATTACHMENT_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     expose:
       - "8083"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
 
   web:
     init: true

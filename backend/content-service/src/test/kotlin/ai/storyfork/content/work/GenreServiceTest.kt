@@ -47,7 +47,7 @@ class GenreServiceTest {
     @Test fun `the operator list shows every genre with usage counts from one query each`() {
         table(row(1, "판타지", featured = true, emoji = "✨"), row(2, "숨김", active = false), row(3, "신규"))
         `when`(workGenres.workCounts()).thenReturn(listOf(arrayOf<Any>("genre-01", 5L), arrayOf<Any>("genre-02", 1L)))
-        `when`(worlds.worldCounts()).thenReturn(listOf(arrayOf<Any>("genre-01", 2L)))
+        `when`(worlds.worldCounts()).thenReturn(mapOf("genre-01" to 2))
         assertEquals(listOf(
             GenreResponse("genre-01", "판타지", "✨", true, true, 1, 5, 2),
             GenreResponse("genre-02", "숨김", null, false, false, 2, 1, 0),

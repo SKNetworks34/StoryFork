@@ -37,7 +37,8 @@ class OperationsClientsIntegrationTest {
     private fun content(): Pair<ContentClient, MockRestServiceServer> {
         val builder = operationsRestClient("http://content.test", token, mapper)
         val server = MockRestServiceServer.bindTo(builder).build()
-        return ContentClient(builder.build()) to server
+        val http = builder.build()
+        return ContentClient(http, http) to server
     }
 
     private fun status(call: () -> Unit): Int = assertThrows(ResponseStatusException::class.java) { call() }.statusCode.value()

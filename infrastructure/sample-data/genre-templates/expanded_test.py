@@ -13,8 +13,8 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 REVIEW = ROOT / 'infrastructure/sample-data/genre-templates/review'
-OUTPUT = ROOT / 'backend/content-service/src/main/resources/sample-worlds-expanded'
-BASE = ROOT / 'backend/content-service/src/main/resources/genre-templates.json'
+OUTPUT = ROOT / 'backend/world-service/src/main/resources/sample-worlds-expanded'
+BASE = ROOT / 'backend/world-service/src/main/resources/genre-templates.json'
 RELATIONS = ROOT / 'infrastructure/sample-data/genre-templates/expanded-relations'
 
 
