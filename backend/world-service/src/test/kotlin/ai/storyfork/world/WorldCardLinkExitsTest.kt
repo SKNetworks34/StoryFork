@@ -113,18 +113,20 @@ class WorldCardLinkExitsTest {
         assertEquals("보이는", detail.cards.single().title)
         val detailBody = detail.relationships.joinToString { it.body }
         assertFalse(detailBody.contains(hidden.cardId.toString()), detailBody)
-        assertTrue(detailBody.contains(linkToShown) || detailBody.contains("동료"), detailBody)
+        assertTrue(detailBody.contains(linkToShown), detailBody)
         assertTrue(detailBody.contains("비밀"), detailBody)
 
         val wiki = publicWorlds.readerCards("work", worldId, 1)
         assertEquals(setOf("보이는"), wiki.cards.map { it.title }.toSet())
         val wikiBody = wiki.relationships.joinToString { it.body }
         assertFalse(wikiBody.contains(hidden.cardId.toString()), wikiBody)
-        assertTrue(wikiBody.contains("비밀") || wikiBody.contains(linkToShown) || wikiBody.contains("동료"), wikiBody)
+        assertTrue(wikiBody.contains(linkToShown), wikiBody)
 
         val inherited = publicWorlds.inheritedWorld("fork", worldId, 1)
         assertEquals(setOf("보이는"), inherited.cards.map { it.title }.toSet())
+        // Fork 이어받기는 관계 본문을 비운다. 숨은 UUID만 없는지 본다.
         val inheritedBody = inherited.relationships.joinToString { it.body }
         assertFalse(inheritedBody.contains(hidden.cardId.toString()), inheritedBody)
+        assertFalse(inherited.cards.joinToString { it.body } .contains(hidden.cardId.toString()))
     }
 }

@@ -93,6 +93,15 @@ class WorldStudioServiceTest {
         verify(drafts,times(1)).saveAndFlush(any())
         verify(states,times(1)).saveAndFlush(argThat { it.worldId==world && it.creationHash==marker })
     }
+    @Test fun `ensureSampleReservation converges when a concurrent insert collides`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64)
+        `when`(worlds.findById(world)).thenReturn(Optional.empty(),Optional.of(StudioWorld(world,actor)))
+        `when`(worlds.saveAndFlush(any())).thenThrow(org.springframework.dao.DataIntegrityViolationException("duplicate"))
+        service.ensureSampleReservation(sample,input)
+        verify(drafts,never()).saveAndFlush(any())
+        verify(states,never()).saveAndFlush(any())
+    }
 
     @Test fun `manual sample takeover prevents another automatic edit`() {
         val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))

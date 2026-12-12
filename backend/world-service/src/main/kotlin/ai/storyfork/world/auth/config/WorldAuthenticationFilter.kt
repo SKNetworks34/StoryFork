@@ -28,7 +28,7 @@ fun operatorReading(): Boolean {
     val method = request.method
     if (method != "GET" && method != "HEAD") return false
     if (SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true) return true
-    val path = request.requestURI ?: return false
+    val path = request.requestURI?.removePrefix(request.contextPath.orEmpty()) ?: return false
     return path.startsWith("/internal/v1/content-port/") && request.getHeader(OPERATOR_READING_HEADER) == "true"
 }
 

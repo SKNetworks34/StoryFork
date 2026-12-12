@@ -45,7 +45,8 @@ class WorldCardLinkExitsTest {
     }
 
     @Test fun `every outsider exit leaves only the text of a link whose target is not a shown card, and keeps links to shown cards`() {
-        val scrubbed = "관계 비밀 과 [동료](card:$shownId)"
+        val linkToShown = "[동료](card:$shownId)"
+        val scrubbed = "관계 비밀 과 $linkToShown"
         val detail = PublicWorldResponse(
             worldId, "세계", "설명", null, "작가", "2026-11-11T01:02:03Z", 1, emptyList(),
             listOf(PublicWorldRelationshipResponse(UUID.randomUUID(), shownId, shownId, "동료", body = scrubbed)),
@@ -54,11 +55,16 @@ class WorldCardLinkExitsTest {
         `when`(publicWorlds.detail(worldId, true)).thenReturn(detail)
         val text = mcp("world_studio_public_read", mapOf("id" to worldId.toString()))
         assertFalse(text.contains(hiddenId.toString()), text)
-        assertTrue(text.contains(shownId.toString()) || text.contains("동료"), text)
+        assertTrue(text.contains(linkToShown), text)
 
-        val wiki = ReaderWorldCardsResponse("work", worldId, 1, emptyList(), emptyList())
+        val wiki = ReaderWorldCardsResponse(
+            "work", worldId, 1, emptyList(),
+            listOf(PublicWorldRelationshipResponse(UUID.randomUUID(), shownId, shownId, "동료", body = scrubbed)),
+        )
         `when`(workWorlds.readerCards("work", null)).thenReturn(wiki)
         assertSame(wiki, workWorlds.readerCards("work", null))
+        assertTrue(wiki.relationships.single().body.contains(linkToShown))
+        assertFalse(wiki.relationships.single().body.contains(hiddenId.toString()))
 
         val inherited = InheritedWorldResponse(
             "fork", worldId, 1, emptyList(),
@@ -66,6 +72,7 @@ class WorldCardLinkExitsTest {
         )
         `when`(workWorlds.inheritedWorld("fork", "owner", null)).thenReturn(inherited)
         assertSame(inherited, workWorlds.inheritedWorld("fork", "owner", null))
+        assertTrue(inherited.relationships.single().body.contains(linkToShown))
         assertFalse(inherited.relationships.single().body.contains(hiddenId.toString()))
     }
 }

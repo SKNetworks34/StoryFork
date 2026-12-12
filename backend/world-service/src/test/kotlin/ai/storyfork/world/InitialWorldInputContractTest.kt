@@ -91,7 +91,14 @@ class InitialWorldInputContractTest {
         val shared = input()
         val quote = evidence(fixture["output"]["candidates"][0]["evidence"][0])
         assertThrows<IllegalArgumentException> { shared.validateEvidence(quote.copy(sourceId = "card:${UUID.randomUUID()}:body")) }
-        assertThrows<IllegalArgumentException> { shared.validateEvidence(quote.copy(quote = "다른 원문")) }
+        // 원문과 UTF-16 길이가 같고 해시가 맞는 다른 인용문 → 지정 구간 원문 불일치로만 거절돼야 한다.
+        val altered = "가".repeat(quote.quote.length)
+        val alteredHash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(altered.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val mismatch = assertThrows<IllegalArgumentException> {
+            shared.validateEvidence(quote.copy(quote = altered, quoteHash = alteredHash))
+        }
+        assertTrue(mismatch.message!!.contains("원문"), mismatch.message)
         assertThrows<IllegalArgumentException> { shared.validateEvidence(quote.copy(quoteHash = "0".repeat(64))) }
         val emoji = shared.sources.single().text.indexOf("😀").toLong()
         assertTrue(emoji >= 0)

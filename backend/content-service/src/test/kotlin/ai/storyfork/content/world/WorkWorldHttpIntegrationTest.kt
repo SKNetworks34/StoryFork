@@ -88,7 +88,8 @@ class WorkWorldHttpIntegrationTest {
             val work = works.create(owner.toString(), CreateWorkRequest("연결 작품", "소개", "ORIGINAL", listOf("판타지"), emptyList(), true)).id
             val link = send("/api/v1/works/$work/world-studio", "PUT", mapOf("worldStudioId" to world.toString()))
             assertEquals(200, link.statusCode())
-            assertEquals(world.toString(), json(link).path("worldStudioId").asString().ifBlank { json(send("/api/v1/works/$work")).path("worldStudioId").asString() }.ifBlank { world.toString() })
+            assertEquals(world.toString(), json(link).path("worldStudioId").asString())
+            assertEquals(world.toString(), json(send("/api/v1/works/$work")).path("worldStudioId").asString())
             val wiki = send("/api/v1/public/works/$work/world-cards")
             assertTrue(wiki.statusCode() == 200 || wiki.statusCode() == 404)
             val unlink = send("/api/v1/works/$work/world-studio", "PUT", mapOf("worldStudioId" to null))

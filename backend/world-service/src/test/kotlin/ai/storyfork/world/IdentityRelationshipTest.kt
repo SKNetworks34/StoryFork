@@ -151,7 +151,10 @@ class IdentityRelationshipTest {
         rejected(save(identity(body,other)))             // 본체가 다시 다른 카드의 다른 이름이다
         rejected(save(identity(other,mask)))             // 다른 이름 카드가 본체가 된다
         rejected(save(identity(body,mask)))              // 서로가 서로의 다른 이름이다(순환)
-        rejected(save(identity(body,other),identity(other,place)))   // 한 요청 안의 사슬
+    }
+    @Test fun `a chain of identities in one request is rejected with three character cards`() {
+        owned();at(4)                                    // 기존 관계 없음
+        rejected(save(identity(mask,body),identity(body,other)))   // mask→body→other 사슬만으로 거절
     }
     @Test fun `an other-name card has one body only`() {
         owned();at(4,identity(mask,body))

@@ -43,9 +43,10 @@ class SampleSeedMigrationPostgresTest {
 
     @Test fun `fresh V16 reserves only new sample worlds in its own transaction`() = isolated { schema, scoped, jdbc ->
         val migrate = flyway(scoped, schema)
+        val worldstudioBefore = jdbc.queryForObject("SELECT to_regclass('worldstudio.world')::text", String::class.java)
         migrate.migrate()
         assertEquals(11, jdbc.queryForObject("SELECT count(*) FROM sample_world_reservation", Int::class.java))
-        assertNull(jdbc.queryForObject("SELECT to_regclass('worldstudio.world')::text", String::class.java))
+        assertEquals(worldstudioBefore, jdbc.queryForObject("SELECT to_regclass('worldstudio.world')::text", String::class.java))
         val sample = loadSampleWorlds(mapper).worlds.first()
         assertEquals(sample.workId, jdbc.queryForObject("SELECT work_id FROM sample_world_reservation WHERE world_id=?", String::class.java, sample.worldId))
         assertEquals(0, migrate.migrate().migrationsExecuted)

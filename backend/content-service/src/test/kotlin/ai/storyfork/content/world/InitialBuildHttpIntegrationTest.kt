@@ -12,6 +12,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
@@ -54,7 +55,7 @@ class InitialBuildHttpIntegrationTest {
                 HttpResponse.BodyHandlers.ofString(),
             )
             // 컨텍스트가 World 포트 대역과 함께 기동되는지 확인한다. 구축 E2E는 시스템 시나리오가 맡는다.
-            assertTrue(response.statusCode() in setOf(200, 401, 403, 404))
+            assertEquals(200, response.statusCode())
             assertTrue(ctx.containsBean("initialBuildTestBuilds") || ctx.getBean(ManuscriptBuildClient::class.java) != null)
         }
     }

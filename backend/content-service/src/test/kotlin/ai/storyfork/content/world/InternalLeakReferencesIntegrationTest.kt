@@ -10,6 +10,7 @@ import ai.storyfork.content.fixture.CsrfFixture
 import ai.storyfork.content.fixture.DraftRequest
 import ai.storyfork.content.fixture.ForkRequest
 import ai.storyfork.content.fixture.PublishRequest
+import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.CreateWorkRequest
 import ai.storyfork.content.worldclient.PublicWorldClient
@@ -19,7 +20,6 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.mockito.Mockito.mock
@@ -90,6 +90,9 @@ class InternalLeakReferencesIntegrationTest {
             val world = UUID.randomUUID()
             // 세계관 연결·숨김 카드는 World 포트 대역. Content는 제목만 합친다.
             `when`(publicWorlds.hiddenCardTitles(world, 2)).thenReturn(listOf("작가전용카드", "3화공개카드"))
+            // 원작에 같은 세계관을 미리 연결해 driver.fork가 임시 UUID로 바꾸지 않게 한다.
+            val workRows = ctx.getBean(WorkRepository::class.java)
+            workRows.findById(origin).get().also { it.worldStudioId = world; workRows.saveAndFlush(it) }
 
             // develop과 같이 1화는 작품 단위 발행(다음 회차 초안 생성), 2화는 회차 발행.
             val first = driver.edit(origin, owner.toString(), DraftRequest("1화", "본문", 0))
@@ -113,13 +116,14 @@ class InternalLeakReferencesIntegrationTest {
                 PublishRequest(saved2.draft.revision, true, true, true, saved2.versions.last().id),
             )
 
-            // Fork 생성은 세계관 연결이 필요하므로 driver가 임시 연결한다.
             val fork = driver.fork(origin, forker.toString(), ForkRequest(2, "분기", "요약")).id
             assertEquals(403, internal("/internal/v1/works/$fork/leak-references", wrongToken).statusCode())
             val ok = internal("/internal/v1/works/$fork/leak-references")
-            // World 포트 대역이 없으면 Content가 연결 세계관을 못 읽어 빈 목록일 수 있다 — 토큰·경로·본문 형태만 고정한다.
             assertEquals(200, ok.statusCode())
-            assertTrue(json(ok).has("originWorkId") || json(ok).has("hiddenCardTitles") || json(ok).isObject)
+            val body = json(ok)
+            assertEquals(origin, body.path("originWorkId").asString())
+            assertEquals(listOf("작가전용카드", "3화공개카드"), body.path("privateCardTitles").map { it.asString() })
+            assertEquals(emptyList<String>(), body.path("unpublishedEpisodeTitles").map { it.asString() })
         }
     }
 }
