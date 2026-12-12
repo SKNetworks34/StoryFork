@@ -148,7 +148,10 @@ class PreprocessingIntegrationTest {
         assertEquals("{}", jdbc.queryForObject("SELECT failed_episodes::text FROM preprocessing_job WHERE id=?", String::class.java, started.id))
         assertEquals(409, failure { service.start(id, owner) }.status, "진행 중인 작업이 있으면 새로 접수하지 않는다")
 
+        // World prep-snapshot이 있으면 Content progress는 거절한다(실행 결과는 World 경로).
+        snapshots += started.id
         assertEquals(409, failure { service.progress(started.id, PreprocessingProgressRequest("extracting", 0, 1, emptyList())) }.status)
+        snapshots.remove(started.id)
         markRunning(started.id)
         assertEquals("running", service.latest(id, owner).status)
         val failedProgress = service.progress(started.id, PreprocessingProgressRequest("extracting", 0, 1, listOf(1), "EXTRACTION_FAILED"))

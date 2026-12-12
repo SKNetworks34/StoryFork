@@ -65,8 +65,10 @@ class SettingAttachmentHttpTest {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     lateinit var storage: ai.storyfork.content.attachment.client.AttachmentStorageClient
     @org.junit.jupiter.api.BeforeEach fun privateBucket() {
+        @Suppress("UNCHECKED_CAST")
+        val anyOwner = org.mockito.ArgumentMatchers.any(java.util.UUID::class.java) as java.util.UUID
         org.mockito.Mockito.doReturn(emptyList<ai.storyfork.content.storage.service.dto.StorageItem>())
-            .`when`(worlds).storageItems(org.mockito.ArgumentMatchers.any(java.util.UUID::class.java))
+            .`when`(worlds).storageItems(anyOwner)
         try { s3.headBucket { it.bucket("issue87-test") } }
         catch (e: software.amazon.awssdk.services.s3.model.NoSuchBucketException) { s3.createBucket { it.bucket("issue87-test") } }
         catch (e: software.amazon.awssdk.services.s3.model.S3Exception) {

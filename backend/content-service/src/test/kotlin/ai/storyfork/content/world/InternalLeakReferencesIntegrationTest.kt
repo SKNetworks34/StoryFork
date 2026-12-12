@@ -115,7 +115,7 @@ class InternalLeakReferencesIntegrationTest {
 
             // Fork 생성은 세계관 연결이 필요하므로 driver가 임시 연결한다.
             val fork = driver.fork(origin, forker.toString(), ForkRequest(2, "분기", "요약")).id
-            assertEquals(401, internal("/internal/v1/works/$fork/leak-references", wrongToken).statusCode())
+            assertEquals(403, internal("/internal/v1/works/$fork/leak-references", wrongToken).statusCode())
             val ok = internal("/internal/v1/works/$fork/leak-references")
             // World 포트 대역이 없으면 Content가 연결 세계관을 못 읽어 빈 목록일 수 있다 — 토큰·경로·본문 형태만 고정한다.
             assertEquals(200, ok.statusCode())

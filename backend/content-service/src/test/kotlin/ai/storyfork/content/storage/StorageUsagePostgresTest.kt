@@ -48,8 +48,11 @@ class StorageUsagePostgresTest {
     @Autowired lateinit var images: ContentImageRepository
 
     @BeforeEach fun stubWorldStorage() {
+        // Kotlin non-null UUID + Mockito any() → cast (doReturn(any()) NPE).
+        @Suppress("UNCHECKED_CAST")
+        val anyOwner = org.mockito.ArgumentMatchers.any(UUID::class.java) as UUID
         org.mockito.Mockito.doReturn(emptyList<ai.storyfork.content.storage.service.dto.StorageItem>())
-            .`when`(worlds).storageItems(org.mockito.ArgumentMatchers.any(UUID::class.java))
+            .`when`(worlds).storageItems(anyOwner)
     }
 
     private fun summary(owner: UUID) = usage.read(owner).items.map { listOf(it.kind, it.title, it.parentTitle, it.bytes) }
