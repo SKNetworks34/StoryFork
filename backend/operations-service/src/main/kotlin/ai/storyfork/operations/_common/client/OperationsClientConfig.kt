@@ -24,9 +24,15 @@ class OperationsClientConfig {
         CoreClient(operationsRestClient(baseUrl, token, mapper).build())
 
     @Bean
-    fun contentClient(@Value("\${app.operations.content-base-url}") baseUrl: String,
-        @Value("\${app.operations.service-token:}") token: String, mapper: JsonMapper) =
-        ContentClient(operationsRestClient(baseUrl, token, mapper).build())
+    fun contentClient(
+        @Value("\${app.operations.content-base-url}") contentBaseUrl: String,
+        @Value("\${app.operations.world-base-url}") worldBaseUrl: String,
+        @Value("\${app.operations.service-token:}") token: String,
+        mapper: JsonMapper,
+    ) = ContentClient(
+        operationsRestClient(contentBaseUrl, token, mapper).build(),
+        operationsRestClient(worldBaseUrl, token, mapper).build(),
+    )
 
     @Bean
     fun langfuseClient(@Value("\${app.operations.langfuse-base-url}") baseUrl: String,

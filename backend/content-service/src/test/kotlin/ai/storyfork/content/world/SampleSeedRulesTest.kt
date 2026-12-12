@@ -1,8 +1,6 @@
 package ai.storyfork.content.world
 
 import ai.storyfork.content.world.service.*
-import ai.storyfork.content.world.service.dto.*
-import ai.storyfork.content.world.studio.entity.*
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -16,10 +14,10 @@ class SampleSeedRulesTest {
     private val mapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
     private val sample = SampleWorld("sample", UUID.randomUUID().toString(), owner.toString(), id, "이름", "설명",
         listOf(SampleWorldStep(1, emptyList(), emptyList())))
-    private val world = StudioWorld(id, owner)
-    private val draft = WorldDraft(id, "이름", "설명")
-    private fun state() = WorldRelationshipState(id, 0, sampleCreationHash(inputHash), sampleCreateKey(id), sampleCreationHash(inputHash), -1, true)
-    private fun inspect(state: WorldRelationshipState, receipt: WorldSaveRequest? = null) =
+    private val world = SampleSeedWorldRow(id, owner)
+    private val draft = SampleSeedDraftRow(id, "이름", "설명")
+    private fun state() = SampleSeedStateRow(id, 0, sampleCreationHash(inputHash), sampleCreateKey(id), sampleCreationHash(inputHash), -1, true)
+    private fun inspect(state: SampleSeedStateRow, receipt: SampleSeedSaveRow? = null) =
         samplePosition(sample, inputHash, world, draft, state, receipt, mapper)
 
     @Test fun `matching reserved sample can start while a different input and user changes cannot`() {
@@ -55,7 +53,7 @@ class SampleSeedRulesTest {
         state.expectedDraftRevision = 0;state.graphVersion = 1;draft.draftRevision = 2
         val revision = UUID.randomUUID();world.currentRevisionId = revision;draft.baseWorldRevisionId = revision
         val save = sampleSaveRequest(sample)
-        val receipt = WorldSaveRequest(WorldSaveKey(id, save.key), sampleRequestHash("save", id, save, mapper), revision)
+        val receipt = SampleSeedSaveRow(id, save.key, sampleRequestHash("save", id, save, mapper), revision)
         assertEquals(SampleSeedPosition(1, revision), inspect(state, receipt))
         assertNull(inspect(state, null))
         world.currentRevisionId = UUID.randomUUID()

@@ -11,7 +11,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
 REVIEW = ROOT / 'infrastructure/sample-data/genre-templates/review'
-RESOURCES = ROOT / 'backend/content-service/src/main/resources'
+RESOURCES = ROOT / 'backend/world-service/src/main/resources'
 OUTPUT = RESOURCES / 'sample-worlds-expanded'
 RELATIONS = ROOT / 'infrastructure/sample-data/genre-templates/expanded-relations'
 NAMESPACE = uuid.UUID('c62a8e33-1fb5-5ef4-aea1-a896a1ac84ea')

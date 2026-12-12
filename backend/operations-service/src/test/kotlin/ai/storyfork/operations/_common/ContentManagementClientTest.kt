@@ -19,8 +19,11 @@ class ContentManagementClientTest {
     private val workId = UUID.fromString("0b6f1c52-3c1c-4a5e-8f64-6d1b3f8b7a11")
     private val worldId = UUID.fromString("7d0f9d0e-5c0e-4c88-9d4e-2b8f2f7a9c33")
 
-    private fun client(factory: RecordingRequestFactory) =
-        ContentClient(operationsRestClient("http://content.test", "ops-token-1", mapper).requestFactory(factory).build())
+    private fun client(contentFactory: RecordingRequestFactory, worldFactory: RecordingRequestFactory = contentFactory) =
+        ContentClient(
+            operationsRestClient("http://content.test", "ops-token-1", mapper).requestFactory(contentFactory).build(),
+            operationsRestClient("http://world.test", "ops-token-1", mapper).requestFactory(worldFactory).build(),
+        )
 
     private fun status(call: () -> Unit) = assertThrows(ResponseStatusException::class.java) { call() }.statusCode.value()
 
@@ -83,6 +86,7 @@ class ContentManagementClientTest {
         val call = factory.calls.single()
         assertEquals(HttpMethod.GET, call.method)
         assertEquals("/internal/v1/world-studios", call.uri.path)
+        assertEquals("world.test", call.uri.host)
         assertServiceTokenOnly(call)
         assertEquals(mapper.readTree(rows), list)
     }
@@ -97,7 +101,10 @@ class ContentManagementClientTest {
 
         assertEquals(listOf(HttpMethod.PUT, HttpMethod.DELETE), factory.calls.map { it.method })
         assertEquals(listOf("/internal/v1/world-studios/${worldId}/restriction"), factory.calls.map { it.uri.path }.distinct())
-        factory.calls.forEach { assertServiceTokenOnly(it) }
+        factory.calls.forEach {
+            assertEquals("world.test", it.uri.host)
+            assertServiceTokenOnly(it)
+        }
         assertEquals(mapper.readTree(element), restricted)
         assertEquals(mapper.readTree(element), released)
     }
@@ -112,6 +119,7 @@ class ContentManagementClientTest {
         val call = factory.calls.single()
         assertEquals(HttpMethod.GET, call.method)
         assertEquals("/internal/v1/card-categories", call.uri.path)
+        assertEquals("world.test", call.uri.host)
         assertServiceTokenOnly(call)
         assertEquals(mapper.readTree(rows), list)
     }
@@ -126,6 +134,7 @@ class ContentManagementClientTest {
         assertEquals("card-category-9", created.path("code").asString())
         assertEquals(listOf(HttpMethod.POST, HttpMethod.POST), factory.calls.map { it.method })
         assertEquals(listOf("/internal/v1/card-categories"), factory.calls.map { it.uri.path }.distinct())
+        assertEquals("world.test", factory.calls[0].uri.host)
         assertServiceTokenOnly(factory.calls[0])
         assertEquals("application/json", factory.calls[0].headers.contentType.toString())
         assertEquals(mapper.readTree("""{"name":"도구","icon":"🔧"}"""), mapper.readTree(factory.calls[0].body))
@@ -141,6 +150,7 @@ class ContentManagementClientTest {
 
         assertEquals(listOf(HttpMethod.PATCH, HttpMethod.PATCH), factory.calls.map { it.method })
         assertEquals(listOf("/internal/v1/card-categories/object"), factory.calls.map { it.uri.path }.distinct())
+        assertEquals("world.test", factory.calls[0].uri.host)
         assertServiceTokenOnly(factory.calls[0])
         // false and "" are values (hide the category, clear the icon): only the fields that are null are left out.
         assertEquals(mapper.readTree("""{"active":false}"""), mapper.readTree(factory.calls[0].body))
@@ -157,6 +167,7 @@ class ContentManagementClientTest {
         val call = factory.calls.single()
         assertEquals(HttpMethod.PUT, call.method)
         assertEquals("/internal/v1/card-categories/order", call.uri.path)
+        assertEquals("world.test", call.uri.host)
         assertServiceTokenOnly(call)
         assertEquals(mapper.readTree("""{"codes":["object","character"]}"""), mapper.readTree(call.body))
     }

@@ -17,7 +17,10 @@ internal fun loadSampleWorlds(mapper: JsonMapper): SampleWorldManifest {
     return SampleWorldManifest(hash, worlds)
 }
 
-/** V16의 같은 트랜잭션에서 비어 있던 Content의 새 샘플만 복구 가능한 시더 상태로 예약한다. */
+/**
+ * V16의 같은 트랜잭션에서 비어 있던 Content의 새 샘플만 예약한다.
+ * worldstudio 표에는 쓰지 않고 Content [sample_world_reservation]만 남긴다(세계관 행은 world-service 시더).
+ */
 internal class SampleSeedMigrationCallback(private val mapper: JsonMapper) : Callback {
     private var empty = false
     override fun getCallbackName() = "fresh-sample-worlds"
@@ -38,21 +41,21 @@ internal class SampleSeedMigrationCallback(private val mapper: JsonMapper) : Cal
             return
         }
         if (!empty) return
+        connection.createStatement().use {
+            it.execute("""CREATE TABLE IF NOT EXISTS sample_world_reservation (
+                world_id uuid PRIMARY KEY, work_id text NOT NULL, owner_id text NOT NULL)""")
+        }
         val manifest = loadSampleWorlds(mapper)
-        val marker = sampleCreationHash(manifest.inputHash)
-        connection.prepareStatement("""INSERT INTO worldstudio.world (id, owner_subject)
-            SELECT ?, ? WHERE EXISTS (SELECT 1 FROM work WHERE id = ? AND owner_id = ? AND revision = 0)
-            ON CONFLICT (id) DO NOTHING""").use { worlds ->
-            connection.prepareStatement("INSERT INTO worldstudio.world_draft (world_id, name, description) VALUES (?, ?, ?)").use { drafts ->
-                connection.prepareStatement("INSERT INTO worldstudio.relationship_state (world_id, creation_hash, request_key, request_hash) VALUES (?, ?, ?, ?)").use { states ->
-                    for (sample in manifest.worlds) {
-                        val owner = UUID.fromString(sample.ownerId)
-                        worlds.setObject(1, sample.worldId);worlds.setObject(2, owner);worlds.setString(3, sample.workId);worlds.setString(4, sample.ownerId)
-                        if (worlds.executeUpdate() == 0) continue
-                        drafts.setObject(1, sample.worldId);drafts.setString(2, sample.name);drafts.setString(3, sample.description);drafts.executeUpdate()
-                        states.setObject(1, sample.worldId);states.setString(2, marker);states.setString(3, sampleCreateKey(sample.worldId));states.setString(4, marker);states.executeUpdate()
-                    }
-                }
+        connection.prepareStatement("""INSERT INTO sample_world_reservation (world_id, work_id, owner_id)
+            SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM work WHERE id = ? AND owner_id = ? AND revision = 0)
+            ON CONFLICT (world_id) DO NOTHING""").use { reserved ->
+            for (sample in manifest.worlds) {
+                reserved.setObject(1, sample.worldId)
+                reserved.setString(2, sample.workId)
+                reserved.setString(3, sample.ownerId)
+                reserved.setString(4, sample.workId)
+                reserved.setString(5, sample.ownerId)
+                reserved.executeUpdate()
             }
         }
     }

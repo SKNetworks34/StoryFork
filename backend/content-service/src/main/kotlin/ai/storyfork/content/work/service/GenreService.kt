@@ -33,7 +33,7 @@ class GenreService(
     /** 숨김 포함 전체 장르를 표시 순서대로 돌려준다. 사용 수는 장르별 집계 쿼리 한 번씩이다. */
     fun list(): List<GenreResponse> {
         val inWorks = workGenres.workCounts().associate { it[0] as String to (it[1] as Number).toInt() }
-        val inWorlds = worlds.worldCounts().associate { it[0] as String to (it[1] as Number).toInt() }
+        val inWorlds = worlds.worldCounts()
         return genres.findAll(Sort.by("position", "code")).map { it.response(inWorks[it.id] ?: 0, inWorlds[it.code] ?: 0) }
     }
 

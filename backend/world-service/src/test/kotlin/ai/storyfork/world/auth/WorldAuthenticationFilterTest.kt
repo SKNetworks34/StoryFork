@@ -1,6 +1,8 @@
 package ai.storyfork.world.auth
 
 import ai.storyfork.world.auth.client.CoreAuthClient
+import ai.storyfork.world.auth.client.dto.NicknamesPayload
+import ai.storyfork.world.auth.client.dto.NicknamesResponse
 import ai.storyfork.world.auth.client.VerifiedMemberResponse
 import ai.storyfork.world.auth.config.WorldAuthenticationFilter
 import ai.storyfork.world.auth.service.CoreAuthVerificationService
@@ -28,20 +30,17 @@ class WorldAuthenticationFilterTest {
     private val mapper = JsonMapper.builder().build()
 
     @Test
-    fun `missing authorization is rejected with 401 before the chain`() {
+    fun `missing authorization continues anonymously without calling Core`() {
         val request = mock(HttpServletRequest::class.java)
         val response = mock(HttpServletResponse::class.java)
         val chain = mock(FilterChain::class.java)
         `when`(request.getHeader("Authorization")).thenReturn(null)
-        `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
         val client = mock(CoreAuthClient::class.java)
 
         try {
             WorldAuthenticationFilter(CoreAuthVerificationService(client), mapper)
                 .doFilter(request, response, chain)
-            verify(response).setStatus(401)
-            verify(response).setHeader("WWW-Authenticate", "Bearer")
-            verifyNoInteractions(chain)
+            verify(chain).doFilter(request, response)
             verifyNoInteractions(client)
             assertNull(SecurityContextHolder.getContext().authentication)
         } finally {
@@ -60,6 +59,10 @@ class WorldAuthenticationFilterTest {
             override fun verify(authorization: String): VerifiedMemberResponse {
                 throw HttpClientErrorException(HttpStatus.UNAUTHORIZED)
             }
+            override fun nicknames(request: NicknamesPayload) = NicknamesResponse(emptyMap())
+            override fun reserveCredit(request: ai.storyfork.world.auth.client.dto.CreditReservePayload) = error("credit unused")
+            override fun settleCredit(request: ai.storyfork.world.auth.client.dto.CreditSettlePayload) = error("credit unused")
+            override fun releaseCredit(request: ai.storyfork.world.auth.client.dto.CreditReleasePayload) = error("credit unused")
         }
 
         try {
@@ -88,6 +91,10 @@ class WorldAuthenticationFilterTest {
         }.`when`(chain).doFilter(request, response)
         val client = object : CoreAuthClient {
             override fun verify(authorization: String) = VerifiedMemberResponse(id, false)
+            override fun nicknames(request: NicknamesPayload) = NicknamesResponse(emptyMap())
+            override fun reserveCredit(request: ai.storyfork.world.auth.client.dto.CreditReservePayload) = error("credit unused")
+            override fun settleCredit(request: ai.storyfork.world.auth.client.dto.CreditSettlePayload) = error("credit unused")
+            override fun releaseCredit(request: ai.storyfork.world.auth.client.dto.CreditReleasePayload) = error("credit unused")
         }
 
         try {

@@ -34,4 +34,7 @@ class ContentEventOutboxEntity(
     /** 운영자 제한 사유(#941). 있을 때만 싣는다. */
     @field:Column(name = "detail_reason")
     var detailReason: String? = null,
+    /** World→Content 알림 멱등 키(D7). null이면 멱등 없음. */
+    @field:Column(name = "idempotency_key")
+    var idempotencyKey: String? = null,
 )

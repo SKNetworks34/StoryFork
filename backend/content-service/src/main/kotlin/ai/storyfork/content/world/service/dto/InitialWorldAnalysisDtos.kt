@@ -1,8 +1,9 @@
 package ai.storyfork.content.world.service.dto
 
-import ai.storyfork.content.world.service.InitialWorldBasis
-import ai.storyfork.content.world.service.InitialWorldEvidence
 import java.util.UUID
+
+data class InitialWorldBasis(val draftRevision: Long, val relationshipVersion: Long, val currentRevisionId: UUID?, val inputHash: String)
+data class InitialWorldEvidence(val sourceId: String, val start: Long, val end: Long, val quote: String, val quoteHash: String)
 
 data class InitialWorldAnalysisRequest(val key:String,val expectedDraftRevision:Long)
 data class InitialWorldRelation(val sourceCardId:UUID,val targetCardId:UUID,val category:String,

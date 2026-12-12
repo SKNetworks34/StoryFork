@@ -3,15 +3,6 @@ package ai.storyfork.content.attachment
 import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.auth.client.CoreAuthClient
 import ai.storyfork.content.auth.client.VerifiedMemberResponse
-import ai.storyfork.content.world.studio.entity.ManuscriptBuildJob
-import ai.storyfork.content.world.studio.entity.ManuscriptBuildLoadStep
-import ai.storyfork.content.world.studio.entity.SettingCard
-import ai.storyfork.content.world.studio.entity.StudioWorld
-import ai.storyfork.content.world.studio.entity.WorldRelationshipState
-import ai.storyfork.content.world.studio.entity.WorldDraft
-import ai.storyfork.content.world.studio.entity.WorldRevision
-import ai.storyfork.content.world.studio.entity.WorldSaveRequest
-import ai.storyfork.content.world.studio.entity.SampleSeedCompletion
 import ai.storyfork.content.work.entity.MemberEntity
 import ai.storyfork.content.work.repository.MemberRepository
 import ai.storyfork.content.fixture.model.*
@@ -48,6 +39,8 @@ import tools.jackson.databind.ObjectMapper
     "spring.mail.host=127.0.0.1", "spring.mail.port=1",
     "app.auth.public-origin=http://localhost:5173", "app.auth.mail-from=test@example.invalid",
     "CONTENT_CORE_AUTH_TOKEN=content-test-service-credential-at-least-32",
+    "WORLD_SERVICE_BASE_URL=http://127.0.0.1:9",
+    "CONTENT_WORLD_SERVICE_TOKEN=content-world-test-service-token-32chars",
     "app.setting-attachments.bucket=issue87-test", "app.setting-attachments.region=us-east-1",
     "app.setting-attachments.endpoint=\${TEST_ATTACHMENT_S3_ENDPOINT:http://127.0.0.1:19087}",
 ])
@@ -59,6 +52,7 @@ class SettingAttachmentHttpTest {
     @Autowired lateinit var members: MemberRepository
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var core: CoreAuthClient
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var coverModeration: CoverModerationClient
+    @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var worlds: ai.storyfork.content.worldclient.WorldStudioClient
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("contentTransactions") lateinit var authTransactions: org.springframework.transaction.support.TransactionTemplate
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("attachmentTransactions")
     lateinit var attachmentTransactions: org.springframework.transaction.support.TransactionTemplate
@@ -71,6 +65,7 @@ class SettingAttachmentHttpTest {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     lateinit var storage: ai.storyfork.content.attachment.client.AttachmentStorageClient
     @org.junit.jupiter.api.BeforeEach fun privateBucket() {
+        // WorldStudioClient mock 기본값(빈 List)이면 storageItems stub 불필요.
         try { s3.headBucket { it.bucket("issue87-test") } }
         catch (e: software.amazon.awssdk.services.s3.model.NoSuchBucketException) { s3.createBucket { it.bucket("issue87-test") } }
         catch (e: software.amazon.awssdk.services.s3.model.S3Exception) {
@@ -125,13 +120,9 @@ class SettingAttachmentHttpTest {
         val authManager = assertInstanceOf(org.springframework.orm.jpa.JpaTransactionManager::class.java, authTransactions.transactionManager)
         assertNotSame(attachmentTransactions.transactionManager, authManager)
         val managed = requireNotNull(authManager.entityManagerFactory).metamodel.entities.map { it.javaType }
-        val (studio, content) = managed.partition { it.packageName == "ai.storyfork.content.world.studio.entity" }
-        // V41/V15 실행권, 샘플 연결, 세계관 제한 알림의 이름을 같은 Content 트랜잭션에서 다룬다.
-        assertEquals(setOf(ManuscriptBuildJob::class.java, ManuscriptBuildLoadStep::class.java,
-            StudioWorld::class.java, SettingCard::class.java, WorldRelationshipState::class.java,
-            WorldDraft::class.java, WorldRevision::class.java, WorldSaveRequest::class.java, SampleSeedCompletion::class.java), studio.toSet())
+        assertTrue(managed.none { it.packageName == "ai.storyfork.content.world.studio.entity" })
         assertEquals(setOf("ai.storyfork.content.work.entity","ai.storyfork.content.episode.entity","ai.storyfork.content.episode_version.entity","ai.storyfork.content.publication.entity","ai.storyfork.content.world.entity","ai.storyfork.content.fork.entity","ai.storyfork.content.proposal.entity","ai.storyfork.content.plan.entity","ai.storyfork.content.comment.entity","ai.storyfork.content.feedbackreport.entity","ai.storyfork.content.like.entity","ai.storyfork.content.interest.entity","ai.storyfork.content.reading.entity","ai.storyfork.content.editsuggestion.entity","ai.storyfork.content.notice.entity","ai.storyfork.content.preprocessing.entity","ai.storyfork.content.serial.entity",
-            "ai.storyfork.content.imagegeneration.entity"), content.map { it.packageName }.toSet())
+            "ai.storyfork.content.imagegeneration.entity"), managed.map { it.packageName }.toSet())
         val id = UUID.randomUUID().toString()
         authTransactions.executeWithoutResult { status ->
             members.saveAndFlush(MemberEntity(id))

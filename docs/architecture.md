@@ -2,7 +2,7 @@
 
 [메인 README](../README.md) · [문서 목록](README.md)
 
-STORYFORK는 web 하나와 백엔드 서비스 네 개(Core·Content·Operations·AI)로 나뉩니다([DEC-41](design/service-boundaries.md)).
+STORYFORK는 web 하나와 백엔드 서비스 다섯 개(Core·Content·World·Operations·AI)로 나뉩니다([DEC-41](design/service-boundaries.md), World는 [DEC-65](design/decisions.md)).
 브라우저는 nginx 단일 진입점의 `/api`만 부르고, 서비스끼리는 HTTP·Celery 큐·RabbitMQ 사건으로 연결됩니다.
 이 문서는 서비스별 코드 흐름, 라우팅, 저장·보안 경계를 정리합니다. 소유권 정본은 [서비스 경계](design/service-boundaries.md)와 [이관 계약](design/content-service-migration-contract.md)입니다.
 
@@ -12,7 +12,8 @@ STORYFORK는 web 하나와 백엔드 서비스 네 개(Core·Content·Operations
 |---|---|---|---|
 | web (`frontend/`) | React·TypeScript, nginx 정적 이미지 | 80 → 호스트 loopback `WEB_PORT`(로컬 5173) | 독자·작가·관리자 화면, 단일 공개 진입점 `/api` |
 | Core (`backend/core-service`) | Kotlin·Spring Boot | 8080 | 회원·인증·세션·크레딧·회원 알림·Android 푸시, 서비스 간 인증 확인 |
-| Content (`backend/content-service`) | Kotlin·Spring Boot | 8081 | 작품·세계관(WorldStudio)·회차·원고·버전·Fork·발행·독서·검색·피드백·첨부, 콘텐츠 인가, Content MCP 창구(DEC-49) |
+| Content (`backend/content-service`) | Kotlin·Spring Boot | 8081 | 작품·회차·원고·버전·Fork·발행·독서·검색·피드백·첨부·`work.world_studio_id` 연결, 콘텐츠 인가, Content MCP(세계관 도구는 World HTTP 위임) |
+| World (`backend/world-service`) | Kotlin·Spring Boot | 8083 | WorldStudio·공개 세계관·카드 카테고리·원고 구축 적재·Neo4j 관계([계약](design/world-service-extraction-contract.md)) |
 | Operations (`backend/operations-service`) | Kotlin·Spring Boot | 8082 | 공지·이벤트·문의·신고·관리자·감사·작업 감시·LLMOps 화면 API. 실제 조치는 소유 서비스에 요청 |
 | AI (`backend/ai-service`) | Python·FastAPI | 8000, 내부 전용 | 허용 문맥에서 생성·검수·시뮬레이션·전처리·평가 결과만 반환 |
 | `ai-worker` | AI 이미지 + Celery | 없음 | 회차 원고 전처리 큐 `preprocessing` |
@@ -27,19 +28,25 @@ STORYFORK는 web 하나와 백엔드 서비스 네 개(Core·Content·Operations
 ```mermaid
 flowchart LR
     U["브라우저 · 모바일 WebView"] --> W["web nginx<br/>/api"]
-    W -- "works · world-studios · public/*" --> C["Content :8081"]
+    W -- "works · public/works 등" --> C["Content :8081"]
+    W -- "world-studios · public/world-studios<br/>public/card-categories" --> WD["World :8083"]
     W -- "/api/v1/operations/*" --> P["Operations :8082"]
     W -- "나머지 /api" --> R["Core :8080"]
     C -- "인증 확인 · 닉네임 · 크레딧" --> R
+    C -- "worldclient HTTP" --> WD
     P -- "내부 API" --> R
     P -- "내부 API" --> C
+    P -- "세계관·카드카테고리" --> WD
+    WD -- "world-port HTTP" --> C
+    WD -- "닉네임" --> R
     C -- "생성 · 집필 AI · 작업 접수" --> A["AI :8000"]
     P -- "평가 · 누설 판정 · 작업 접수" --> A
     R -- "Health" --> A
     A -- "Content MCP /mcp<br/>사용자 Bearer" --> C
     A -. "Celery" .-> Q[(RabbitMQ)]
     Q -.-> AW["ai-worker · ai-jobs-worker<br/>image-worker"]
-    AW -- "내부 콜백" --> C
+    AW -- "원고 구축 콜백" --> WD
+    AW -- "전처리 진행" --> C
     AW -- "정기 작업 실행" --> P
     C -. "알림 사건" .-> Q
     P -. "경고 사건" .-> Q
@@ -63,7 +70,11 @@ flowchart LR
 | Content → AI | `/internal/v1/proposals`, `/internal/v1/orchestrations`(`/stream`), `/internal/v1/preprocessing/jobs`, `/internal/v1/images/jobs` 등 | `X-Internal-Token`(`INTERNAL_TOKEN`) | 생성 읽기 75초, 집필 AI는 SSE |
 | Operations → AI | 회귀 평가·누설 판정·작업 접수 | `INTERNAL_TOKEN` | 읽기 30초 |
 | AI → Content MCP | Content `/mcp` | AI를 부른 사용자의 Bearer | 인가는 기존 Content Service가 판단(DEC-49) |
-| AI 워커 → Content | `/internal/v1/ai/manuscript-build/{id}`, `/internal/v1/preprocessing-jobs/{id}/progress` 등 | `X-Internal-Token` | 결과 콜백 |
+| Content → World | `/internal/v1/content-port/**` | `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN` | WorldStudio·공개·원고 구축 포트 |
+| World → Content | `/internal/v1/world-port/**` | `X-World-Service-Token`=`WORLD_SERVICE_TOKEN` | 연결·접근·이벤트 outbox·회차 원고 |
+| Operations → World | `/internal/v1/world-studios`, `/internal/v1/card-categories` | `X-Operations-Service-Token` | 세계관·카드 카테고리 운영 |
+| AI 워커 → World | `/internal/v1/ai/manuscript-build/{id}/**` | `X-Internal-Token` | 원고 구축 결과 콜백 |
+| AI 워커 → Content | `/internal/v1/preprocessing-jobs/{id}/progress` 등 | `X-Internal-Token` | 전처리 진행 |
 | `ai-jobs-worker` → Operations | `/internal/v1/jobs/**` | `X-Internal-Token` | 정기 작업 실행 |
 
 ## 공개 진입점과 라우팅
@@ -73,8 +84,8 @@ flowchart LR
 | 경로 | 대상 | 비고 |
 |---|---|---|
 | `/api/v1/works`, `/api/v1/public/works` | Content | 원고 가져오기 때문에 `works/` 본문 51m |
-| `/api/v1/world-studios`, `/api/v1/public/world-studios` | Content | 카드 첨부 때문에 `world-studios/` 본문 11m |
-| `/api/v1/public/genres`, `/api/v1/public/card-categories`, `/api/v1/public/cover-references/` | Content | |
+| `/api/v1/world-studios`, `/api/v1/public/world-studios`, `/api/v1/public/card-categories` | World | 카드 첨부 `…/attachments`만 Content 예외, `world-studios/` 본문 11m |
+| `/api/v1/public/genres`, `/api/v1/public/cover-references/` | Content | |
 | `/api/v1/image-generations` | Content | 하위 경로 본문 6m |
 | `/api/v1/me/storage-usage` | Content | exact만 |
 | `/api/v1/operations/{reports,members,admins,support,works,comments,genres,credits,world-studios,card-categories,feedback-reports}` | Operations | 회원 Bearer API |
@@ -96,7 +107,8 @@ flowchart LR
 |---|---|---|
 | Frontend | `View → ViewModel → UseCase → Repository 구현 → HTTP API` | `presentation` · `domain` · `data` · `app` |
 | Core | `Controller → Service → JpaRepository` | 기능 패키지 `auth` · `credit` · `notification` · `_health` · `_health_ai_service` · `_common` |
-| Content | `Controller → Service → Repository`(JPA·Neo4j·S3·Elasticsearch) | 기능 패키지(`work`·`episode`·`episode_version`·`publication`·`world`·`fork`·`proposal`·`context`·`attachment`·`plan`·`writingai`·`mcp`·`preprocessing`·`serial` 등) |
+| Content | `Controller → Service → Repository`(JPA·S3·Elasticsearch) | 기능 패키지(`work`·`episode`·`worldclient`·`fork`·`mcp`·`preprocessing`·`serial` 등). WorldStudio EMF는 없음 |
+| World | `Controller → Service → Repository`(JPA·Neo4j·S3) | `ai.storyfork.world` — WorldStudio·원고 구축·내부 `content-port`·`world-port` 역방향은 Content만 |
 | Operations | `Controller → Service → JpaRepository`, DTO는 리소스별 `service/dto` | 리소스 패키지(`notice`·`event`·`inquiry`·`report`·`member`·`dashboard`·`llmops`·`jobs` 등) |
 | AI | `Router → 실행 함수 → 모델 SDK`, 복합 실행은 기능 안의 LangGraph·`create_agent` | 기능 패키지(`orchestration`·`writing`·`simulation`·`preprocessing`·`images`·`jobs` 등) |
 
@@ -164,7 +176,7 @@ Spring Security OAuth2 Resource Server·CSRF·JWT 검증과 BCrypt를 쓰고, Hi
 
 | 트랜잭션 규칙 | 내용 |
 |---|---|
-| 영속성 단위 | 콘텐츠 JPA와 `contentTransactionManager`. WorldStudio는 같은 `contentDataSource`에 studio 전용 EntityManager·TransactionManager |
+| 영속성 단위 | Content: `contentTransactionManager`. World: `worldStudioTransactionManager`(같은 DB 인스턴스·worldstudio 스키마, Flyway `world_studio_schema_history`) |
 | 잠금 | 작품·원작 행 잠금을 ID 순서로 획득하고 1차 캐시를 갱신한 뒤 revision 비교 |
 | 원자성 | 저장·복원·제안 반영은 각 유스케이스 트랜잭션에서 원자적으로 처리 |
 | AI 호출 | 짧은 준비 트랜잭션 → 트랜잭션 밖 AI 호출 → 결과 검증 트랜잭션. 외부 호출 동안 DB 트랜잭션을 잡지 않음 |
@@ -175,7 +187,7 @@ Core 인증 확인 실패는 사용자 무효 401, Core 연결 불가 503, timeo
 
 #### WorldStudio 관계 (DEC-51)
 
-`WorldStudioController → WorldStudioService → JPA / Neo4jRelationshipRepository`가 `/api/v1/world-studios`를 제공합니다.
+`WorldStudioController → WorldStudioService → JPA / Neo4jRelationshipRepository`(`world-service`)가 nginx 경유 `/api/v1/world-studios`를 제공합니다.
 
 ```mermaid
 sequenceDiagram

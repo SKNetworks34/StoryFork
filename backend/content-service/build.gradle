@@ -72,13 +72,17 @@ def integrationTestClasses = [
     '**/*IntegrationTest.class', '**/*PostgresTest.class',
     '**/ContentMigrationTest.class', '**/ContentAuthorizationTest.class',
     '**/AttachmentConfigTest.class', '**/SettingAttachmentHttpTest.class',
-    '**/AttachmentStorageClientTest.class', '**/AttachmentMigrationLocationTest.class'
+    '**/AttachmentStorageClientTest.class', '**/AttachmentMigrationLocationTest.class',
+    '**/HttpWorldPortClientTest.class',
 ]
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
     failOnNoDiscoveredTests = true
     filter { failOnNoMatchingTests = true }
+    // test/resources/application.properties는 main을 가리므로 두지 않는다. World 포트 빈만 시스템 속성으로 채운다.
+    systemProperty 'CONTENT_WORLD_SERVICE_TOKEN', 'content-world-test-token-at-least-32-chars'
+    systemProperty 'WORLD_SERVICE_BASE_URL', 'http://127.0.0.1:9'
 }
 
 tasks.register('unitTest', Test) {

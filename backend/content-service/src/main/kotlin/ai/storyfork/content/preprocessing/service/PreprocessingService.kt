@@ -21,9 +21,12 @@ import ai.storyfork.content.preprocessing.service.dto.PreprocessingUpdateRespons
 import ai.storyfork.content.work.domain.workPage
 import ai.storyfork.content.work.entity.WorkEntity
 import ai.storyfork.content.work.repository.WorkRepository
+import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.service.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
+import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
+import ai.storyfork.content.worldclient.FailedPrepJob
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
@@ -38,12 +41,12 @@ import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
  * 회차 원고 전처리 작업의 접수·진행·재실행(DEC-50, #343 틀 단계)이다. 추출·정리·적재는 AI 서비스가 하고 여기는 작업 기록만 소유한다.
  * AI 호출 동안 DB 트랜잭션·행 잠금을 열어 두지 않도록 클래스에 트랜잭션을 걸지 않고 DB 쓰기마다 [transaction]으로 묶는다.
+ * 회차·발행 원고 고정은 Content([snapshot])가 읽고 World 포트에는 결과만 넘긴다.
  */
 @Service
 class PreprocessingService(
@@ -52,6 +55,7 @@ class PreprocessingService(
     private val jobs: PreprocessingJobRepository,
     private val ai: PreprocessingAiClient,
     private val build: ManuscriptBuildClient,
+    private val snapshot: ManuscriptBuildSnapshot,
     private val worlds: WorkWorldService,
     private val credits: CoreCreditService,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
@@ -80,7 +84,7 @@ class PreprocessingService(
             }
             if (current.status == "queued" || current.status == "unknown" && last.status == PreprocessingStatus.LOADING) {
                 val hold = memberHold(request.key, owner, last.id)
-                return handOff(last, jobs.frozenNumbers(last.id, workId, owner),
+                return handOff(last, frozenNumbers(last.id, workId, owner),
                     creditLimit = hold?.first, creditReservationId = hold?.second)
             }
             return ownerView(last)
@@ -92,12 +96,12 @@ class PreprocessingService(
         val (job, frozen) = claim {
             val previous = jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.INITIAL)
             checkContent(previous == null || previous.status == PreprocessingStatus.FAILED, 409, OPEN_JOB_EXISTS)
-            if (request != null && jobs.requestKeyExists(workId, request.key))
+            if (request != null && build.requestKeyExists(workId, request.key))
                 throw ContentFailure(409, "이 요청 키는 이미 이전 작업에 사용됐어요.", "PREPROCESSING_REQUEST_KEY_USED")
-            if (previous != null && jobs.requiresLoadReview(workId))
+            if (previous != null && requiresLoadReview(workId))
                 throw ContentFailure(409, "이전 작업의 적재 여부를 먼저 확인해 주세요.", "PREPROCESSING_LOAD_REVIEW_REQUIRED")
             checkContent(episodes.savedNumbers(workId).isNotEmpty(), 422, "저장한 회차가 있어야 세계관을 만들 수 있어요.")
-            val input = build.freeze(workId, owner)
+            val input = freeze(workId, owner)
             jobs.saveAndFlush(PreprocessingJobEntity(id=id.toString(), workId=workId, worldId=world,
                 memberId=owner, total=input.episodes.size)) to input
         }
@@ -165,9 +169,7 @@ class PreprocessingService(
         return if (last == null || last.status == PreprocessingStatus.FAILED) works.findById(workId).orElse(null)?.worldStudioId else null
     }
 
-    /** WorldStudio의 최종 적재·실패 커밋 뒤, 기존 트랜잭션 자원을 잠시 분리해 접수한다. */
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.NOT_SUPPORTED, transactionManager = "worldStudioTransactionManager")
+    /** World 구축 update 완료·실패 커밋 뒤 World→Content 포트로 접수한다. */
     fun continueUpdate(event: ManuscriptBuildFinished) {
         val result = enqueueUpdate(event.workId, event.owner.toString(), "continue:${event.jobId}:${event.jobVersion}", event.worldId)
         log.info("세계관 후속 업데이트 접수: work={} result={}", event.workId, result)
@@ -183,11 +185,12 @@ class PreprocessingService(
                     ?: throw ContentFailure(409, "연결된 세계관을 확인해 주세요.", NO_WORLD)
                 if (!completedInitialBuild(workId, world))
                     throw ContentFailure(409, "세계관의 최초 구축이 끝나야 해요.", INITIAL_NOT_COMPLETED)
-                if (jobs.openOn(world)) throw ContentFailure(409, OPEN_JOB_EXISTS, "OPEN_JOB")
-                val excluded = jobs.reflectedVersions(workId, world) + jobs.failedUpdateVersions(workId, world)
-                val frozen = build.freezeUpdate(workId, excluded)
+                val prep = worldPrep(workId, world)
+                if (prep.open) throw ContentFailure(409, OPEN_JOB_EXISTS, "OPEN_JOB")
+                val excluded = prep.reflectedVersions + prep.failedUpdateVersions
+                val frozen = freezeUpdate(workId, excluded)
                     ?: throw ContentFailure(409, "새로 반영할 회차가 없어요.", "NO_NEW_EPISODES")
-                if (jobs.requestKeyExists(workId, key))
+                if (build.requestKeyExists(workId, key))
                     throw ContentFailure(409, "이 요청 키는 이미 이전 작업에 사용됐어요.", "PREPROCESSING_REQUEST_KEY_USED")
                 reserveUpdate(workId, owner, world, frozen) to frozen
             }
@@ -218,11 +221,16 @@ class PreprocessingService(
         return handOff(job, input.episodes.map { it.number }, ownerDetail)
     }
 
-    /** 접수가 성립하지 않았다. 최초 입력이 만들어지지 않았으면 접수 행을 지우고(실패 행으로 남기면 작품이 적재 확인 대기로 영구히 막힌다) 만들어진 뒤의 실패만 failed 행으로 남긴다. */
+    /**
+     * 접수가 성립하지 않았다. 최초 입력이 만들어지지 않았으면 접수 행을 지우고(실패 행으로 남기면 작품이 적재 확인 대기로 영구히 막힌다) 만들어진 뒤의 실패만 failed 행으로 남긴다.
+     * World 스냅샷 조회는 Content 잠금 밖 — 잠금 중 World HTTP가 같은 preprocessing_job을 갱신하면 교착한다.
+     * 조회 자체가 실패하면 입력이 없다고 보고 행을 지워 start/retry가 guardQueuedSnapshot에 막히지 않게 한다.
+     */
     private fun discard(job: PreprocessingJobEntity, workId: String, owner: String) {
+        val hasFrozen = runCatching { frozenNumbers(job.id, workId, owner).isNotEmpty() }.getOrDefault(false)
         transaction.executeWithoutResult {
-            val row = jobs.lock(job.id) ?: throw missing()
-            if (jobs.frozenNumbers(row.id, workId, owner).isEmpty()) jobs.delete(row)
+            val row = jobs.lock(job.id) ?: return@executeWithoutResult
+            if (!hasFrozen) jobs.delete(row)
             else {
                 row.fail("최초 입력 준비 결과를 확인해 주세요.", Instant.now())
                 jobs.saveAndFlush(row)
@@ -246,7 +254,7 @@ class PreprocessingService(
     fun progress(jobId: String, request: PreprocessingProgressRequest): PreprocessingJobResponse {
         val (response, member) = requireNotNull(transaction.execute {
             val job = jobs.lock(jobId) ?: throw missing()
-            val frozen = jobs.frozenNumbers(job.id, job.workId, job.memberId).isNotEmpty()
+            val frozen = frozenNumbers(job.id, job.workId, job.memberId).isNotEmpty()
             if (frozen) {
                 // 원고 고정 입력 경로는 manuscript-build가 상태를 바꾼다. credits/failed만 받아 정산·해제한다(#9).
                 checkContent(request.credits != null || request.failed != null, 409, "저장된 실행 결과로만 진행 상태를 변경할 수 있어요.")
@@ -273,10 +281,13 @@ class PreprocessingService(
         // page를 채워 부르면 workPage는 항상 값을 준다(기본 size는 그쪽 기본값).
         val window = requireNotNull(workPage(page ?: "0", size))
         val request = PageRequest.of(window.page, window.size, NEWEST_FIRST)
-        val found = if (status == null) jobs.snapshots(request)
-            else jobs.snapshotsByStatus(if (status == PreprocessingStatus.LOADING) listOf(status, UNCONFIRMED) else listOf(status), request)
+        val statuses = if (status == null) null
+            else if (status == PreprocessingStatus.LOADING) listOf(status, UNCONFIRMED) else listOf(status)
+        val page = build.prepJobIds(statuses, window.page, window.size)
+        val byId = jobs.findAllById(page.ids).associateBy { it.id }
+        val rows = page.ids.mapNotNull { byId[it] }
         // ponytail: 행 선택·상태 필터는 V15 작업 행이 정하고 표시값(진행 수·실패 회차·시각·사유)은 V15 트리거가 같은 id의 V41 행에 미러링한 것이다. 골격 preprocessing_job 정리는 후속이다.
-        return PreprocessingJobListResponse(found.content.map(::view), found.totalElements)
+        return PreprocessingJobListResponse(rows.map(::view), page.total)
     }
 
     /**
@@ -284,28 +295,32 @@ class PreprocessingService(
      * 고정 입력과 저장한 추출 결과를 재사용한다. SOURCE_CHANGED는 현재 발행본으로 새 작업을 만든다.
      */
     fun retry(jobId: String, ownerDetail: Boolean = false): PreprocessingJobResponse {
+        // World requeue는 Content 트랜잭션 밖. World를 먼저 멱등 호출하고 Content를 바꾼다 —
+        // Content가 FAILED로 남으면 재시도 진입이 되고, World만 성공한 뒤 Content가 실패해도 World 재호출이 멱등이라 수렴한다.
+        var expiredLease = false
         val (job, numbers, replacement) = claim {
             val job = jobs.lock(jobId) ?: throw missing()
             guardQueuedSnapshot(job)
-            val expired = job.status == PreprocessingStatus.RUNNING && jobs.hasExpiredLease(job.id)
+            val expired = job.status == PreprocessingStatus.RUNNING && build.hasExpiredLease(job.id, job.workId, job.memberId)
+            expiredLease = expired
             checkContent(job.status == PreprocessingStatus.FAILED || expired, 409, "실패하거나 실행권이 만료된 작업만 다시 실행할 수 있어요.")
             if (job.kind == PreprocessingKind.UPDATE) {
                 val work = works.lockAll(listOf(job.workId)).singleOrNull()
                 val world = job.worldId
                 checkContent(world != null && work != null && work.worldStudioId == world && work.ownerId == job.memberId && work.deletedAt == null,
                     409, "작품에 연결된 세계관이 달라요.")
-                checkContent(expired || !jobs.openOn(requireNotNull(world)), 409, "같은 세계관에 진행 중인 전처리 작업이 있어요.")
+                checkContent(expired || !worldPrep(job.workId, requireNotNull(world)).open, 409, "같은 세계관에 진행 중인 전처리 작업이 있어요.")
             } else {
                 checkContent(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(job.workId, job.kind)?.id == job.id,
                     409, "더 새로운 전처리 작업이 있어 다시 실행할 수 없어요.")
             }
             val frozen = if (job.kind == PreprocessingKind.UPDATE) {
-                val versions = jobs.frozenVersions(job.id, job.workId, job.memberId)
+                val versions = build.frozenVersions(job.id, job.workId, job.memberId)
                 if (versions.isEmpty()) throw missingSnapshot()
-                val reflected = jobs.reflectedVersions(job.workId, requireNotNull(job.worldId))
+                val reflected = worldPrep(job.workId, requireNotNull(job.worldId)).reflectedVersions
                 val frozenNumbers = versions.map { it.number }
                 if (job.failedReason == "SOURCE_CHANGED") {
-                    val current = build.freezeUpdate(job.workId, reflected, only = frozenNumbers.toSet())
+                    val current = freezeUpdate(job.workId, reflected, only = frozenNumbers.toSet())
                         ?: throw ContentFailure(409, "다시 반영할 수 있는 발행 회차가 없어요.")
                     val replacement = reserveUpdate(job.workId, job.memberId, requireNotNull(job.worldId), current)
                     return@claim Triple(replacement, emptyList(), current)
@@ -314,23 +329,26 @@ class PreprocessingService(
                 checkContent(versions.none { reflected.blocks(it.number, requireNotNull(it.versionId)) },
                     409, "이미 다른 작업으로 세계관에 반영된 버전이 있어 다시 실행할 수 없어요.")
                 frozenNumbers
-            } else jobs.frozenNumbers(job.id, job.workId, job.memberId)
+            } else frozenNumbers(job.id, job.workId, job.memberId)
             if (frozen.isEmpty()) throw missingSnapshot()
             val numbers = job.failedEpisodes.ifEmpty { frozen }
             checkContent(frozen.containsAll(numbers), 409, "최초 입력과 실패 회차가 일치하지 않아요.")
-            checkContent(jobs.requeueSnapshot(job.id)==1,409,"스냅샷의 실행 상태를 확인해 주세요.")
-            if (expired) job.status = PreprocessingStatus.FAILED
-            job.requeue()
             checkContent(numbers.isNotEmpty(), 422, "저장한 회차가 있어야 다시 실행할 수 있어요.")
-            Triple(jobs.saveAndFlush(job), numbers, null)
+            Triple(job, numbers, null)
         }
-        return if (replacement == null) {
-            val requestKey = runCatching {
-                build.status(UUID.fromString(job.id), UUID.fromString(job.memberId))?.requestKey
-            }.getOrNull()
-            val hold = if (job.kind == PreprocessingKind.INITIAL) memberHold(requestKey, job.memberId, job.id) else null
-            handOff(job, numbers, ownerDetail, creditLimit = hold?.first, creditReservationId = hold?.second)
-        } else prepareAndHandOffUpdate(job, "retry:${job.id}", replacement, ownerDetail)
+        if (replacement != null) return prepareAndHandOffUpdate(job, "retry:${job.id}", replacement, ownerDetail)
+        checkContent(build.requeueSnapshot(job.id), 409, "스냅샷의 실행 상태를 확인해 주세요.")
+        val queued = claim {
+            val locked = jobs.lock(job.id) ?: throw missing()
+            if (expiredLease) locked.status = PreprocessingStatus.FAILED
+            locked.requeue()
+            jobs.saveAndFlush(locked)
+        }
+        val requestKey = runCatching {
+            build.status(UUID.fromString(queued.id), UUID.fromString(queued.memberId))?.requestKey
+        }.getOrNull()
+        val hold = if (queued.kind == PreprocessingKind.INITIAL) memberHold(requestKey, queued.memberId, queued.id) else null
+        return handOff(queued, numbers, ownerDetail, creditLimit = hold?.first, creditReservationId = hold?.second)
     }
 
     /** 회원 시작 최초 구축만 상한을 다시 싣는다. 발행 자동(`publish:`)·업데이트는 없음. */
@@ -363,10 +381,21 @@ class PreprocessingService(
     private fun ownedWork(workId: String, owner: String): WorkEntity =
         works.findById(workId).orElse(null)?.takeIf { (it.ownerId == owner || operatorReading()) && it.deletedAt == null } ?: throw ContentFailure(404, "작품을 찾을 수 없어요.")
 
+    /** Content 소유 회차·원고를 고정한다. World 포트에는 결과만 넘긴다. */
+    private fun freeze(workId: String, owner: String): ManuscriptBuildInput {
+        build.requireEnabled()
+        return snapshot.read(workId, owner)
+    }
+
+    private fun freezeUpdate(workId: String, excluded: Set<ManuscriptBuildVersion>, only: Set<Int>? = null): ManuscriptBuildInput? {
+        build.requireEnabled()
+        return snapshot.readPublished(workId) { number, versionId -> (only == null || number in only) && !excluded.blocks(number, versionId) }
+    }
+
     private fun missingSnapshot() = ContentFailure(409, "최초 입력을 확인할 수 없어 작업 상태를 확인해야 해요.", "PREPROCESSING_SNAPSHOT_MISSING")
 
     private fun guardQueuedSnapshot(job: PreprocessingJobEntity) {
-        if (job.status == PreprocessingStatus.QUEUED && jobs.frozenNumbers(job.id, job.workId, job.memberId).isEmpty())
+        if (job.status == PreprocessingStatus.QUEUED && frozenNumbers(job.id, job.workId, job.memberId).isEmpty())
             throw missingSnapshot()
     }
 
@@ -378,7 +407,7 @@ class PreprocessingService(
     /** 업데이트 작업 요약이다. 상태·사유는 build 응답과 같은 값(만료된 실행은 unknown)이고 V15 작업 행이 없으면 미러 행의 값이다. */
     private fun updateView(job: PreprocessingJobEntity): PreprocessingUpdateResponse {
         val detail = runCatching { UUID.fromString(job.id) to UUID.fromString(job.memberId) }.getOrNull()?.let { (id, owner) -> build.status(id, owner) }
-        return PreprocessingUpdateResponse(job.id, detail?.status ?: job.status, jobs.frozenNumbers(job.id, job.workId, job.memberId), detail?.failureCode ?: job.failedReason)
+        return PreprocessingUpdateResponse(job.id, detail?.status ?: job.status, frozenNumbers(job.id, job.workId, job.memberId), detail?.failureCode ?: job.failedReason)
     }
 
     private fun ownerView(job: PreprocessingJobEntity, inspectQueued: Boolean = false): PreprocessingJobResponse {
@@ -386,7 +415,7 @@ class PreprocessingService(
             ?.let { (id, owner) -> build.status(id, owner) }
         val recovery = if (inspectQueued && detail == null && job.status == PreprocessingStatus.QUEUED) "manual_review"
         else if (detail == null && job.status == PreprocessingStatus.FAILED) {
-            if (jobs.requiresLoadReview(job.workId)) "manual_review" else "new_request"
+            if (requiresLoadReview(job.workId)) "manual_review" else "new_request"
         } else null
         return view(job).copy(build=detail,recovery=recovery)
     }
@@ -405,4 +434,17 @@ class PreprocessingService(
         private const val UNCONFIRMED = "unknown"
         private val NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))
     }
+    private fun frozenNumbers(id: String, work: String, owner: String) =
+        build.frozenVersions(id, work, owner).map { it.number }
+
+    private fun worldPrep(work: String, world: java.util.UUID) = build.worldPrep(work, world)
+
+    private fun requiresLoadReview(workId: String): Boolean {
+        val failed = jobs.findByWorkIdAndStatus(workId, PreprocessingStatus.FAILED).map {
+            FailedPrepJob(it.id, it.worldId, it.failedReason, it.done, it.total, it.failedEpisodes.toList())
+        }
+        val workWorld = works.findById(workId).orElse(null)?.worldStudioId
+        return build.requiresLoadReview(workWorld, failed)
+    }
+
 }

@@ -11,7 +11,6 @@ import ai.storyfork.content.serial.repository.AiSerialRepository
 import ai.storyfork.content.work.entity.*
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.work.service.*
-import ai.storyfork.content.world.studio.repository.lockAccessible
 import jakarta.persistence.EntityManager
 import java.time.Instant
 import java.util.Optional
@@ -72,17 +71,6 @@ class WorkAccessOperatorTest {
         assertEquals("w", access.published("w").id)
         signIn("reader", operator = false)
         assertEquals(404, assertThrows(ContentFailure::class.java) { access.published("w") }.status)
-    }
-
-    @Test fun `an operator locks another author's world without the owner condition`() {
-        val worlds = mock(ai.storyfork.content.world.studio.repository.StudioWorldRepository::class.java)
-        val world = java.util.UUID.randomUUID(); val admin = java.util.UUID.randomUUID()
-        signIn(admin.toString(), operator = false)
-        worlds.lockAccessible(world, admin)
-        verify(worlds).lockOwned(world, admin)
-        signIn(admin.toString(), operator = true)
-        worlds.lockAccessible(world, admin)
-        verify(worlds).lockLive(world)
     }
 
     @Test fun `an operator still gets 404 for a deleted work`() {
