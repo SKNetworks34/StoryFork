@@ -107,7 +107,7 @@ class CardAttachmentHttpIntegrationTest {
             fun json(response: HttpResponse<ByteArray>): JsonNode = mapper.readTree(response.body())
 
             val base = "/api/v1/world-studios/$world/cards/$card/attachments"
-            assertEquals(200, upload(base).statusCode())
+            assertEquals(201, upload(base).statusCode())
             assertEquals(1, json(call(base)).path("items").size())
             assertEquals(404, upload(base, other).statusCode())
             assertEquals(404, upload("/api/v1/world-studios/$world/cards/$removed/attachments").statusCode())

@@ -127,22 +127,25 @@ class HttpWorldPortClientTest {
         val pageJson = """{"items":[],"page":0,"size":24,"total":0}"""
         val cardJson = """{"items":[],"page":0,"size":24,"total":0}"""
         // MockRestRequestMatchers는 인코딩된 쿼리 문자열과 비교한다(Spring 7.0.8).
-        val encoded = mapOf(
+        val encoded = listOf(
             "{name}" to "%7Bname%7D",
             "A+B" to "A%2BB",
             "한글" to "%ED%95%9C%EA%B8%80",
         )
-        for ((q, expected) in encoded) {
+        // 요청 전에 기대를 모두 쌓는다(호출 뒤 expect 추가 불가).
+        for ((_, expected) in encoded) {
             server.expect(requestTo(startsWith("http://world.test/internal/v1/content-port/public-worlds?")))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(queryParam("q", expected))
                 .andExpect(queryParam("withRelations", "false"))
                 .andRespond(withSuccess(pageJson, MediaType.APPLICATION_JSON))
-            assertEquals(0, publicWorlds.list(null, q, null, null, false).total)
             server.expect(requestTo(startsWith("http://world.test/internal/v1/content-port/public-worlds/cards?")))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(queryParam("q", expected))
                 .andRespond(withSuccess(cardJson, MediaType.APPLICATION_JSON))
+        }
+        for ((q, _) in encoded) {
+            assertEquals(0, publicWorlds.list(null, q, null, null, false).total)
             assertEquals(0, publicWorlds.cards(q, null, null).total)
         }
         server.verify()

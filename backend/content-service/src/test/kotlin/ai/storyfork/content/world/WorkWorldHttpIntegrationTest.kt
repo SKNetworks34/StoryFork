@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
@@ -68,7 +69,7 @@ class WorkWorldHttpIntegrationTest {
             val host = "http://127.0.0.1:${ctx.environment.getProperty("local.server.port")}"
             val world = UUID.randomUUID()
             `when`(studio.ownerSubject(world)).thenReturn(owner)
-            `when`(publicWorlds.readerCards(anyString(), eq(world) ?: world, anyInt()))
+            `when`(publicWorlds.readerCards(anyString(), eq(world) ?: world, anyInt(), anyBoolean()))
                 .thenReturn(ReaderWorldCardsResponse("work", world, 1, emptyList()))
 
             fun send(path: String, method: String = "GET", body: Any? = null): HttpResponse<String> {
