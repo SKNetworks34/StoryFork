@@ -50,7 +50,7 @@ uv run --locked celery -A app.jobs.worker worker -Q jobs --concurrency=4 --logle
 |---|---|---|
 | `OPENAI_API_KEY`·`OPENAI_MODEL` | 모든 모델 호출(요청 시 AI 런타임에서만 읽음) | 공통/prod 모델 기본값은 비어 있음, dev는 `gpt-5.6-luna`. 키·모델은 AI에만 전달 |
 | `INTERNAL_TOKEN` | 들어오는 요청 검증, Content·운영 호출 | Core·Content·운영과 같은 값(Content는 32자 이상만 받음) |
-| `CONTENT_SERVICE_BASE_URL` | Retrieval·Content MCP·전처리·이미지 콜백 | Compose `http://content-service:8081` |
+| `CONTENT_SERVICE_BASE_URL` | Retrieval·Content MCP·이미지 콜백(`ai-service`·`image-worker`). 전처리 콜백은 `ai-worker`만 World(`http://world-service:8083`) | Compose `http://content-service:8081` |
 | `OPERATIONS_SERVICE_BASE_URL` | jobs 워커가 운영 정기 작업 실행 요청 | Compose `http://operations-service:8082` |
 | `AI_CHECKPOINT_DATABASE_URL` | 집필 AI 대화·HITL 체크포인트(LangGraph AsyncPostgresSaver), 자동 개선 advisory lock | 비우면 대화 요청 503 |
 | `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY`·`LANGFUSE_BASE_URL` | 추적·프롬프트·평가 | 키가 없으면 추적 끔. Compose 주소는 `http://langfuse-web:3000` 고정 |
@@ -184,7 +184,7 @@ flowchart TD
 
 | 큐 | Compose 워커 | 태스크 | 동시성 | 규칙 |
 |---|---|---|---|---|
-| `preprocessing` | `ai-worker` | `preprocessing.run` | `AI_PREPROCESSING_CONCURRENCY`(3), 작업당 미저장 회차 최대 4개 동시 추출 | `acks_late`. 회차 결과·구조화·적재는 Content 콜백 `/internal/v1/ai/manuscript-build/{job}/…`로 순서대로 기록. AI는 정본 DB에 쓰지 않음(DEC-50, [전처리 계약](../../docs/design/manuscript-preprocessing-contract.md)) |
+| `preprocessing` | `ai-worker` | `preprocessing.run` | `AI_PREPROCESSING_CONCURRENCY`(3), 작업당 미저장 회차 최대 4개 동시 추출 | `acks_late`. 회차 결과·구조화·적재는 World 콜백 `/internal/v1/ai/manuscript-build/{job}/…`로 순서대로 기록(워커 env만 `world-service:8083`). AI는 정본 DB에 쓰지 않음(DEC-50, [전처리 계약](../../docs/design/manuscript-preprocessing-contract.md)) |
 | `jobs` | `ai-jobs-worker` | `evaluation.run`, `optimization.run`(`acks_late=False`), `operations.run_job` | `AI_JOBS_CONCURRENCY`(4) | Celery 앱·설정(`acks_late`·prefetch 1·결과 저장 없음)은 `app/preprocessing/worker.py` 재사용([운영 계약 §4](../../docs/design/operations-funnel-credit-contract.md#4-작업-실행을-celery로-이관-리팩터링-2026-11-20-사용자-결정)) |
 | `storyfork.images` | `image-worker` | `images.generate`(`max_retries=0`) | 1 | Content 선점(`claim`) 뒤 실행, 중복 배달은 선점 실패로 종료. Content 일시 장애(502·503·504·연결 실패)는 5초 뒤 requeue([이미지 계약](../../docs/design/image-generation-contract.md)) |
 

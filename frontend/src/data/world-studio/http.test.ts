@@ -151,7 +151,7 @@ it('orders template cards by their preserved template order rather than UUID',as
  expect(body.cards).toEqual([])
 })
 it('reads real template cards with GenreTemplateRepair payloads and soul metadata',async()=>{
- const templates: {worldId:string;name:string;description:string;cards:{id:string;title:string;body:string;cardType:string;soul?:string|null}[]}[]=JSON.parse(readFileSync(new URL('../../../../backend/content-service/src/main/resources/genre-templates.json',import.meta.url),'utf8'))
+ const templates: {worldId:string;name:string;description:string;cards:{id:string;title:string;body:string;cardType:string;soul?:string|null}[]}[]=JSON.parse(readFileSync(new URL('../../../../backend/world-service/src/main/resources/genre-templates.json',import.meta.url),'utf8'))
  for(const t of templates){
   const response={...wire(),worldId:t.worldId,name:t.name,description:t.description,relationships:[],cards:t.cards.map((c,index)=>{
    const entity=!['rule','event'].includes(c.cardType),areaCode=c.cardType==='event'?'history':'basic'

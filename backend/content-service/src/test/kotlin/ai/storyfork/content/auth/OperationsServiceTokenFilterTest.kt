@@ -49,4 +49,16 @@ class OperationsServiceTokenFilterTest {
         OperationsServiceTokenFilter(token).doFilter(request, response, chain)
         verify(response).status = 403
     }
+
+    @Test fun `world port token uses X-World-Service-Token`() {
+        val request = mock(HttpServletRequest::class.java)
+        val response = mock(HttpServletResponse::class.java)
+        val chain = mock(FilterChain::class.java)
+        `when`(request.getHeaders("X-World-Service-Token")).thenReturn(Collections.enumeration(listOf(token)))
+        OperationsServiceTokenFilter(token, "X-World-Service-Token", "WORLD_SERVICE").doFilter(request, response, chain)
+        verify(chain).doFilter(any(), any())
+        `when`(request.getHeaders("X-World-Service-Token")).thenReturn(Collections.enumeration(listOf("x".repeat(32))))
+        OperationsServiceTokenFilter(token, "X-World-Service-Token", "WORLD_SERVICE").doFilter(request, response, chain)
+        verify(response).status = 403
+    }
 }

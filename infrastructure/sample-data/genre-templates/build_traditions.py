@@ -13,7 +13,7 @@ from uuid import UUID, NAMESPACE_URL, uuid5
 
 ROOT = Path(__file__).resolve().parent
 STUDIO_ROOT = ROOT / "history/studio"
-RESOURCES = ROOT.parents[2] / "backend/content-service/src/main/resources"
+RESOURCES = ROOT.parents[2] / "backend/world-service/src/main/resources"
 LEGACY = (
     "wuxia", "romance_fantasy", "modern_fantasy", "science_fiction",
     "alternate_history", "game_fantasy", "fusion_fantasy",

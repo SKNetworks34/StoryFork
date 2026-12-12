@@ -29,13 +29,27 @@ def service_block(text, name):
 
 
 def nginx_upstream(text, route):
-    """nginx location 선택(정확 일치 > 가장 긴 접두)을 흉내 내 route가 가는 proxy_pass 대상을 돌려준다."""
-    locations = re.findall(r'location (\^~ |= |)(/\S*) \{([^}]*)\}', text)
+    """nginx location 선택(정확 > ^~ 접두 > 정규식 > 일반 접두)을 흉내 내 route가 가는 proxy_pass 대상을 돌려준다."""
     path = route.split('?')[0]
-    exact = [body for modifier, prefix, body in locations if modifier == '= ' and path == prefix]
-    prefixed = [(prefix, body) for modifier, prefix, body in locations if modifier != '= ' and path.startswith(prefix)]
-    body = exact[0] if exact else max(prefixed, key=lambda item: len(item[0]))[1]
-    return re.search(r'proxy_pass (\S+);', body)[1]
+    locations = []
+    for match in re.finditer(r'location\s+(\^~|=|~)?\s*([^\s{]+)\s*\{([^}]*)\}', text):
+        modifier = match.group(1) or ''
+        locations.append((modifier, match.group(2), match.group(3)))
+    for modifier, prefix, body in locations:
+        if modifier == '=' and path == prefix:
+            return re.search(r'proxy_pass (\S+);', body)[1]
+    prefixed = [(len(prefix), modifier, body) for modifier, prefix, body in locations
+                if modifier in ('', '^~') and prefix.startswith('/') and path.startswith(prefix)]
+    if prefixed:
+        length, modifier, body = max(prefixed, key=lambda item: item[0])
+        if modifier == '^~':
+            return re.search(r'proxy_pass (\S+);', body)[1]
+    for modifier, pattern, body in locations:
+        if modifier == '~' and re.search(pattern, path):
+            return re.search(r'proxy_pass (\S+);', body)[1]
+    if prefixed:
+        return re.search(r'proxy_pass (\S+);', max(prefixed, key=lambda item: item[0])[2])[1]
+    raise AssertionError(f'no nginx location for {route!r}')
 
 
 def workflow_jobs(text):
@@ -55,8 +69,7 @@ SERVICE_PHASES = {
     'core': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'content': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'operations': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
-    # World skeleton: unit only until domain migration adds integration tests.
-    'world': ('./gradlew bootJar', './gradlew unitTest'),
+    'world': ('./gradlew bootJar', './gradlew unitTest', './gradlew integrationTest'),
     'ai': ('uv lock --check', "pytest -m 'not integration'", 'pytest -m integration'),
 }
 
@@ -198,15 +211,21 @@ class SelectionTest(unittest.TestCase):
                 self.assertFalse(plan["infra"])
 
     def test_world_changes_select_only_its_unit_tests(self):
-        for suffix in ("build.gradle", "src/main/resources/application.properties",
-                       "src/main/kotlin/ai/storyfork/world/auth/config/WorldSecurityConfig.kt",
-                       "src/test/kotlin/ai/storyfork/world/auth/WorldAuthenticationFilterTest.kt",
-                       "gradlew", "gradle/wrapper/gradle-wrapper.jar"):
+        for suffix in ("src/test/kotlin/ai/storyfork/world/auth/WorldAuthenticationFilterTest.kt",):
             with self.subTest(path=suffix):
                 plan = ci.select([f"backend/world-service/{suffix}"])
                 self.assertEqual([{"service": "world", "scope": "all"}], plan["unit"])
                 self.assertEqual(plan["unit"], plan["integration"])
                 self.assertEqual([], plan["system"])
+        for suffix in ("build.gradle", "src/main/resources/application.properties",
+                       "src/main/kotlin/ai/storyfork/world/auth/config/WorldSecurityConfig.kt",
+                       "gradlew", "gradle/wrapper/gradle-wrapper.jar"):
+            with self.subTest(path=suffix):
+                plan = ci.select([f"backend/world-service/{suffix}"])
+                self.assertEqual([{"service": "web", "scope": "all"}, {"service": "content", "scope": "all"},
+                                  {"service": "world", "scope": "all"}], plan["unit"])
+                self.assertEqual(plan["unit"], plan["integration"])
+                self.assertEqual(["health", "world"], plan["system"])
                 self.assertFalse(plan["infra"])
         self.assertTrue(ci.select(["backend/world-service/Dockerfile"])["infra"])
 
@@ -220,11 +239,10 @@ class SelectionTest(unittest.TestCase):
                 step = next(step for step in operations if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/operations-service", step)
         world = [step for step in workflow_steps(job) if "if: ${{ matrix.service == 'world' }}" in step]
-        for task in ("bootJar", "unitTest"):
+        for task in ("bootJar", "unitTest", "integrationTest"):
             with self.subTest(world_task=task):
                 step = next(step for step in world if f"run: ./gradlew {task} --no-daemon" in step)
                 self.assertIn("working-directory: backend/world-service", step)
-        self.assertFalse(any("integrationTest" in step for step in world))
         self.assertIn("TEST_OPERATIONS_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test", job)
         self.assertIn("TEST_OPERATIONS_DATABASE_USER: content_test", job)
         self.assertIn('TEST_OPERATIONS_DATABASE_PASSWORD: ""', job)
@@ -619,7 +637,7 @@ class ComposeSplitTest(unittest.TestCase):
                          'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
-                         'WORLD_SERVICE_TOKEN', 'WEB_PORT'):
+                         'WORLD_SERVICE_TOKEN', 'CONTENT_WORLD_SERVICE_TOKEN', 'WEB_PORT'):
             self.assertIn('${' + variable + ':?', source)
         self.assertIn('AUTH_COOKIE_SECURE: "true"', source)
         self.assertIn('127.0.0.1:${WEB_PORT:?', source)
@@ -792,6 +810,18 @@ class ComposeSplitTest(unittest.TestCase):
                 required = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*):\?', read('infrastructure/' + name)))
                 self.assertEqual(set(), required - provided)
 
+    def test_system_job_supplies_every_required_local_compose_value(self):
+        # system compose up은 local 오버레이의 :? 필수값을 workflow/system env로 채운다(.env.example 빈 값은 제외).
+        workflow = read('.github/workflows/ci.yml')
+        top = workflow.split('\njobs:\n', 1)[0]
+        job = workflow.split('\n  system:\n', 1)[1].split('\n    steps:\n', 1)[0]
+        example = dict(line.split('=', 1) for line in read('.env.example').splitlines() if line and not line.startswith('#'))
+        provided = (set(re.findall(r'(?m)^ {2}([A-Z][A-Z0-9_]*):', top))
+                    | set(re.findall(r'(?m)^ {6}([A-Z][A-Z0-9_]*):', job))
+                    | {key for key, value in example.items() if value})
+        required = set(re.findall(r'\$\{([A-Z][A-Z0-9_]*):\?', read('infrastructure/docker-compose.local.yaml')))
+        self.assertEqual(set(), required - provided)
+
     def test_example_lists_the_native_operations_settings_blank(self):
         example = dict(line.split('=', 1) for line in read('.env.example').splitlines() if line and not line.startswith('#'))
         for key in ('OPERATIONS_LANGFUSE_BASE_URL', 'OPERATIONS_AI_BASE_URL', 'OPERATIONS_RABBITMQ_HOST', 'OPERATIONS_RABBITMQ_PORT',
@@ -853,7 +883,7 @@ class SystemContractTest(unittest.TestCase):
         source = (ci.ROOT / 'infrastructure/system/test_http.py').read_text()
         module = ast.parse(source)
         names = {node.name for node in module.body if isinstance(node, ast.FunctionDef)}
-        self.assertTrue({'test_health', 'test_auth', 'test_content', 'test_ai_failure'} <= names)
+        self.assertTrue({'test_health', 'test_auth', 'test_content', 'test_ai_failure', 'test_world_initial_build'} <= names)
         self.assertIn('import httpx2', source)
         self.assertIn('@pytest.fixture', source)
         self.assertIn('GITHUB_ACTIONS', source)
@@ -909,7 +939,7 @@ class SystemContractTest(unittest.TestCase):
                             self.assertGreater(index, 0)
                             self.assertEqual(f'refresh_csrf({call.func.value.id})', ast.unparse(function.body[index - 1]))
                         mutations += 1
-        self.assertEqual(30, mutations)  # Anonymous missing-CSRF rejection stays intentionally unrefreshed.
+        self.assertEqual(34, mutations)  # Anonymous missing-CSRF rejection stays intentionally unrefreshed.
 
 
 class ConfigurationTest(unittest.TestCase):
@@ -931,16 +961,14 @@ class ConfigurationTest(unittest.TestCase):
                     with self.subTest(service=service, test=source.name):
                         self.assertTrue(any(fnmatch.fnmatch("classes/" + source.stem + ".class", p) for p in patterns))
             self.assertIn("exclude integrationTestClasses", build)
-            # world-service는 아직 통합 테스트가 없어 integrationTest 태스크를 두지 않는다.
-            if service != "world-service":
-                self.assertIn("include integrationTestClasses", build)
+            self.assertIn("include integrationTestClasses", build)
 
     def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):
             self.assertEqual('[redacted] [redacted]', ci.redact('short-graph-secret short-db-secret'))
         workflow = (ci.ROOT / '.github/workflows/ci.yml').read_text()
         integration = workflow_jobs(workflow)['service']
-        self.assertIn("matrix.service == 'content' && 'neo4j:5.26.0-community'", integration)
+        self.assertIn("(matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community'", integration)
         self.assertIn('NEO4J_URI: bolt://127.0.0.1:7687', integration)
         self.assertIn('NEO4J_PASSWORD:', integration)
         self.assertIn('"$RUNNER_TEMP/neo4j.log"', integration)
@@ -989,31 +1017,79 @@ class ConfigurationTest(unittest.TestCase):
                 with self.subTest(route=route, forwarded=forwarded):
                     self.assertEqual('', key(route + '|' + forwarded))
 
-    def test_world_studio_graph_public_routes_stay_content_owned(self):
+    def test_prod_world_shares_content_database_credentials_and_attachment_settings(self):
+        # world는 Content DB·첨부 저장소를 같이 쓴다. CONTENT_DATABASE_USER/PASSWORD 우선과 AWS_*·REGION을 content와 같게 둔다.
+        prod = read('infrastructure/docker-compose.prod.yaml')
+        world = service_block(prod, 'world-service')
+        content = service_block(prod, 'content-service')
+        for line in (
+            'DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}',
+            'DATABASE_PASSWORD: ${CONTENT_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}',
+            'ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}',
+            'AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}',
+            'AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}',
+        ):
+            self.assertIn(line, world)
+            self.assertIn(line, content)
+
+    def test_dev_world_minio_endpoint_matches_content(self):
+        # world와 content가 같은 MinIO를 쓰도록 기본값을 http://minio:9000으로 맞춘다.
+        dev = read('infrastructure/docker-compose.dev.yaml')
+        world = service_block(dev, 'world-service')
+        content = service_block(dev, 'content-service')
+        self.assertIn('ATTACHMENT_S3_ENDPOINT: http://minio:9000', content)
+        self.assertRegex(world, r'ATTACHMENT_S3_ENDPOINT: \$\{ATTACHMENT_S3_ENDPOINT:-http://minio:9000\}')
+
+    def test_world_waits_for_content_healthy_before_jpa_validate(self):
+        # world는 Flyway off·JPA validate라 Content 마이그레이션(healthy) 뒤에 기동한다.
+        health = 'GET /api/v1/health HTTP/1.0'
+        for path in (
+            'infrastructure/docker-compose.yaml',
+            'infrastructure/docker-compose.local.yaml',
+            'infrastructure/docker-compose.dev.yaml',
+            'infrastructure/docker-compose.prod.yaml',
+            'infrastructure/docker-compose.demo.yaml',
+        ):
+            text = read(path)
+            content = service_block(text, 'content-service')
+            world = service_block(text, 'world-service')
+            with self.subTest(compose=path):
+                self.assertIn('healthcheck:', content)
+                self.assertIn(health, content)
+                self.assertIn('8081', content)
+                self.assertIn('content-service:\n        condition: service_healthy', world)
+
+    def test_world_studio_routes_go_to_world_service(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
-            for location in ['location = /api/v1/world-studios {', 'location ^~ /api/v1/world-studios/ {']:
-                self.assertIn(location + '\n        proxy_pass http://content-service:8081;', text)
+            for location in ['location = /api/v1/world-studios {', 'location /api/v1/world-studios/ {']:
+                self.assertIn(location + '\n        proxy_pass http://world-service:8083;', text)
         text = (ci.ROOT / 'frontend/vite.config.ts').read_text()
         self.assertIn('world-studios', text)
+        self.assertIn("VITE_WORLD_DEV_PROXY_TARGET || 'http://localhost:8083'", text)
 
     def test_world_studio_proxy_accepts_card_attachment_uploads(self):
-        # 설정 카드 첨부(#735)는 파일당 10 MiB(multipart 11 MiB)까지다. 세계관 프록시의 본문 한도가 그보다 작으면 nginx가 먼저 413으로 끊는다.
+        # 설정 카드 첨부(#735)는 파일당 10 MiB(multipart 11 MiB)까지다. 첨부 전용 location의 한도가 그보다 작으면 nginx가 먼저 413으로 끊는다.
         route = '/api/v1/world-studios/world-id/cards/card-id/attachments/attachment-id/content'
+        attachment_loc = 'location ~ ^/api/v1/world-studios/[^/]+/cards/[^/]+/attachments(/|$) {'
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             with self.subTest(proxy=path):
                 self.assertEqual('http://content-service:8081', nginx_upstream(text, route))
-                body = re.search(r'location \^~ /api/v1/world-studios/ \{([^}]*)\}', text)[1]
+                self.assertIn(attachment_loc, text)
+                body = re.search(
+                    r'location ~ \^/api/v1/world-studios/\[\^/\]\+/cards/\[\^/\]\+/attachments\(/\|\$\) \{([^}]*)\}',
+                    text,
+                )[1]
                 self.assertGreaterEqual(int(re.search(r'client_max_body_size (\d+)m;', body)[1]), 11)
 
-    def test_public_world_studio_routes_go_to_content(self):
+    def test_public_world_studio_routes_go_to_world_service(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
-            for location in ['location = /api/v1/public/world-studios {', 'location ^~ /api/v1/public/world-studios/ {']:
-                self.assertIn(location + '\n        proxy_pass http://content-service:8081;', text)
+            for location in ['location = /api/v1/public/world-studios {', 'location /api/v1/public/world-studios/ {']:
+                self.assertIn(location + '\n        proxy_pass http://world-service:8083;', text)
         vite = (ci.ROOT / 'frontend/vite.config.ts').read_text()
-        pattern = re.search(r"'([^']*world-studios[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
+        pattern = re.search(r"'(\^/api/v1/\(\?:world-studios[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
         for path in ['/api/v1/world-studios', '/api/v1/world-studios/id', '/api/v1/public/world-studios',
                      '/api/v1/public/world-studios?genre=sf&page=0&size=24', '/api/v1/public/world-studios/id']:
             self.assertRegex(path, pattern)
@@ -1024,13 +1100,16 @@ class ConfigurationTest(unittest.TestCase):
         # DEC-46: 연결 PUT /api/v1/works/{id}/world-studio와 독자 설정 위키 GET /api/v1/public/works/{id}/world-cards는
         # 새 location 없이 기존 works 접두로 Content에 간다(더 긴 접두나 정규식 location이 가로채지 않는다).
         routes = ['/api/v1/works/work-id/world-studio', '/api/v1/works/work-id/inherited-world', '/api/v1/public/works/work-id/world-cards']
+        attachment_line = 'location ~ ^/api/v1/world-studios/[^/]+/cards/[^/]+/attachments(/|$) {'
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
-            self.assertNotRegex(text, r'location\s+~')
-            locations = re.findall(r'location (\^~ |= |)(/\S*) \{([^}]*)\}', text)
+            self.assertIn(attachment_line, text)
+            locations = [(m.group(1) or '', m.group(2), m.group(3))
+                         for m in re.finditer(r'location\s+(\^~|=|~)?\s*([^\s{]+)\s*\{([^}]*)\}', text)
+                         if (m.group(1) or '') != '~' and not (m.group(2) or '').startswith('~')]
             for route in routes:
                 with self.subTest(proxy=path, route=route):
-                    _, prefix, body = max((l for l in locations if l[0] != '= ' and route.startswith(l[1])), key=lambda l: len(l[1]))
+                    _, prefix, body = max((l for l in locations if l[0] != '=' and route.startswith(l[1])), key=lambda l: len(l[1]))
                     self.assertIn(prefix, ['/api/v1/works/', '/api/v1/public/works/'])
                     self.assertIn('proxy_pass http://content-service:8081;', body)
         vite = (ci.ROOT / 'frontend/vite.config.ts').read_text()
@@ -1109,7 +1188,7 @@ class ConfigurationTest(unittest.TestCase):
                 with self.subTest(proxy=path, route=route):
                     self.assertEqual('http://operations-service:8082', nginx_upstream(read(path), route))
         vite = read('frontend/vite.config.ts')
-        content_pattern = re.search(r"'(\^/api/v1/\(\?:[^']*world-studios[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
+        content_pattern = re.search(r"'(\^/api/v1/\(\?:[^']*public/genres[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
         operations_pattern = re.search(r"'(\^/api/v1/operations/[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
         for route in content:
             with self.subTest(vite=route):
@@ -1124,32 +1203,33 @@ class ConfigurationTest(unittest.TestCase):
             with self.subTest(vite=route):
                 self.assertNotRegex(route, operations_pattern)
 
-    def test_card_category_and_world_studio_routes_go_to_content_and_operations(self):
-        # 운영자 콘텐츠 관리: 공개 카드 카테고리 목록은 Content, 운영 카드 카테고리·세계관 제한·회차 제한·묶음 잔액은 Operations로 간다(일반 /api(Core)보다 구체적).
-        content = ['/api/v1/public/card-categories', '/api/v1/public/card-categories?x=1']
+    def test_card_category_and_world_studio_routes_go_to_world_and_operations(self):
+        # 공개 카드 카테고리·세계관 공개 API는 World, 운영 카드 카테고리·세계관 제한·회차 제한·묶음 잔액은 Operations로 간다.
+        world = ['/api/v1/public/card-categories', '/api/v1/public/card-categories?x=1',
+                 '/api/v1/world-studios/id', '/api/v1/public/world-studios/id']
         operations = ['/api/v1/operations/card-categories', '/api/v1/operations/card-categories/location', '/api/v1/operations/card-categories/order',
                       '/api/v1/operations/world-studios', '/api/v1/operations/world-studios/7c9e/restriction',
                       '/api/v1/operations/works/w1/episodes', '/api/v1/operations/works/w1/episodes/3/restriction',
                       '/api/v1/operations/credits/balances', '/api/v1/operations/reports/r1/restriction']
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
-            for route in content:
+            for route in world:
                 with self.subTest(proxy=path, route=route):
-                    self.assertEqual('http://content-service:8081', nginx_upstream(read(path), route))
+                    self.assertEqual('http://world-service:8083', nginx_upstream(read(path), route))
             for route in operations:
                 with self.subTest(proxy=path, route=route):
                     self.assertEqual('http://operations-service:8082', nginx_upstream(read(path), route))
         vite = read('frontend/vite.config.ts')
-        content_pattern = re.search(r"'(\^/api/v1/\(\?:[^']*world-studios[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
+        world_pattern = re.search(r"'(\^/api/v1/\(\?:world-studios[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
         operations_pattern = re.search(r"'(\^/api/v1/operations/[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
-        for route in content:
+        for route in world:
             with self.subTest(vite=route):
-                self.assertRegex(route, content_pattern)
+                self.assertRegex(route, world_pattern)
         for route in operations:
             with self.subTest(vite=route):
                 self.assertRegex(route, operations_pattern)
         for route in ['/api/v1/public/card-categories-extra', '/api/v1/public/card-category']:
             with self.subTest(vite=route):
-                self.assertNotRegex(route, content_pattern)
+                self.assertNotRegex(route, world_pattern)
         for route in ['/api/v1/operations/card-categories-extra', '/api/v1/operations/world-studios-extra', '/api/v1/operations/card-category']:
             with self.subTest(vite=route):
                 self.assertNotRegex(route, operations_pattern)

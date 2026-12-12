@@ -8,7 +8,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = ("web", "core", "ai", "content", "operations", "world")
-SCENARIOS = ["health", "auth", "content", "ai"]
+SCENARIOS = ["health", "auth", "content", "ai", "world"]
 
 
 def git(*args):
@@ -97,6 +97,10 @@ def select(paths, full=False):
             scopes["operations"].add("all")
         elif path.startswith("backend/world-service/"):
             scopes["world"].add("all")
+            if "/src/test/" not in path:
+                scopes["content"].add("all")
+                scopes["web"].add("all")
+                scenarios.update(("health", "world"))
             infra |= "Dockerfile" in path
         elif path.startswith("backend/ai-service/"):
             scopes["ai"].add("all")
