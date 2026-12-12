@@ -97,6 +97,8 @@ tasks.register('integrationTest', Test) {
     // Shared Neo4j keeps fixed sample-world IDs across isolated PostgreSQL fixtures.
     systemProperty 'app.worldstudio.expanded-seed-enabled', 'false'
     systemProperty 'app.worldstudio.sample-world-link-enabled', 'false'
+    // CI 45분 타임아웃 전에 걸린 테스트를 드러낸다(기본은 무제한).
+    systemProperty 'junit.jupiter.execution.timeout.default', '180s'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     include integrationTestClasses

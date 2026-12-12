@@ -329,7 +329,10 @@ class SettingAttachmentHttpTest {
         val owner = actor(); val base = fixture(owner); val token = csrf()
         val cookie = cookies.cookieStore.cookies.filter { it.name == "XSRF-TOKEN" }.joinToString("; ") { "${it.name}=${it.value}" }
         val pool = Executors.newFixedThreadPool(6)
-        val results = try { (1..12).map { pool.submit<HttpResponse<ByteArray>> { upload(base, owner, token=token, cookie=cookie) } }.map { it.get() } } finally { pool.shutdownNow() }
+        val results = try {
+            (1..12).map { pool.submit<HttpResponse<ByteArray>> { upload(base, owner, token=token, cookie=cookie) } }
+                .map { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally { pool.shutdownNow() }
         assertEquals(10, results.count { it.statusCode()==201 }, results.joinToString { "${it.statusCode()}:${String(it.body())}" })
         assertEquals(2, results.count { it.statusCode()==409 })
         val first = node(results.first { it.statusCode()==201 }).path("id").asText()
