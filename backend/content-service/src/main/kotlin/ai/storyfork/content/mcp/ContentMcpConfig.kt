@@ -3,6 +3,7 @@ package ai.storyfork.content.mcp
 import ai.storyfork.content.auth.service.CoreMcpRateLimitService
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper
 import io.modelcontextprotocol.server.McpStatelessServerFeatures
+import io.modelcontextprotocol.server.McpStatelessSyncServer
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport
 import org.springframework.beans.factory.ObjectProvider
@@ -35,10 +36,13 @@ class ContentMcpConfig {
 
     /**
      * 자동 구성 `toolSpecs` 목록의 callHandler를 감싸 API Key 금지 도구·속도 한도를 도구 파일 수정 없이 거른다.
-     * beanName이 어긋나 한 번도 적용되지 않으면 시작 시 실패한다.
+     * MCP 서버가 도구를 제공하는데 beanName이 어긋나 한 번도 적용되지 않으면 시작 시 실패한다(서버가 없는 컨텍스트는 검사하지 않는다).
      */
     @Bean
-    fun apiKeyToolGuardPostProcessor(rateLimits: ObjectProvider<CoreMcpRateLimitService>): BeanPostProcessor =
+    fun apiKeyToolGuardPostProcessor(
+        rateLimits: ObjectProvider<CoreMcpRateLimitService>,
+        servers: ObjectProvider<McpStatelessSyncServer>,
+    ): BeanPostProcessor =
         object : BeanPostProcessor, SmartInitializingSingleton {
             @Volatile private var applied = false
             override fun postProcessAfterInitialization(bean: Any, beanName: String): Any {
@@ -62,7 +66,7 @@ class ContentMcpConfig {
                 }
             }
             override fun afterSingletonsInstantiated() {
-                check(applied) { "MCP toolSpecs API Key guard was not applied (beanName mismatch?)" }
+                if (servers.ifAvailable != null) check(applied) { "MCP toolSpecs API Key guard was not applied (beanName mismatch?)" }
             }
         }
 }
