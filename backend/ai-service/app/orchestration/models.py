@@ -210,6 +210,8 @@ class OrchestrationRequest(BaseModel):
     simulation: SimulationPlan | None = None
     page: PageContext | None = None  # 새 요청에서만: 작가가 지금 보는 화면(메인 에이전트와 Decision Guard가 그 턴에만 본다)
     attachments: list[Attachment] = Field(default=[], max_length=ATTACHMENT_MAX)  # 새 요청에서만: 이번 턴의 메인 에이전트만 보는 참고 자료(#617)
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)  # Content가 예약한 상한(#9). 없으면 크레딧을 세지 않는다
+    creditReservationId: str | None = None  # 추적 metadata용. 금액 확정은 Content가 credits로 한다
 
     @model_validator(mode='after')
     def turn_or_resume(self):
@@ -315,6 +317,7 @@ class OrchestrationResponse(BaseModel):
     choices: list[ReplyChoice] = Field(default=[], max_length=CHOICES_MAX)  # clarify의 선택지(#794). 작가는 고르거나 입력창에 직접 답한다
     rewritesLeft: int | None = None  # 원고 반영 대기에서 남은 다시 쓰기 횟수(#795). 다시 쓸 수 없는 대기(계획 수정·옛 체크포인트)에는 없다
     approvalEpisode: int | None = None  # 승인 질문·장면 대기·입력 대기(#635)에서 결과를 반영할 회차(target.episode). 편집기 회차 맞춤은 입력 대기를 빼고, 구간 카드는 이 회차에 고정한다
+    credits: float | None = None  # creditLimit이 있을 때 확정 금액(#9). Content가 정산한다
 
 
 class ChatSession(BaseModel):

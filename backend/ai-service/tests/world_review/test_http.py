@@ -25,7 +25,7 @@ def test_world_review_route_returns_the_contract_shape(monkeypatch):
              'fix': {'cardId': 'seoyun', 'target': 'episode', 'episode': 0, 'text': '새 00회차'}},
             {'cardIds': ['rule'], 'kind': 'other', 'message': '규칙이 모자란다.', 'fix': None},
         ],
-        'reviewedCards': 3, 'model': 'resolved-model'}
+        'reviewedCards': 3, 'model': 'resolved-model', 'credits': None}
 
 
 def test_old_memory_in_the_body_is_accepted_and_a_bad_body_is_422(monkeypatch):
@@ -54,4 +54,4 @@ def test_fill_route_returns_the_contract_shape_and_a_bad_body_is_422(monkeypatch
     assert response.json() == {
         'lines': [{'target': 'body', 'kind': 'description', 'episode': 2, 'quote': '키가 작고 얼굴이 검게 탔다.'},
                   {'target': 'soul', 'kind': 'fact', 'episode': 4, 'quote': '"됐어, 난 안 할 거야." 치삼이 퉁명스럽게 말했다.'}],
-        'skipped': 0, 'model': 'resolved-model'}
+        'skipped': 0, 'model': 'resolved-model', 'credits': None}

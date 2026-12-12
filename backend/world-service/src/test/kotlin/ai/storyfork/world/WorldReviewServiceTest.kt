@@ -1,8 +1,10 @@
 package ai.storyfork.world
 
+import ai.storyfork.world.auth.service.CoreCreditService
 import ai.storyfork.world._common.exception.ContentFailure
 import ai.storyfork.world.client.InitialWorldCallFailure
 import ai.storyfork.world.client.InitialWorldExtractionClient
+import ai.storyfork.world.client.dto.WorldReviewAiRequest
 import ai.storyfork.world.domain.WorldNotFound
 import ai.storyfork.world.domain.WorldStudioFailure
 import ai.storyfork.world.domain.WorldConflict
@@ -21,11 +23,13 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Optional
+import java.math.BigDecimal
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.*
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
@@ -45,7 +49,12 @@ class WorldReviewServiceTest {
         `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
     }
     private val mapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
-    private val service = WorldReviewService(studio, ai, worlds, results, manager, mapper)
+    private val credits = mock(CoreCreditService::class.java).also {
+        `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+        doNothing().`when`(it).settle(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)
+        doNothing().`when`(it).release(anyString(), anyString())
+    }
+    private val service = WorldReviewService(studio, ai, worlds, results, credits, manager, mapper)
     private val world = UUID.randomUUID()
     private val owner = UUID.randomUUID()
     private val link = "[승상](card:${UUID.randomUUID()})"
@@ -84,7 +93,7 @@ class WorldReviewServiceTest {
 
     @Test fun `reviews the saved draft and counts both what was sent and what exists`() {
         val draft = saved(hero, huge)
-        `when`(ai.review(WorldReviewInput.fromDraft(draft))).thenReturn(oneFinding)
+        `when`(ai.review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))).thenReturn(oneFinding)
 
         val result = service.review(world, owner, true)
 
@@ -94,7 +103,7 @@ class WorldReviewServiceTest {
 
     @Test fun `a successful review is stored as the world's latest result with the raw text of what its fixes would change`() {
         val draft = saved(hero, rule)
-        `when`(ai.review(WorldReviewInput.fromDraft(draft))).thenReturn(withFix)
+        `when`(ai.review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))).thenReturn(withFix)
         val before = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 
         val result = service.review(world, owner, true)
@@ -123,7 +132,7 @@ class WorldReviewServiceTest {
         val events = mutableListOf<String>()
         `when`(manager.getTransaction(any())).thenAnswer { events.add("begin"); SimpleTransactionStatus() }
         doAnswer { events.add("commit"); null }.`when`(manager).commit(any())
-        `when`(ai.review(WorldReviewInput.fromDraft(draft))).thenAnswer { events.add("ai"); oneFinding }
+        `when`(ai.review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))).thenAnswer { events.add("ai"); oneFinding }
 
         service.review(world, owner, true)
 
@@ -153,7 +162,7 @@ class WorldReviewServiceTest {
         val request = WorldReviewInput.fromDraft(saved(hero))
         val table = listOf("AI_NOT_CONFIGURED" to 503, "AI_TIMEOUT" to 504, "AI_OUTPUT_INVALID" to 502, "AI_REQUEST_REJECTED" to 502, "AI_RESPONSE_UNCONFIRMED" to 502)
         for ((code, status) in table) {
-            doThrow(InitialWorldCallFailure(code, code == "AI_TIMEOUT")).`when`(ai).review(request)
+            doThrow(InitialWorldCallFailure(code, code == "AI_TIMEOUT")).`when`(ai).review(any(WorldReviewAiRequest::class.java) ?: request)
             val failure = assertThrows<ContentFailure>(code) { service.review(world, owner, true) }
             assertEquals(status, failure.status, code)
             assertEquals(code, failure.code, code)
@@ -165,7 +174,7 @@ class WorldReviewServiceTest {
         val request = WorldReviewInput.fromDraft(saved(hero))
         val unknownCard = """{"findings":[{"cardIds":["${UUID.randomUUID()}"],"kind":"other","message":"모르는 카드"}],"model":"m"}"""
         for (answer in listOf("not json", unknownCard)) {
-            doReturn(answer).`when`(ai).review(request)
+            doReturn(answer).`when`(ai).review(any(WorldReviewAiRequest::class.java) ?: request)
             val failure = assertThrows<ContentFailure>(answer) { service.review(world, owner, true) }
             assertEquals(502, failure.status, answer)
             assertEquals("AI_OUTPUT_INVALID", failure.code, answer)
@@ -183,7 +192,7 @@ class WorldReviewServiceTest {
 
     @Test fun `a world deleted while the AI worked gets no stored result`() {
         val draft = saved(hero)
-        `when`(ai.review(WorldReviewInput.fromDraft(draft))).thenReturn(oneFinding)
+        `when`(ai.review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))).thenReturn(oneFinding)
         `when`(worlds.lockOwned(world, owner)).thenReturn(null)
 
         assertThrows<WorldNotFound> { service.review(world, owner, true) }
@@ -197,16 +206,16 @@ class WorldReviewServiceTest {
         val draft=WorldDraftResponse(world,12,null,null,"세계","설명",listOf(hero),emptyList())
         owned()
         doThrow(WorldConflict()).doReturn(draft).`when`(studio).draftForReview(world,owner)
-        `when`(ai.review(WorldReviewInput.fromDraft(draft))).thenReturn(oneFinding)
+        `when`(ai.review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))).thenReturn(oneFinding)
         assertThrows<WorldConflict> { service.review(world,owner,true) }
         verifyNoInteractions(ai, results)
         assertEquals(1,service.review(world,owner,true).reviewedCards)
-        verify(ai).review(WorldReviewInput.fromDraft(draft))
+        verify(ai).review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))
     }
 
     @Test fun `latest hands back what the review answered, field for field`() {
         val draft = saved(hero, rule)
-        `when`(ai.review(WorldReviewInput.fromDraft(draft))).thenReturn(withFix)
+        `when`(ai.review(any(WorldReviewAiRequest::class.java) ?: WorldReviewInput.fromDraft(draft))).thenReturn(withFix)
         val posted = service.review(world, owner, true)
         `when`(results.findById(world)).thenReturn(Optional.of(stored().single()))
 

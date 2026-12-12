@@ -1,11 +1,16 @@
 package ai.storyfork.world.service
 
+import ai.storyfork.world._common.exception.ContentFailure
+import ai.storyfork.world.auth.service.CoreCreditService
+import ai.storyfork.world.auth.service.releaseQuietly
+import ai.storyfork.world.auth.service.settleQuietly
 import ai.storyfork.world.client.*
 import ai.storyfork.world.domain.WorldConflict
 import ai.storyfork.world.domain.WorldNotFound
 import ai.storyfork.world.service.dto.*
 import ai.storyfork.world.studio.entity.*
 import ai.storyfork.world.studio.repository.*
+import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.Clock
 import java.util.UUID
@@ -28,6 +33,7 @@ class InitialWorldAnalysisService(
     private val analyses:InitialWorldAnalysisRepository,private val candidates:InitialWorldCandidateRepository,
     private val ai:InitialWorldExtractionClient,private val mapper:JsonMapper,
     private val decisions:InitialWorldDecisionRepository,private val applicationItems:InitialWorldApplicationItemRepository,
+    private val credits:CoreCreditService,
     @Qualifier("worldStudioTransactionManager") manager:PlatformTransactionManager,
     @Qualifier("initialWorldAnalysisClock") private val clock:Clock,
 ) {
@@ -100,9 +106,34 @@ class InitialWorldAnalysisService(
 
         // Preparation has committed. No world lock/transaction crosses the HTTP boundary.
         check(!TransactionSynchronizationManager.isActualTransactionActive())
-        val output=try { InitialWorldOutputValidation.parse(input,ai.extract(input)) }
-        catch(e:InitialWorldCallFailure) { return fail(worldId,actor,id,token,e.code,e.uncertain) }
-        catch(_:IllegalArgumentException) { return fail(worldId,actor,id,token,"AI_OUTPUT_INVALID",false) }
+        val key="initial-world:${UUID.randomUUID()}"
+        var held=false
+        val output=try {
+            val reservation=try {
+                credits.reserve(actor.toString(),key,INITIAL_WORLD_CREDIT_LIMIT)
+            } catch(error:Exception) {
+                if((error as? ContentFailure)?.code!="INSUFFICIENT_CREDIT")
+                    releaseQuietly(credits,actor.toString(),key)
+                throw error
+            }
+            held=true
+            val paid=input.copy(creditLimit=INITIAL_WORLD_CREDIT_LIMIT,creditReservationId=reservation)
+            val parsed=try { InitialWorldOutputValidation.parse(input,ai.extract(paid)) }
+            catch(e:InitialWorldCallFailure) {
+                releaseQuietly(credits,actor.toString(),key);held=false
+                return fail(worldId,actor,id,token,e.code,e.uncertain)
+            }
+            catch(_:IllegalArgumentException) {
+                releaseQuietly(credits,actor.toString(),key);held=false
+                return fail(worldId,actor,id,token,"AI_OUTPUT_INVALID",false)
+            }
+            settleQuietly(credits,actor.toString(),key,(parsed.credits?:BigDecimal.ZERO).min(INITIAL_WORLD_CREDIT_LIMIT))
+            held=false
+            parsed
+        } catch(error:Exception) {
+            if(held) releaseQuietly(credits,actor.toString(),key)
+            throw error
+        }
         return try {
             tx {
                 val world=owned(worldId,actor);val record=row(worldId,id);expire(record)
@@ -110,7 +141,7 @@ class InitialWorldAnalysisService(
                 if(record.executionStatus=="running" && record.executionToken==token) {
                     output.candidates.forEach { c -> candidates.save(InitialWorldCandidate(
                         worldId=worldId,analysisId=id,localRef=c.localRef,content=json(c))) }
-                    record.output=json(output);record.executionStatus="completed"
+                    record.output=json(output.copy(credits=null));record.executionStatus="completed"
                     // Both candidate inserts and completed status are committed by this transaction.
                     candidates.flush();analyses.flush()
                 }
@@ -121,6 +152,11 @@ class InitialWorldAnalysisService(
         } catch(_:org.springframework.transaction.TransactionException) {
             fail(worldId,actor,id,token,"RESULT_COMMIT_UNCONFIRMED",true)
         }
+    }
+
+    companion object {
+        // ponytail: 원고 초기 세계관 분석 실측 전 상한. 실측 뒤 INITIAL_WORLD_CREDIT_LIMIT을 맞춘다.
+        val INITIAL_WORLD_CREDIT_LIMIT:BigDecimal=BigDecimal("30")
     }
 
     private fun fail(world:UUID,actor:UUID,id:UUID,token:UUID,code:String,unknown:Boolean):InitialWorldAnalysisRead = try {

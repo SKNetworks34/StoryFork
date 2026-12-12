@@ -43,6 +43,7 @@ WEB_SEARCH = {'type': 'web_search'}
 MODEL_EVENT = 'agent.model'  # 모델 호출 하나의 {name, ms, failed, inputTokens, outputTokens}
 STEP_EVENT = 'agent.step'  # 단계 결과 하나(SSE step 항목). 사용량 장부가 이 단계까지의 호출을 묶는다
 usage_hold: ContextVar[list | None] = ContextVar('usage_hold', default=None)  # 설정돼 있으면 모델 호출을 장부 대신 이 목록에 둔다(시뮬레이션이 다음 턴 사용량을 이번 턴과 나누려고)
+credit_hold: ContextVar['CreditMiddleware | None'] = ContextVar('credit_hold', default=None)  # 집필 채팅 등 요청 하나의 크레딧 누적(#9)
 
 
 TRANSIENT = (APIConnectionError, RateLimitError, InternalServerError)  # 일시 장애(APITimeoutError는 APIConnectionError). 같은 입력으로 한 번 더 부른다(DEC-61)
@@ -256,7 +257,7 @@ def run(name: str, label: str, failure: type[Exception], instructions: str, data
     model 인자: 평가하는 버전의 모델)이고 없으면 OPENAI_MODEL이다(#705).
     web_search면 OpenAI 내장 `web_search`를 반드시 쓰게 하고 검색 출처를 응답에 포함시킨다. trace는 추적에 남길 입력이다.
     credit을 주면 가장 바깥 미들웨어로 끼워 이 호출의 사용량을 그 인스턴스에 더하고, 상한에 닿았으면 모델을 부르지 않는다.
-    effort를 주면 OpenAI 추론 강도(reasoning_effort)로 보낸다(없으면 모델 기본값).
+    credit이 없으면 credit_hold(집필 채팅 요청 누적, #9)를 쓴다. effort를 주면 OpenAI 추론 강도(reasoning_effort)로 보낸다(없으면 모델 기본값).
     """
     key = os.environ.get('OPENAI_API_KEY')
     if not key:
@@ -268,6 +269,7 @@ def run(name: str, label: str, failure: type[Exception], instructions: str, data
     model = managed.model or os.environ.get('OPENAI_MODEL')  # 운영 화면에서 고른 모델(#705), 없으면 환경 변수 기본값
     if not model:
         raise failure(503, f'{label} 모델 설정이 필요합니다.')
+    held = credit if credit is not None else credit_hold.get()
     chat = ChatOpenAI(model=model, api_key=key, use_responses_api=True, store=False, max_tokens=max_tokens, timeout=timeout,
                       max_retries=0, include=['web_search_call.action.sources'] if web_search else None,
                       **({'reasoning_effort': effort} if effort else {}))
@@ -275,7 +277,7 @@ def run(name: str, label: str, failure: type[Exception], instructions: str, data
         # checkpointer=False: 오케스트레이션 노드 안에서 돌아도 바깥 대화 체크포인터를 이어받아 입력(원고·허용 문맥)을 남기지 않는다.
         chat, tools=[WEB_SEARCH] if web_search else [], system_prompt=managed.text, checkpointer=False,
         response_format=ProviderStrategy(schema, strict=True) if schema else None,
-        middleware=[*([credit] if credit is not None else []),
+        middleware=[*([held] if held is not None else []),
                     ModelCallMiddleware(name, label, failure, trace, {'tool_choice': 'required'} if web_search else {}, managed.client,
                                         write=_writer()),  # 업무 Agent는 따로 그래프를 돌아 바깥 채팅의 writer를 여기서 잡는다
                     ModelCallLimitMiddleware(run_limit=1, exit_behavior='error')])

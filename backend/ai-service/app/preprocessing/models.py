@@ -16,6 +16,8 @@ class JobRequest(Model):
     jobId: JobId
     workId: Annotated[str, Field(min_length=1, max_length=64)]
     episodes: list[Annotated[int, Field(strict=True, ge=1)]] = Field(min_length=1, max_length=5000)
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)  # 회원 시작 최초 구축만(#9)
+    creditReservationId: str | None = None
 
     @field_validator('episodes')
     @classmethod

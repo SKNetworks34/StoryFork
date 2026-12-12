@@ -65,6 +65,8 @@ class WorldReviewRequest(BaseModel):
     worldDescription: str
     cards: list[RequestCard] = Field(max_length=MAX_CARDS)
     relationships: list[Relationship]
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    creditReservationId: str | None = None
 
     @field_validator('cards')
     @classmethod
@@ -107,6 +109,7 @@ class WorldReviewResponse(BaseModel):
     findings: list[Finding]
     reviewedCards: int
     model: str
+    credits: float | None = None
 
 
 class EnrichResult(BaseModel):
@@ -146,6 +149,8 @@ class FillRequest(BaseModel):
     aliases: list[str] = []
     targets: list[FillTarget] = Field(min_length=1, max_length=2)
     passages: list[Passage] = Field(min_length=1)
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    creditReservationId: str | None = None
 
     @field_validator('passages')
     @classmethod
@@ -179,6 +184,7 @@ class FillResponse(BaseModel):
     lines: list[FillLine]
     skipped: int
     model: str
+    credits: float | None = None
 
 
 class Affected(BaseModel):

@@ -125,3 +125,5 @@
 - DB 분리: local/dev는 PostgreSQL 인스턴스 하나에 서비스별 DB, prod는 서비스별 인스턴스를 사용한다. 시연 서버는 외부 RDS의 기존 `storyfork` 주소를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 모두 사용해 기존 데이터를 유지하며 서비스별 DB 분리를 적용하지 않는다. 기존 SQL·Flyway 설정을 유지하고 데이터 이전·배포는 수행하지 않았다.
 
 상세: [서비스 경계·실행 구조](service-boundaries.md). 서비스 간 인증·정산·알림·조치·복구 계약은 후속 설계다. 이 결정은 코드 이동·인프라 설치·배포 승인이 아니다.
+
+- **회원 시작 AI 크레딧 차감(#9)**: 회원이 시작한 모든 LLM 호출은 Core 예약→AI `creditLimit`/`credits` 정산으로 차감하고, 발행 후 자동 구축·댓글 분석·임베딩 등 플랫폼 부담 LLM과 임베딩만 호출은 차감하지 않는다. DEC-61 자동 재시도는 같은 예약 안에서 누적한다.

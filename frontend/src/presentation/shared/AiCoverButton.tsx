@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { DEFAULT_COVER_REFERENCE, type ImageRequest } from '../../domain/repositories/ImageGenerationRepository'
+import { InsufficientCreditPayLink } from './InsufficientCreditPayLink'
 import { inProgress, useImageGeneration } from './useImageGeneration'
 type Props = { purpose?:Extract<ImageRequest['purpose'],'work_cover'|'world_cover'>; workId?:string; worldId?:string; hasCurrentCover?:boolean; disabled?:boolean; saveHint?:string; onPick?:(file:File)=>void }
 /** 생성 결과는 명시적으로 선택한 뒤 기존 표지 저장 흐름에 전달한다. saveHint는 선택 뒤 저장이 어떻게 이뤄지는지 호출 화면이 알린다. */
@@ -79,7 +80,7 @@ export function AiCoverButton({purpose='work_cover',workId,worldId,hasCurrentCov
    <button type='button' className='btn pri sm' disabled={locked || !vm.prompt.trim() || !referenceReady} onClick={()=>void vm.generate()}>생성 요청</button>
    <p className='small muted' role='status'>{statusText()}</p>
    {vm.error && <div className='ep-cover-ai-feedback'>
-    <p className='ep-alert' role='alert'>{vm.error}</p>
+    <p className='ep-alert' role='alert'>{vm.error}<InsufficientCreditPayLink show={vm.insufficientCredit} /></p>
     {canRetryStatus && <button type='button' className='btn sm' onClick={vm.retry}>상태 다시 확인</button>}
    </div>}
    {preview && <div className='ep-cover-ai-result'>

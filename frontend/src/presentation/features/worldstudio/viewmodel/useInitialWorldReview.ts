@@ -5,20 +5,20 @@ import type {InitialWorldUseCase} from '../../../../domain/usecases/InitialWorld
 import {currentCandidate,type Analysis,type Candidate,type Receipt,type ReviewAction,type MutationResult} from '../../../../domain/entities/initialWorld'
 export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,revision:number|undefined,reload:(receipt:Receipt)=>Promise<unknown>,lock:(value:boolean)=>void,useCase:InitialWorldUseCase|null=appContainer.resolve('initialWorldUseCase'),blocked=''){
  const member=useAppSelector(s=>s.session.memberId),[analyses,setAnalyses]=useState<Analysis[]>([]),[selected,setSelected]=useState('')
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[receipt,setReceipt]=useState<Receipt|null>(null)
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[insufficientCredit,setInsufficientCredit]=useState(false),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[receipt,setReceipt]=useState<Receipt|null>(null)
  const controller=useRef<AbortController|null>(null),scope=useRef(0)
  const analysis=analyses.find(a=>a.analysisId===selected)??analyses.at(0) // 분석이 없으면 undefined
  useEffect(()=>{
-  const generation=++scope.current;setAnalyses([]);setSelected('');setReceipt(null);setPending(false);setError('');setMessage('')
+  const generation=++scope.current;setAnalyses([]);setSelected('');setReceipt(null);setPending(false);setError('');setInsufficientCredit(false);setMessage('')
   if(!useCase||!world||!member||!active)return
   const c=new AbortController();controller.current=c;setBusy(true)
-  useCase.list(world,c.signal).then(rows=>{if(scope.current!==generation)return;setAnalyses(rows);setPending(!!useCase.pending(world))}).catch(e=>{if(scope.current===generation)setError(e instanceof Error?e.message:'분석을 조회하지 못했어요.')}).finally(()=>{if(scope.current===generation){setBusy(false);controller.current=null}})
+  useCase.list(world,c.signal).then(rows=>{if(scope.current!==generation)return;setAnalyses(rows);setPending(!!useCase.pending(world))}).catch(e=>{if(scope.current===generation){setError(e instanceof Error?e.message:'분석을 조회하지 못했어요.');setInsufficientCredit(e instanceof Error&&e.cause==='INSUFFICIENT_CREDIT')}}).finally(()=>{if(scope.current===generation){setBusy(false);controller.current=null}})
   return()=>{++scope.current;c.abort();controller.current?.abort();controller.current=null;lock(false)}
  },[world,member,active,useCase,lock])
  const run=async(action:(signal:AbortSignal)=>Promise<void>)=>{
   if(!useCase||controller.current)return
-  const c=new AbortController(),generation=scope.current;controller.current=c;setBusy(true);lock(true);setError('');setMessage('')
-  try{await action(c.signal)}catch(e){if(scope.current===generation)setError(e instanceof Error?e.message:'결과를 확인하지 못했어요.')}
+  const c=new AbortController(),generation=scope.current;controller.current=c;setBusy(true);lock(true);setError('');setInsufficientCredit(false);setMessage('')
+  try{await action(c.signal)}catch(e){if(scope.current===generation){setError(e instanceof Error?e.message:'결과를 확인하지 못했어요.');setInsufficientCredit(e instanceof Error&&e.cause==='INSUFFICIENT_CREDIT')}}
   finally{if(scope.current===generation){try{setPending(!!useCase.pending(world))}catch{setPending(true)}finally{setBusy(false);lock(false);controller.current=null}}}
  }
  const refresh=async(signal:AbortSignal)=>{const rows=await useCase!.list(world,signal);if(!signal.aborted)setAnalyses(rows)}
@@ -41,7 +41,7 @@ export function useInitialWorldReview(world:string,active:boolean,dirty:boolean,
   else setMessage(r.state==='pending'?'수정본이 저장됐어요. 내용을 확인한 뒤 별도로 승인해 주세요.':'검토 결정을 저장했어요. 초안에는 아직 반영하지 않았어요.')
   await refresh(signal)
  }
- return {analyses,analysis,busy,error,message,pending,receipt,demo:!useCase,
+ return {analyses,analysis,busy,error,insufficientCredit,message,pending,receipt,demo:!useCase,
   select:(id:string)=>{setSelected(id);setReceipt(null);setMessage('')},
   analyze:()=>run(async signal=>{if(dirty||revision===undefined)throw new Error('세계관과 미저장 입력을 먼저 저장해 주세요.');await result(await useCase!.analyze(world,revision,signal),signal)}),
   refresh:()=>run(refresh),

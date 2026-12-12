@@ -18,13 +18,18 @@ data class InitialWorldEvidence(val sourceId: String, val start: Long, val end: 
 data class InitialWorldInput(
     val schemaVersion: String, val analysisId: UUID, val worldId: UUID, val basis: InitialWorldBasis,
     val sources: List<InitialWorldSource>, val entities: List<InitialWorldEntity>,
+    // 스키마(#219) 밖 전송 필드. null이면 JSON에 넣지 않아 계약 스냅샷을 깨지 않는다.
+    @param:com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    val creditLimit: java.math.BigDecimal? = null,
+    @param:com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    val creditReservationId: String? = null,
 ) {
     fun validateAgainst(draft: WorldDraftResponse) {
         val expected = fromDraft(draft, analysisId)
-        require(copy(sources = sources.sortedBy { it.sourceId }, entities = entities.sortedBy { it.cardId.toString() }) ==
-            expected.copy(sources = expected.sources.sortedBy { it.sourceId }, entities = expected.entities.sortedBy { it.cardId.toString() })) {
-            "세계관 입력 스냅샷이 변경됐습니다."
-        }
+        // 크레딧 필드는 스냅샷 정합과 무관하다.
+        fun InitialWorldInput.snap() = copy(creditLimit = null, creditReservationId = null,
+            sources = sources.sortedBy { it.sourceId }, entities = entities.sortedBy { it.cardId.toString() })
+        require(snap() == expected.snap()) { "세계관 입력 스냅샷이 변경됐습니다." }
     }
 
     /** 저장 원본·소유권은 검증하지 않으므로 withInitialWorldInput 재검증 경계 안에서 사용한다. */

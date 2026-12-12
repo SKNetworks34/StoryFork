@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { insufficientCreditFromBody } from '../../domain/entities/aiCredit'
 import { type DocFill, isEpisodeKey } from '../../domain/entities/characterDocs'
 import type { ReviewFinding, WorldReview } from '../../domain/entities/worldReview'
 import type { WorldReviewRepository } from '../../domain/repositories/WorldReviewRepository'
@@ -72,8 +73,9 @@ export class HttpWorldReviewRepository implements WorldReviewRepository {
 
   private read<T>({ response, value }: { response: Response; value: unknown }, failed: string, schema: z.ZodType<T>): T {
     if (!response.ok) {
-      const error = z.object({ detail: z.string().min(1) }).safeParse(value)
-      throw new Error(error.success ? error.data.detail : failed)
+      const error = z.object({ detail: z.string().min(1), code: z.string().optional() }).safeParse(value)
+      throw insufficientCreditFromBody(error.success ? error.data : undefined)
+        ?? new Error(error.success ? error.data.detail : failed)
     }
     const parsed = schema.safeParse(value)
     if (!parsed.success) throw new Error(FORMAT)

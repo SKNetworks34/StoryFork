@@ -11,7 +11,7 @@ export const inProgress=(status:string)=>['accepted','queued','running'].include
 export function useImageGeneration(input: Omit<ImageRequest,'prompt'|'visualSettings'|'reference'|'referenceFile'>) {
  const useCase=appContainer.resolve('imageGenerationUseCase')
  const memberId=useAppSelector(state=>state.session.memberId)
- const [prompt,setPrompt]=useState(''), [job,setJob]=useState<ImageJob>(), [error,setError]=useState(''), [busy,setBusy]=useState(false), [preview,setPreview]=useState('')
+ const [prompt,setPrompt]=useState(''), [job,setJob]=useState<ImageJob>(), [error,setError]=useState(''), [insufficientCredit,setInsufficientCredit]=useState(false), [busy,setBusy]=useState(false), [preview,setPreview]=useState('')
  const [visualSettings,setVisualSettings]=useState('')
  const [referenceMode,setReferenceMode]=useState<CoverReference['mode']>('preset')
  const [referenceRole,setReferenceRole]=useState<CoverReferenceRole>('style')
@@ -29,7 +29,7 @@ export function useImageGeneration(input: Omit<ImageRequest,'prompt'|'visualSett
  const [unresolved,setUnresolved]=useState(false)
  const storageKey=`image-generation:${memberId}:${input.purpose}:${input.workId ?? input.worldId ?? 'new'}`
  useEffect(()=>{
-  setPrompt('');setVisualSettings('');setError('')
+  setPrompt('');setVisualSettings('');setError('');setInsufficientCredit(false)
   setReferenceMode('preset');setReferenceRole('style');setReferenceFile(undefined)
   restored.current=sessionStorage.getItem(storageKey) ?? undefined
  },[storageKey])
@@ -124,15 +124,16 @@ export function useImageGeneration(input: Omit<ImageRequest,'prompt'|'visualSett
    if(error instanceof ImageRequestRejected) {
     // 서버가 접수를 거절했다. 이어서 확인할 접수 기록이 없으므로 다음 요청은 새 키를 쓴다.
     pending.current=undefined;sessionStorage.removeItem(storageKey+':request');setError(error.message)
-   } else setError('접수하지 못했어요. 다시 누르면 이전 요청 결과를 이어서 확인해요.')
+    setInsufficientCredit(error.cause==='INSUFFICIENT_CREDIT')
+   } else { setError('접수하지 못했어요. 다시 누르면 이전 요청 결과를 이어서 확인해요.'); setInsufficientCredit(false) }
   }
   finally { if(!abort.signal.aborted)setBusy(false) }
  }
  // 성공한 결과를 내려받는 동안(작업은 succeeded인데 미리보기·오류가 아직 없는 때)
  const loadingPreview=job?.status==='succeeded' && !preview && !error
  return {prompt,setPrompt,visualSettings,setVisualSettings,referenceMode,setReferenceMode,referenceRole,setReferenceRole,
-  referenceFile,setReferenceFile,referencePreview,referenceIssue,job,error,busy:busy||restoring||unresolved,unresolved,preview,loadingPreview,
-  generate,retry:()=>{setError('');setRefresh(x=>x+1)},file:()=>file.current,
+  referenceFile,setReferenceFile,referencePreview,referenceIssue,job,error,insufficientCredit,busy:busy||restoring||unresolved,unresolved,preview,loadingPreview,
+  generate,retry:()=>{setError('');setInsufficientCredit(false);setRefresh(x=>x+1)},file:()=>file.current,
   /** 결과를 고른 뒤 호출해, 다음 화면에서 이 작업이 복원되지 않게 한다. */
   clear:()=>sessionStorage.removeItem(storageKey)}
 }

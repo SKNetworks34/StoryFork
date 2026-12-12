@@ -572,6 +572,31 @@
           },
           "title": "Entities",
           "type": "array"
+        },
+        "creditLimit": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Creditlimit"
+        },
+        "creditReservationId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Creditreservationid"
         }
       },
       "required": [
@@ -608,6 +633,18 @@
           },
           "title": "Diagnostics",
           "type": "array"
+        },
+        "credits": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credits"
         }
       },
       "required": [

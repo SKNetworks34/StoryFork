@@ -19,7 +19,7 @@ def accept_preprocessing_job(data: JobRequest, x_internal_token: str = Header(de
     """
     require_internal_token(x_internal_token)
     try:
-        run_job.delay(data.model_dump(mode='json'))
+        run_job.delay(data.model_dump(mode='json', exclude_none=True))
     except Exception as error:  # 브로커 연결·인증 실패 등 큐에 올리지 못한 모든 경우
         log.error('preprocessing job %s was not queued: %s', data.jobId, type(error).__name__)  # 오류 메시지에 브로커 주소·자격이 섞일 수 있어 클래스만 남긴다
         raise HTTPException(503, '전처리 작업을 큐에 올리지 못했습니다.') from None

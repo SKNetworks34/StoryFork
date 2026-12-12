@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { insufficientCreditFromBody } from '../../domain/entities/aiCredit'
 import type { CharacterSimulation } from '../../domain/entities/characterSimulation'
 import type { ChatEvent, ChatFeedback, ChatHistory, ChatMessageInput, ChatPlanRevision, ChatRating, ChatReply, ChatReview, ChatSession, ChatStep, ChatWorld, ChatWorldReview, PendingAction } from '../../domain/entities/writingChat'
 import type { WritingChatRepository } from '../../domain/repositories/WritingChatRepository'
@@ -230,8 +231,10 @@ export class HttpWritingChatRepository implements WritingChatRepository {
       throw error
     }
     if (!response.ok || !response.body) {
-      const detail = z.object({ detail: z.string() }).safeParse(await response.json().catch(() => undefined))
-      throw new Error(detail.success ? detail.data.detail : '집필 AI에 보내지 못했어요. 잠시 후 다시 시도해 주세요.')
+      const value = await response.json().catch(() => undefined)
+      const body = z.object({ detail: z.string(), code: z.string().optional() }).safeParse(value)
+      throw insufficientCreditFromBody(body.success ? body.data : undefined)
+        ?? new Error(body.success ? body.data.detail : '집필 AI에 보내지 못했어요. 잠시 후 다시 시도해 주세요.')
     }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
     let buffer = '', finished = false

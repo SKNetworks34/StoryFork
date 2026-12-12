@@ -1,5 +1,8 @@
 package ai.storyfork.content.imagegeneration
 
+import ai.storyfork.content.auth.service.CoreCreditService
+import java.math.BigDecimal
+
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.service.AttachmentService
@@ -36,8 +39,9 @@ class ImageJobLimitTest {
  private val client=mock(ImageJobClient::class.java)
  private val manager=mock(PlatformTransactionManager::class.java).also { `when`(it.getTransaction(any())).thenAnswer { SimpleTransactionStatus() } }
  private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+ private val credits=mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") }
  private val service=ImageJobService(jobs,client,mock(AttachmentStorageClient::class.java),mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),
-  mapper,TransactionTemplate(manager),ImageReferences(mock(AttachmentService::class.java),mock(WorldStudioClient::class.java)))
+  mapper,TransactionTemplate(manager),ImageReferences(mock(AttachmentService::class.java),mock(WorldStudioClient::class.java)),credits)
  private val saved=java.util.Collections.synchronizedList(mutableListOf<ImageJob>())
  private val request=ImageRequest(purpose="work_cover",prompt="새벽 항구")
  private fun anyId()=any(UUID::class.java) ?: UUID(0,0)

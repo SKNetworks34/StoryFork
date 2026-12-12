@@ -19,12 +19,12 @@ import org.springframework.web.filter.OncePerRequestFilter
 // Content 서비스 토큰을 허용하는 정확한 경로. 나머지 /internal 경로는 운영 서비스 토큰만 받는다.
 private const val SCHEDULED_VERIFICATION = "/internal/v1/auth/verify-scheduled-member"
 // Content가 AI 작업에 쓰는 크레딧 예약·정산·해제와 속도 제한(사용자 Bearer 없이 서비스 토큰만).
-private val CREDIT_PATHS = arrayOf("/internal/v1/credits/reservations", "/internal/v1/credits/reservations/settle",
-    "/internal/v1/credits/reservations/release", "/internal/v1/ai-rate-limit/acquire",
-    "/internal/v1/mcp-rate-limit/acquire")
+private val RESERVATION_PATHS = arrayOf("/internal/v1/credits/reservations", "/internal/v1/credits/reservations/settle",
+    "/internal/v1/credits/reservations/release")
+private val CREDIT_PATHS = arrayOf(*RESERVATION_PATHS, "/internal/v1/ai-rate-limit/acquire", "/internal/v1/mcp-rate-limit/acquire")
 private val CONTENT_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS)
-// World는 verify·닉네임만. Content 경로 집합(크레딧 포함) 전체에 붙이지 않는다.
-private val WORLD_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames")
+// World는 verify·닉네임과 설정집 AI의 크레딧 예약·정산·해제만. 속도 제한·운영 경로는 받지 않는다.
+private val WORLD_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", *RESERVATION_PATHS)
 
 internal fun isTrustedInternalCaller(
     uri: String,

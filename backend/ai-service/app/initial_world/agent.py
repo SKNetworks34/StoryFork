@@ -3,13 +3,13 @@ import os
 
 from openai import OpenAI, OpenAIError, APITimeoutError
 from pydantic import ValidationError
-from app import tracing
+from app import agent_runtime, tracing
 from app.initial_world.errors import ExtractionFailure
 from app.initial_world.models import Input, ProposedOutput
 from app.initial_world.prompt import INSTRUCTIONS
 
 
-def propose(data: Input) -> ProposedOutput:
+def propose(data: Input, credit: agent_runtime.CreditMiddleware | None = None) -> ProposedOutput:
     """모델 출력의 형식만 검증해 반환한다. 원문 근거·기존 ID 검증은 service가 한다.
 
     추적에는 모델·사용량·프롬프트 버전·실패만 남긴다. 설정 본문(입력·후보)은 추적 결정 범위 밖이다.
@@ -30,13 +30,15 @@ def propose(data: Input) -> ProposedOutput:
         with tracing.observe('initial_world.generation', as_type='generation', model=model, prompt=managed.client) as generation:
             response = client.responses.create(
                 model=model, store=False, max_output_tokens=8000, instructions=managed.text,
-                input=data.model_dump_json(),
+                input=data.model_dump_json(exclude={'creditLimit', 'creditReservationId'}),
                 text={'format': {'type': 'json_schema', 'name': 'initial_world_extraction',
                                  'strict': True, 'schema': ProposedOutput.model_json_schema()}})
             generation.update(model=response.model, usage_details=response.usage and {
                 'input': response.usage.input_tokens, 'output': response.usage.output_tokens})
             if response.status != 'completed':
                 raise ExtractionFailure('MODEL_OUTPUT_INCOMPLETE')
+        if credit is not None and response.usage:
+            credit.record(response.usage.input_tokens, response.usage.output_tokens)
         return ProposedOutput.model_validate_json(response.output_text)
     except APITimeoutError:
         raise ExtractionFailure('MODEL_TIMEOUT', 504) from None

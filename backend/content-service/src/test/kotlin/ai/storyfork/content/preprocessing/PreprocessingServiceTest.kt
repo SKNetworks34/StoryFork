@@ -1,6 +1,7 @@
 package ai.storyfork.content.preprocessing
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.episode.repository.EpisodeRepository
 import ai.storyfork.content.preprocessing.client.PreprocessingAiClient
 import ai.storyfork.content.preprocessing.client.PreprocessingAiFailure
@@ -30,6 +31,7 @@ import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
@@ -42,6 +44,7 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.startsWith
 import org.mockito.ArgumentMatchers.isNull
 import org.mockito.ArgumentMatchers.nullable
 import org.mockito.Mockito.*
@@ -66,7 +69,8 @@ class PreprocessingServiceTest {
     private val build = mock(ManuscriptBuildClient::class.java)
     private val snapshot = mock(ManuscriptBuildSnapshot::class.java)
     private val worlds = mock(WorkWorldService::class.java)
-    private val service = PreprocessingService(works, episodes, jobs, ai, build, snapshot, worlds, TransactionTemplate(manager))
+    private val credits = mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") }
+    private val service = PreprocessingService(works, episodes, jobs, ai, build, snapshot, worlds, credits, TransactionTemplate(manager))
     private val work = WorkEntity(id = "work", ownerId = "00000000-0000-0000-0000-000000000001", title = "메밀꽃 필 무렵", worldStudioId = world)
     private val newestFirst = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))
 
@@ -84,7 +88,8 @@ class PreprocessingServiceTest {
     }
 
     @BeforeEach fun stubs() {
-        reset(build, snapshot, jobs, works, episodes, ai, worlds)
+        reset(build, snapshot, jobs, works, episodes, ai, worlds, credits)
+        `when`(credits.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
         savedStates.clear()
         val sources = listOf(1, 2, 5).map { ManuscriptBuildSource(it,"e$it","v$it","title","body") }
         `when`(snapshot.read("work","00000000-0000-0000-0000-000000000001")).thenReturn(ManuscriptBuildInput(sources))
@@ -113,7 +118,8 @@ class PreprocessingServiceTest {
         val saved = savedJobs().single()
         assertEquals(listOf<Any?>("work", world, "00000000-0000-0000-0000-000000000001", QUEUED, 0, 3), listOf(saved.workId, saved.worldId, saved.memberId, saved.status, saved.done, saved.total))
         assertEquals(PreprocessingJobResponse(saved.id, "work", QUEUED, 0, 3, emptyList(), null, null, null), response)
-        assertEquals(listOf(PreprocessingAiRequest(saved.id, "work", listOf(1, 2, 5))), aiRequests())
+        assertEquals(listOf(PreprocessingAiRequest(saved.id, "work", listOf(1, 2, 5), BigDecimal("100"), "res")), aiRequests())
+        verify(credits).reserve(eq("00000000-0000-0000-0000-000000000001") ?: "", startsWith("world-preprocessing:") ?: "", eq(BigDecimal("100")) ?: BigDecimal.ONE)
         val order = inOrder(jobs, ai)
         order.verify(jobs).saveAndFlush(anyJob())
         order.verify(ai).accept(anyRequest())
@@ -501,6 +507,31 @@ class PreprocessingServiceTest {
             result
         }.`when`(snapshot).readPublished(anyString(), anyWanted())
     }
+
+    @Test fun `member start reserves credit and progress settles or releases`() {
+        val owner = "00000000-0000-0000-0000-000000000001"
+        `when`(build.frozenVersions(anyString() ?: "", anyString() ?: "", anyString() ?: ""))
+            .thenReturn(listOf(ManuscriptBuildVersion(1, "v1")))
+        `when`(jobs.lock(anyString())).thenAnswer { call ->
+            job(QUEUED, call.arguments[0] as String).apply { memberId = owner }
+        }
+        service.start("work", owner)
+        verify(credits).reserve(eq(owner) ?: "", startsWith("world-preprocessing:") ?: "", eq(BigDecimal("100")) ?: BigDecimal.ONE)
+        reset(credits)
+        service.progress("job", PreprocessingProgressRequest("loading", 0, 0, emptyList(), credits = BigDecimal("12.5")))
+        verify(credits).settle(eq(owner) ?: "", eq("world-preprocessing:job") ?: "", eq(BigDecimal("12.5")) ?: BigDecimal.ZERO)
+        reset(credits)
+        service.progress("job", PreprocessingProgressRequest("loading", 0, 0, emptyList(), failed = "AI_TIMEOUT"))
+        verify(credits).release(eq(owner) ?: "", eq("world-preprocessing:job") ?: "")
+    }
+
+    @Test fun `publish auto intake does not reserve credit`() {
+        ready()
+        reset(credits)
+        assertEquals("STARTED", service.startUpdate("work", ownerId, "ev-6"))
+        verify(credits, never()).reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)
+    }
+
     private fun ready(openOnWorld: Boolean = false, reflected: Set<ManuscriptBuildVersion> = buildVersions(1, 2, 5), failedUpdates: Set<ManuscriptBuildVersion> = emptySet()) {
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(job(COMPLETED, "initial-job").apply { worldId = world })
         `when`(build.worldPrep("work", world)).thenReturn(WorldPrepStatus(openOnWorld, reflected, failedUpdates))

@@ -1,4 +1,7 @@
 package ai.storyfork.content.imagegeneration
+
+import ai.storyfork.content.auth.service.CoreCreditService
+import java.math.BigDecimal
 import ai.storyfork.content.imagegeneration.entity.ImageJob
 import ai.storyfork.content.imagegeneration.repository.ImageJobRepository
 import ai.storyfork.content.imagegeneration.service.ImageJobService
@@ -31,7 +34,8 @@ class ImageJobServiceTest {
  private val mapper=JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
  private val client=mock(ImageJobClient::class.java)
  private val references=ImageReferences(mock(AttachmentService::class.java),mock(WorldStudioClient::class.java))
- private val service=ImageJobService(jobs,client,storage,mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),mapper,TransactionTemplate(manager),references)
+ private val credits=mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") }
+ private val service=ImageJobService(jobs,client,storage,mock(WorkAccessService::class.java),mock(WorldStudioClient::class.java),mapper,TransactionTemplate(manager),references,credits)
  @Test fun `another owner cannot see job or bytes`() {
   val id=UUID.randomUUID()
   `when`(jobs.lock(id)).thenReturn(ImageJob(id=id,owner="alice",status="succeeded"))

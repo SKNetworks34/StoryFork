@@ -1,5 +1,6 @@
 package ai.storyfork.world
 
+import ai.storyfork.world.auth.service.CoreCreditService
 import ai.storyfork.world.client.InitialWorldExtractionClient
 import ai.storyfork.world.controller.InitialWorldAnalysisController
 import ai.storyfork.world.domain.*
@@ -83,6 +84,9 @@ class InitialWorldAnalysisPostgresTest {
         beanFactory.registerSingleton("genreRepository",org.mockito.Mockito.mock(ai.storyfork.world.client.WorkAccessClient::class.java))
         beanFactory.registerSingleton("initialWorldAnalysisClock",clock)
         beanFactory.registerSingleton("initialWorldExtractionClient",stub.client())
+        beanFactory.registerSingleton("coreCreditService",org.mockito.Mockito.mock(CoreCreditService::class.java).also {
+            org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(java.math.BigDecimal::class.java) ?: java.math.BigDecimal.ONE)).thenReturn("res")
+        })
         register(WorldStudioConfig::class.java,
             Neo4jRelationshipConfig::class.java,Neo4jRelationshipRepository::class.java,WorldStudioService::class.java,
             InitialWorldAnalysisService::class.java,InitialWorldApplicationService::class.java)
@@ -227,7 +231,7 @@ class InitialWorldAnalysisPostgresTest {
                 val wrapped=InitialWorldAnalysisService(ctx.getBean(WorldStudioService::class.java),ctx.getBean(StudioWorldRepository::class.java),
                     ctx.getBean(WorldDraftRepository::class.java),ctx.getBean(WorldRelationshipStateRepository::class.java),
                     ctx.getBean(InitialWorldAnalysisRepository::class.java),ctx.getBean(InitialWorldCandidateRepository::class.java),
-                    stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),manager,clock)
+                    stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),org.mockito.Mockito.mock(CoreCreditService::class.java).also { org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(java.math.BigDecimal::class.java) ?: java.math.BigDecimal.ONE)).thenReturn("res") },manager,clock)
                 stub.action={ i -> loseAck.set(true);200 to output(i) }
                 val request=InitialWorldAnalysisRequest("lost-ack",saved.draftRevision)
                 val completed=wrapped.analyze(saved.worldId,actor,request)
@@ -323,7 +327,7 @@ class InitialWorldAnalysisPostgresTest {
             val wrapped=InitialWorldAnalysisService(ctx.getBean(WorldStudioService::class.java),ctx.getBean(StudioWorldRepository::class.java),
                 ctx.getBean(WorldDraftRepository::class.java),ctx.getBean(WorldRelationshipStateRepository::class.java),
                 ctx.getBean(InitialWorldAnalysisRepository::class.java),ctx.getBean(InitialWorldCandidateRepository::class.java),
-                stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),manager,Clock.systemUTC())
+                stub.client(),mapper,ctx.getBean(InitialWorldDecisionRepository::class.java),ctx.getBean(InitialWorldApplicationItemRepository::class.java),org.mockito.Mockito.mock(CoreCreditService::class.java).also { org.mockito.Mockito.`when`(it.reserve(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(java.math.BigDecimal::class.java) ?: java.math.BigDecimal.ONE)).thenReturn("res") },manager,Clock.systemUTC())
             val lost=InitialWorldDecisionRequest("lost-review-reply",3,"hold",null,"")
             assertThrows(org.springframework.transaction.TransactionException::class.java) { wrapped.decide(world.worldId,actor,analysis.analysisId,id,lost) }
             assertEquals(4L,service.decide(world.worldId,actor,analysis.analysisId,id,lost).sequence)

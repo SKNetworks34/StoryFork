@@ -6,6 +6,7 @@ import { cancelNotice, draftNotice, featureLabel, fixLabel, PLAN_LABEL, rangePre
 import type { ChatMessage } from '../../../domain/entities/chat'
 import { ComposeIcon, MoreIcon, PencilIcon, SparkIcon, ThumbDownIcon, ThumbUpIcon, TrashIcon } from '../icons'
 import { Go } from '../Go'
+import { InsufficientCreditPayLink } from '../InsufficientCreditPayLink'
 import { PopMenu } from '../PopMenu'
 import { CardMarkdown } from '../CardMarkdown'
 import { toast } from '../events'
@@ -469,7 +470,7 @@ function WorkChat({ vm, workId, emptyTitle, emptyText, suggestions, onOpenStage,
         {live && <Progress live={live} onOpenStage={onOpenStage} />}
         {vm.waiting && <Waiting key={`${vm.threadId}-${vm.turns.length}`} workId={workId ?? ''} request={vm.turns.at(-1)?.request ?? ''} reply={vm.waiting} pending={vm.pending} onResume={(approved, inputs, pick) => void vm.resume(approved, inputs, pick)} onOpenStage={onOpenStage} onOpenProposal={onOpenProposal} cardOf={cardOf} unsaved={unsaved} worldDraft={worldDraft}
           onRefreshProposal={() => void vm.refreshProposal()} />}
-        {vm.error && <div className="chat-error" role="alert"><p>{vm.error}</p><button type="button" className="btn sm" onClick={vm.retry}>다시 불러오기</button></div>}
+        {vm.error && <div className="chat-error" role="alert"><p>{vm.error}<InsufficientCreditPayLink show={vm.insufficientCredit} /></p><button type="button" className="btn sm" onClick={vm.retry}>다시 불러오기</button></div>}
       </> : undefined} />
   </>
 }

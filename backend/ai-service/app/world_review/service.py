@@ -29,17 +29,19 @@ MAX_QUOTE = 300  # 줄 하나의 글자 수 상한: 줄 8개에 표지·줄바�
 
 def review(data: WorldReviewRequest) -> WorldReviewResponse:
     """카드마다 모순·인물 문서 역할·사건 필수 정보를 검토한다. 검토할 카드가 없으면 모델을 부르지 않는다."""
+    credit = agent_runtime.CreditMiddleware(data.creditLimit, WorldReviewFailure) if data.creditLimit is not None else None
     if not data.cards:
-        return WorldReviewResponse(findings=[], reviewedCards=0, model='')
+        return WorldReviewResponse(findings=[], reviewedCards=0, model='', credits=0.0 if credit else None)
     cards = {c.id: c for c in data.cards}
     # 보내지 않은 카드에 이어진 관계는 모델이 없는 카드 id를 인용하게 하므로 뺀다.
     sent = data.model_copy(update={'relationships': [r for r in data.relationships if r.sourceCardId in cards and r.targetCardId in cards]})
     # 설정 본문은 추적에 남기지 않고 카드·관계 id 참조만 남긴다.
     with tracing.observe('world_review', as_type='chain', input=sent.refs()):
-        result, meta = agent.review(sent)
+        result, meta = agent.review(sent, credit=credit)
         for found in result.findings:
             _check(found, cards)
-    return WorldReviewResponse(findings=result.findings, reviewedCards=len(data.cards), model=meta['model'])
+    return WorldReviewResponse(findings=result.findings, reviewedCards=len(data.cards), model=meta['model'],
+                               credits=credit.credits if credit else None)
 
 
 def _check(found: Finding, cards: dict[str, RequestCard]) -> None:
@@ -205,9 +207,10 @@ def fill(data: FillRequest) -> FillResponse:
     (발췌 가운데 가장 작은 회차)의 문장이어야 한다(IDENTITY는 독자 공개 문서라 뒤 회차에서 드러나는 정체가 새지 않게, 전처리 정책 6과 같다). 어긋난 줄은 고쳐 쓰지 않고
     빼서 skipped로 센다. 제안은 있었는데 하나도 확인하지 못했을 때만 모델 출력을 믿을 수 없어 실패(502)이고, 근거가 없어 아무것도 제안하지 않은 것은 빈 결과다.
     """
+    credit = agent_runtime.CreditMiddleware(data.creditLimit, WorldReviewFailure) if data.creditLimit is not None else None
     first = min(p.episode for p in data.passages)
     with tracing.observe('world_review.fill', as_type='chain', input=data.refs()):
-        result, meta = agent.fill(data)
+        result, meta = agent.fill(data, credit=credit)
     kept, seen, skipped = [], set(), 0
     for line in result.lines:
         quote = line.quote.strip()
@@ -222,4 +225,4 @@ def fill(data: FillRequest) -> FillResponse:
             skipped += 1
     if result.lines and not kept:
         raise WorldReviewFailure(502, BAD_FILL)
-    return FillResponse(lines=kept, skipped=skipped, model=meta['model'])
+    return FillResponse(lines=kept, skipped=skipped, model=meta['model'], credits=credit.credits if credit else None)

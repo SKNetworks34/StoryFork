@@ -45,6 +45,7 @@ export function useWorldReview({ useCase, id, saved, editing, unsaved, busy, pat
   const [consent, setConsent] = useState(false)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
+  const [insufficientCredit, setInsufficientCredit] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -55,6 +56,7 @@ export function useWorldReview({ useCase, id, saved, editing, unsaved, busy, pat
     controller.current = null
     setRunning(false)
     setError('')
+    setInsufficientCredit(false)
     setLoadFailed(false)
     setResult(null)
   }, [worldId])
@@ -82,11 +84,15 @@ export function useWorldReview({ useCase, id, saved, editing, unsaved, busy, pat
     const { id } = saved
     setRunning(true)
     setError('')
+    setInsufficientCredit(false)
     try {
       const review = await useCase.review(id, consent, run.signal)
       if (!run.signal.aborted) setResult({ world: id, review, handled: {} })
     } catch (e) {
-      if (!run.signal.aborted) setError(e instanceof Error ? e.message : '설정집 검토를 요청하지 못했어요.')
+      if (!run.signal.aborted) {
+        setError(e instanceof Error ? e.message : '설정집 검토를 요청하지 못했어요.')
+        setInsufficientCredit(e instanceof Error && e.cause === 'INSUFFICIENT_CREDIT')
+      }
     } finally {
       if (controller.current === run) {
         controller.current = null
@@ -110,6 +116,7 @@ export function useWorldReview({ useCase, id, saved, editing, unsaved, busy, pat
     running,
     /** 마지막 요청의 실패 문구(서버가 준 그대로) */
     error,
+    insufficientCredit,
     /** 서버가 저장한 마지막 검토를 읽지 못했을 때 시트에 알릴 문구(읽었거나 새 검토를 받았으면 빈 글). 화면 사용·새 검토 요청은 막지 않는다. */
     loadError: loadFailed && !current ? LOAD_FAILED : '',
     /** 요청을 막는 이유(요청할 수 있으면 빈 글) */

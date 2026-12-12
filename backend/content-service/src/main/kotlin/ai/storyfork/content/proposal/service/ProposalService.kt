@@ -1,6 +1,8 @@
 package ai.storyfork.content.proposal.service
 
 import ai.storyfork.content._common.exception.*
+import ai.storyfork.content.auth.service.CoreCreditService
+import ai.storyfork.content.auth.service.charge
 import ai.storyfork.content.proposal.domain.ProposalTextPolicy
 import ai.storyfork.content.proposal.domain.WritingSelection
 import ai.storyfork.content._common.helper.*
@@ -8,7 +10,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
 import java.time.Instant
+import java.util.UUID
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode.service.dto.*
 import ai.storyfork.content.episode_version.repository.*
@@ -39,6 +43,7 @@ class ProposalService(
     private val changes: ProposalEpisodeChangeRepository,
     private val ai: GenerationClient,
     private val mapper: tools.jackson.databind.json.JsonMapper,
+    private val credits: CoreCreditService,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     private val limiter = MemberLimiter()
@@ -50,30 +55,32 @@ class ProposalService(
     fun propose(id: String,owner: String,data: ProposalRequest): ProposalResponse {
         checkContent(data.consent,message="OpenAI 전송과 API 비용에 동의해 주세요.")
         checkContent(data.prompt.isNotBlank() && data.prompt.length<=2000 && data.character.length<=80,message="AI 요청 범위를 확인해 주세요.")
-        return run(id,owner,Ask(data.revision,data.consent,data.prompt,data.episode,data.character,"continuation")) {ai.generate(GenerationPayload(it.selected,data.prompt))}
+        return run(id,owner,Ask(data.revision,data.consent,data.prompt,data.episode,data.character,"continuation")) { prepared, reservation ->
+            ai.generate(GenerationPayload(prepared.selected,data.prompt,WRITING_PROPOSAL_CREDIT_LIMIT,reservation))
+        }
     }
 
     /** 새 회차 원고 후보(#62). 승인 시 기존 이어쓰기처럼 작성 중 초안 끝에 덧붙인다. */
     @Transactional(transactionManager="contentTransactionManager", propagation=org.springframework.transaction.annotation.Propagation.NEVER)
     fun writeDraft(id: String,owner: String,data: WritingDraftRequest): ProposalResponse =
-        run(id,owner,Ask(data.revision,data.consent,data.plan,data.episode,data.character,"draft")) {
-            ai.draft(WritingDraftPayload(it.target,data.plan,mapper.writeValueAsString(it.selected)))
+        run(id,owner,Ask(data.revision,data.consent,data.plan,data.episode,data.character,"draft")) { prepared, reservation ->
+            ai.draft(WritingDraftPayload(prepared.target,data.plan,mapper.writeValueAsString(prepared.selected),WRITING_PROPOSAL_CREDIT_LIMIT,reservation))
         }
 
     /** 작성 중 초안의 선택 구간 수정 후보(#62). 승인 시 그 구간만 교체한다. */
     @Transactional(transactionManager="contentTransactionManager", propagation=org.springframework.transaction.annotation.Propagation.NEVER)
     fun writePatch(id: String,owner: String,data: WritingPatchRequest): ProposalResponse =
-        run(id,owner,Ask(data.revision,data.consent,data.instruction,data.episode,data.character,"patch",data.start to data.end)) {
-            val s=it.selection!!
+        run(id,owner,Ask(data.revision,data.consent,data.instruction,data.episode,data.character,"patch",data.start to data.end)) { prepared, reservation ->
+            val s=prepared.selection!!
             // 초안 전문은 앞뒤 문장으로 대신 보내므로 문맥에서 뺀다.
-            ai.patch(WritingPatchPayload(s.before,data.instruction,s.preceding,s.following,mapper.writeValueAsString(it.selected.copy(draft=""))))
+            ai.patch(WritingPatchPayload(s.before,data.instruction,s.preceding,s.following,mapper.writeValueAsString(prepared.selected.copy(draft="")),WRITING_PROPOSAL_CREDIT_LIMIT,reservation))
         }
 
     /** 회원별 동시 3건·분당 30건 AI 호출 상한 안에서 생성한다. 넘으면 작품 확인·AI 호출 전에 429다(NV-03). */
-    private fun run(id: String,owner: String,data: Ask,generate: (Prepared)->GenerationResponse): ProposalResponse =
+    private fun run(id: String,owner: String,data: Ask,generate: (Prepared,String)->GenerationResponse): ProposalResponse =
         limiter.run(owner) {generateAndStore(id,owner,data,generate)}
 
-    private fun generateAndStore(id: String,owner: String,data: Ask,generate: (Prepared)->GenerationResponse): ProposalResponse {
+    private fun generateAndStore(id: String,owner: String,data: Ask,generate: (Prepared,String)->GenerationResponse): ProposalResponse {
         checkContent(data.consent,message="OpenAI 전송과 API 비용에 동의해 주세요.")
         val prepared=transaction.execute {
             val w=access.own(id,owner);access.requireRevision(w,data.revision)
@@ -87,8 +94,11 @@ class ProposalService(
             Prepared(job.id,selected,body,target,selection)
         }
         try {
-            // The paid call has no database transaction or row locks held.
-            val result=generate(prepared)
+            // The paid call has no database transaction or row locks held. writing-proposal은 #8 라벨에 없는 새 접두사다.
+            val result=charge(credits,owner,"writing-proposal:${UUID.randomUUID()}",WRITING_PROPOSAL_CREDIT_LIMIT) { reservation ->
+                val generated=generate(prepared,reservation)
+                generated to (generated.credits?:BigDecimal.ZERO).min(WRITING_PROPOSAL_CREDIT_LIMIT)
+            }
             transaction.executeWithoutResult {
                 val call=calls.findFirstByJobIdOrderBySequence(prepared.jobId) ?: error("Missing AI call")
                 call.status="completed";call.model=result.model;call.traceRef=result.providerResponseId
@@ -162,4 +172,8 @@ class ProposalService(
         return saved.draft
     }
 
+    companion object {
+        // ponytail: 이어쓰기·집필 제안 실측 전 상한. 실측 뒤 WRITING_PROPOSAL_CREDIT_LIMIT을 맞춘다. 접두사 writing-proposal은 #8 라벨표에 없어 보고한다.
+        val WRITING_PROPOSAL_CREDIT_LIMIT: BigDecimal = BigDecimal("15")
+    }
 }

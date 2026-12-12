@@ -55,7 +55,7 @@ def test_seven_types_use_shared_contract_and_recomputed_evidence(monkeypatch, da
     calls = provider(monkeypatch, json.dumps(proposed(data), ensure_ascii=False))
     before = copy.deepcopy(data['input'])
     result = service.extract(Input.model_validate(data['input']))
-    assert result.model_dump(mode='json') == data['output']
+    assert result.model_dump(mode='json') == data['output'] | {'credits': None}
     assert data['input'] == before
     assert calls[0]['max_retries'] == 0 and calls[0]['timeout'] == 60
     assert calls[1]['store'] is False
@@ -95,9 +95,9 @@ def test_invalid_model_output_is_not_partial_success(monkeypatch, data, kind):
 def refresh(value):
     for source in value['sources']:
         source['textHash'] = sha256(source['text'].encode()).hexdigest()
-    # 독립적인 계약 정규화. validator를 우회해 성공한 입력을 만들지 않는다.
+    # 독립적인 계약 정규화. validator를 우회해 성공한 입력을 만들지 않는다. input_hash와 같이 과금 필드는 뺀다.
     raw = copy.deepcopy(value)
-    raw.pop('analysisId'); raw['basis'].pop('inputHash')
+    raw.pop('analysisId'); raw.pop('creditLimit', None); raw.pop('creditReservationId', None); raw['basis'].pop('inputHash')
     raw['sources'].sort(key=lambda x: x['sourceId']); raw['entities'].sort(key=lambda x: x['cardId'])
     value['basis']['inputHash'] = sha256(json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 

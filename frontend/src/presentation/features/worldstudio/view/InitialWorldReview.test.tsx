@@ -19,7 +19,7 @@ const analysisOf = (candidates: Candidate[], decisions: Decision[] = [], over: P
   output: { schemaVersion: 'initial-world.v1', candidates, diagnostics: [] }, candidateIds: Object.fromEntries(candidates.map((c) => [c.localRef, `id-${c.localRef}`])), decisions, ...over,
 })
 const review = (analysis?: Analysis, over: Partial<Review> = {}): Review => ({
-  analyses: analysis ? [analysis] : [], analysis, busy: false, error: '', message: '', pending: false, receipt: null, demo: false,
+  analyses: analysis ? [analysis] : [], analysis, busy: false, error: '', insufficientCredit: false, message: '', pending: false, receipt: null, demo: false,
   select: vi.fn(), analyze: vi.fn(async () => undefined), refresh: vi.fn(async () => undefined), recover: vi.fn(async () => undefined),
   decide: vi.fn(async () => undefined), apply: vi.fn(async () => undefined),
   current: (c: Candidate) => (analysis ? currentCandidate(analysis, c) : null),

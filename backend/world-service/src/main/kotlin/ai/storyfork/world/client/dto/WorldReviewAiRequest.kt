@@ -1,10 +1,13 @@
 package ai.storyfork.world.client.dto
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import java.math.BigDecimal
 
 /** AI `POST /internal/v1/world-reviews`의 요청 본문이다(docs/design/world-review-contract.md). 초안에서 만드는 규칙은 `WorldReviewInput`이 갖는다. */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 data class WorldReviewAiRequest(
-    val worldName: String, val worldDescription: String, val cards: List<WorldReviewAiCard>, val relationships: List<WorldReviewAiRelationship>
+    val worldName: String, val worldDescription: String, val cards: List<WorldReviewAiCard>, val relationships: List<WorldReviewAiRelationship>,
+    val creditLimit: BigDecimal? = null, val creditReservationId: String? = null,
 )
 
 /** [characterDocs]는 인물 카드에만 있고 없으면 JSON에도 나가지 않는다. */

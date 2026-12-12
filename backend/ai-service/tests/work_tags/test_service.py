@@ -10,7 +10,7 @@ from .stubs import data, fake_openai, output
 
 def test_returns_candidates_within_content_rules(monkeypatch):
     fake_openai(monkeypatch, output())
-    assert service.suggest(Input.model_validate(data())).model_dump() == output()
+    assert service.suggest(Input.model_validate(data())).model_dump() == output() | {'credits': None}
 
 
 def test_accepts_keyword_without_trailing_newline(monkeypatch):

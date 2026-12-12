@@ -6,7 +6,9 @@ import ai.storyfork.content.episode.repository.EpisodeDraftRepository
 import ai.storyfork.content.episode.repository.EpisodeRepository
 import ai.storyfork.content.episode_version.repository.EpisodeVersionRepository
 import ai.storyfork.content.episode_version.service.EpisodeVersionService
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.proposal.client.GenerationClient
+import java.math.BigDecimal
 import ai.storyfork.content.proposal.repository.*
 import ai.storyfork.content.proposal.service.ProposalService
 import ai.storyfork.content.proposal.service.dto.WritingDraftRequest
@@ -33,7 +35,7 @@ class ProposalLimitTest {
         mock(AiJobRepository::class.java), mock(AiModelCallRepository::class.java), mock(AiInputSnapshotRepository::class.java),
         mock(AiProposalRepository::class.java), mock(AiEvidenceRepository::class.java), mock(ProposalEvidenceRepository::class.java),
         mock(ProposalDecisionRepository::class.java), mock(ProposalApplicationRepository::class.java), mock(ProposalEpisodeChangeRepository::class.java),
-        ai, JsonMapper.builder().build(), TransactionTemplate(manager))
+        ai, JsonMapper.builder().build(), mock(CoreCreditService::class.java).also { `when`(it.reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res") }, TransactionTemplate(manager))
     private val draft = WritingDraftRequest(revision = 0, plan = "다음 장면", consent = true)
 
     private fun status(owner: String) = assertThrows(ContentFailure::class.java) { service.writeDraft("work", owner, draft) }.status

@@ -6,7 +6,7 @@ from openai import APITimeoutError, OpenAIError
 
 from app.work_tags import agent
 from app.work_tags.errors import SuggestionFailure
-from app.work_tags.models import Input, Output
+from app.work_tags.models import Input, Proposed
 
 from .stubs import data, fake_openai, output
 
@@ -14,7 +14,7 @@ from .stubs import data, fake_openai, output
 def test_proposes_candidates_with_strict_schema(monkeypatch):
     seen = fake_openai(monkeypatch, output())
     result = agent.propose(Input.model_validate(data()))
-    assert result == Output.model_validate(output())
+    assert result == Proposed.model_validate(output())
     assert seen['init']['store'] is False and seen['init']['max_retries'] == 0 and seen['init']['max_tokens'] >= 2000
     assert json.loads(seen['messages'][-1].content)['allowedGenres'] == ['현대', '드라마', '고전']
 
