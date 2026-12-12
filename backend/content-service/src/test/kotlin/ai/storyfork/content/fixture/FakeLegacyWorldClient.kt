@@ -118,7 +118,12 @@ class FakeLegacyWorldClient : LegacyWorldClient {
 
     override fun referencesEpisode(episodeId: String): Boolean = episodeId in episodeRefs
 
-    override fun storageItems(owner: String, worldIds: Collection<String>): List<StorageItem> = emptyList()
+    /** World 쿼리처럼 소유자의, Content가 넘긴 세계관만 센다(삭제한 작품의 세계관은 Content가 넘기지 않는다). */
+    override fun storageItems(owner: String, worldIds: Collection<String>): List<StorageItem> =
+        worldIds.flatMap { id ->
+            val world = worlds[id]?.takeIf { it.first == owner } ?: return@flatMap emptyList()
+            settings[id].orEmpty().map { StorageItem("document:${it.id}", "setting", it.name, world.second, it.content.toByteArray().size.toLong()) }
+        }
 
     private fun emptyWorld(ctx: LegacyWorldContext, list: List<SettingPayload> = settings[ctx.workId].orEmpty()) =
         WorldResponse(

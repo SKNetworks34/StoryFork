@@ -110,12 +110,12 @@ class WorldService(
         applyEffects(work.id, result.effects)
     }
 
-    fun snapshot(id: String, owner: String, number: Int): WorldSnapshotResult {
-        val snap = legacy.snapshot(context(access.own(id, owner)), number)
-        val historyId = workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(id)?.id
-            ?: throw ContentFailure(409, "작품의 세계관 연결이 없어요.")
-        return snap.copy(workWorldHistoryId = historyId)
-    }
+    fun snapshot(id: String, owner: String, number: Int): WorldSnapshotResult =
+        legacy.snapshot(context(access.own(id, owner)), number).copy(workWorldHistoryId = historyId(id))
+
+    /** 작품의 최신 작품-세계관 연결 이력 id(Content 정본). 회차 버전이 이 id를 기록한다. */
+    fun historyId(id: String): String = workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(id)?.id
+        ?: throw ContentFailure(409, "작품의 세계관 연결이 없어요.")
 
     fun readCheckpoint(checkpoint: String, scopeWork: String): SettingListResponse {
         val versionIds = checkpointSettings.findAllByCheckpointId(checkpoint).map { it.settingVersionId }

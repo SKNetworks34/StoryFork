@@ -71,7 +71,7 @@ class EpisodeImageAuthorizationTest {
     private val checkpointRows = mock(CheckpointRepository::class.java)
     private val checkpointSettings = mock(CheckpointSettingRepository::class.java)
     private val savedVersions = EpisodeVersionService(access, writing, publication, world, episodes, drafts, versions,
-        checkpointRows, checkpointEpisodes, checkpointSettings, em, ai.storyfork.content.fixture.immediateTransactions())
+        checkpointRows, checkpointEpisodes, checkpointSettings, em)
     private val content = mock(WorkService::class.java)
     private val storage = mock(AttachmentStorageClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java)
@@ -94,7 +94,7 @@ class EpisodeImageAuthorizationTest {
         `when`(current.findByWorkIdAndSequence("work", 1)).thenReturn(row)
         `when`(drafts.findAllById(listOf("episode"))).thenReturn(listOf(draft))
         `when`(drafts.findById("episode")).thenReturn(Optional.of(draft))
-        `when`(world.snapshot("work", "owner", 1)).thenReturn(ai.storyfork.content.world.service.dto.WorldSnapshotResult("world", "world-history", emptyList()))
+        `when`(world.historyId("work")).thenReturn("world-history")
         `when`(versions.saveAndFlush(any(EpisodeVersionEntity::class.java) ?: EpisodeVersionEntity())).thenAnswer {
             val version = it.arguments[0] as EpisodeVersionEntity
             `when`(versions.findByEpisodeIdAndContentVersionId(version.episodeId, version.contentVersionId)).thenReturn(version)

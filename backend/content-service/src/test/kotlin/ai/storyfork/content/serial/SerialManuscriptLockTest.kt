@@ -42,7 +42,6 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.repository.WorkWorldHistoryRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.dto.WorldSnapshotResult
 import jakarta.persistence.EntityManager
 import java.nio.file.Files
 import java.nio.file.Path
@@ -100,7 +99,7 @@ class SerialManuscriptLockTest {
         mock(ForkRepository::class.java), mock(CheckpointEpisodeRepository::class.java), events,
         mock(ai.storyfork.content.worldclient.LegacyWorldClient::class.java), ai.storyfork.content.fixture.immediateTransactions())
     private val episodeVersions = EpisodeVersionService(access, episodeMock, versionPublication, world, versionEpisodes, drafts, versions,
-        mock(CheckpointRepository::class.java), mock(CheckpointEpisodeRepository::class.java), mock(CheckpointSettingRepository::class.java), mock(EntityManager::class.java), ai.storyfork.content.fixture.immediateTransactions())
+        mock(CheckpointRepository::class.java), mock(CheckpointEpisodeRepository::class.java), mock(CheckpointSettingRepository::class.java), mock(EntityManager::class.java))
     private val publication = PublicationService(access, episodeMock, episodes, current, versions, events, visibilityRepo, rights, drafts, works,
         mock(ForkPolicyHistoryRepository::class.java), mock(ForkPolicyEpisodeRepository::class.java), mock(WorkInterestService::class.java),
         mock(ai.storyfork.content.preprocessing.service.PreprocessingService::class.java), mock(EntityManager::class.java))
@@ -263,7 +262,7 @@ class SerialManuscriptLockTest {
     @Test fun `the serial run saves its version through its own entry`() {
         `when`(episodeMock.updateForSerial("w", owner, 4, draftRequest)).thenReturn(EpisodeResponse(4, DraftResponse("제목", "본문", 1), emptyList(), null, false, null))
         `when`(versionEpisodes.findByWorkIdAndSequence("w", 4)).thenReturn(EpisodeEntity("e4", "w", 4))
-        `when`(world.snapshot("w", owner, 4)).thenReturn(WorldSnapshotResult("world", "history", emptyList()))
+        `when`(world.historyId("w")).thenReturn("history")
 
         assertEquals("본문", episodeVersions.saveWithVersionForSerial("w", owner, 4, draftRequest).body)
 

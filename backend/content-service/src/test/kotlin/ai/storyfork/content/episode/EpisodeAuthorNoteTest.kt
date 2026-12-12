@@ -11,7 +11,6 @@ import ai.storyfork.content.episode_version.service.dto.*
 import ai.storyfork.content.publication.service.PublicationService
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.world.service.WorldService
-import ai.storyfork.content.world.service.dto.WorldSnapshotResult
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -40,7 +39,7 @@ class EpisodeAuthorNoteTest {
     private fun response(note: String, revision: Int = 1) = EpisodeResponse(1,DraftResponse("제목","본문",revision,note),emptyList(),null,false,null)
     private fun snapshot() {
         `when`(episodes.findByWorkIdAndSequence("w",1)).thenReturn(EpisodeEntity("e","w",1))
-        `when`(world.snapshot("w","owner",1)).thenReturn(WorldSnapshotResult("world","history",emptyList()))
+        `when`(world.historyId("w")).thenReturn("history")
     }
     @Test fun `saved version retains author note and does not publish`() {
         val request=DraftRequest("제목","본문",0,"후기")

@@ -364,6 +364,7 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | P3-2a ✅ | WorldStudio 도메인·Neo4j 코드를 world-service에 복사 | P3-1 후 |
 | P3-2b ✅ | 전환: Content 포트 HTTP, nginx·AI 콜백·운영→World·MCP 위임·Content WorldStudio 코드·EMF 삭제·D7 CAS·미완료 알림 재개·Flyway worldstudio 이관·시스템 시나리오 복원 | P3-2a 후 |
 | P3-3 ✅ | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL은 `worldlegacy`·`world_legacy_schema_history`(재적재 승인). 쓰기 순서 표는 아래 | — |
+| P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
 ### P3-3 쓰기 순서 (Content 트랜잭션·잠금 안에서는 World HTTP 금지)
 
@@ -373,13 +374,10 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | 설정 초안/확정/복원 | (a) World 먼저 | 회차 행 확보(Content 짧은 TX) → World 쓰기 → Content 효과(`work_world_history`·fork revision). World 실패 시 이번 요청이 만든 회차만 삭제 |
 | Fork 생성 | (b) Content 커밋 중심 | 잠금 밖 World `history` 읽기 → Content TX에서 Fork·체크포인트 저장 |
 | Fork 원작 변경 반영 | (a) World 먼저 | 잠금 밖 World `applySourceChange`·snapshot → Content 결정·체크포인트 커밋 |
-| 회차 버전 저장 | (a) World 읽기 먼저 | 잠금 밖 World `snapshot` → Content가 `work_world_history` id를 채워 버전 행 저장 |
+| 회차 버전 저장 | World 호출 없음 | Content 한 TX에서 잠금 → 초안 갱신 → 버전 행 저장. 버전의 `work_world_history_id`는 Content 정본(최신 연결 이력)에서 읽는다. 버전 저장이 실패하면 초안도 함께 되돌린다 |
 
-저장·Fork·문맥·계획 진입점은 `Propagation.SUPPORTS`다. 단독 호출이면 위 순서대로 TX 밖에서 World를 부른다.
-호출부가 이미 TX를 연 경우(수정 제안 승인, 원고 가져오기, 자율 연재)에는 그 TX에 참여한다. 이때 World `snapshot`은 호출부 TX 안에서 불린다.
-`NOT_SUPPORTED`로 호출부 TX를 멈추면, 그 TX가 쥔 작품 행 잠금을 새 TX가 기다려 교착한다(CI Content 통합 테스트 고착 원인).
-세 복합 흐름을 TX 밖 순서로 다시 짜는 일은 범위 밖이며 한계로 둔다.
-| P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
+회차 삭제·순서 후보, 작품 생성, Fork 생성·원작 변경 반영, 문맥, 계획 진입점은 `Propagation.SUPPORTS`다. 단독 호출이면 위 순서대로 TX 밖에서 World를 부르고, 호출부 TX가 이미 있으면 그 TX에 참여한다.
+`NOT_SUPPORTED`로 호출부 TX를 멈추면, 멈춘 TX가 쥔 작품 행 잠금을 새 TX가 기다려 교착한다(CI Content 통합 테스트 고착 원인).
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
 
