@@ -3,6 +3,7 @@ import type { CreditPurchase } from '../../../../domain/entities/creditPurchase'
 import type { PlanCatalogItem } from '../../../../domain/entities/plan'
 import { openPolicy } from '../../../shared/events'
 import { kstDateTime } from '../../../shared/format'
+import { Go } from '../../../shared/Go'
 import type { useAccountViewModel } from '../viewmodel/useAccountViewModel'
 import { usePayViewModel } from '../viewmodel/usePayViewModel'
 
@@ -48,6 +49,7 @@ export function PayView({ vm }: { vm: VM }) {
           ))}
         </div>
       )}
+      <p className="small" style={{ marginTop: 8 }}><Go to="/docs#credits">자세히 보기</Go></p>
       {pay.error && <p role="alert" style={{ marginTop: 8 }}>{pay.error}</p>}
     </div>
     <div className="tcard mecard" style={{ marginBottom: 14 }}>
@@ -124,6 +126,7 @@ function PlanCard({ pay, onGranted }: { pay: ReturnType<typeof usePayViewModel>;
           ))}
         </div>
       )}
+      <p className="small" style={{ marginTop: 8 }}><Go to="/docs#credits">자세히 보기</Go></p>
       {pay.planError && <p role="alert" style={{ marginTop: 8 }}>{pay.planError}</p>}
     </div>
   )

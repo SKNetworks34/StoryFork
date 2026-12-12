@@ -1,14 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { isPlanUpgrade, planSubscribeBlockReason, type MemberPlan, type PlanCatalogItem } from '../entities/plan'
+import { isPlanUpgrade, PLAN_CATALOG, planSubscribeBlockReason, type MemberPlan } from '../entities/plan'
 import type { PlanRepository } from '../repositories/PlanRepository'
 import { PlanUseCase } from '../usecases/PlanUseCase'
 
-const catalog: PlanCatalogItem[] = [
-  { code: 'free', name: 'Free', priceKrw: 0, credits: 0, mcpPerMinute: 10, mcpPerDay: 300 },
-  { code: 'pro', name: 'Pro', priceKrw: 9900, credits: 1100, mcpPerMinute: 30, mcpPerDay: 3000 },
-  { code: 'max', name: 'Max', priceKrw: 29900, credits: 3600, mcpPerMinute: 60, mcpPerDay: 10000 },
-]
+const catalog = PLAN_CATALOG
 const free: MemberPlan = { plan: 'free', startedAt: null, expiresAt: null, mcpUsedToday: 0 }
 const pro: MemberPlan = { plan: 'pro', startedAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T00:00:00Z', mcpUsedToday: 12 }
 
