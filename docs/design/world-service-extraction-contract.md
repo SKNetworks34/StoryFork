@@ -374,6 +374,11 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | Fork 생성 | (b) Content 커밋 중심 | 잠금 밖 World `history` 읽기 → Content TX에서 Fork·체크포인트 저장 |
 | Fork 원작 변경 반영 | (a) World 먼저 | 잠금 밖 World `applySourceChange`·snapshot → Content 결정·체크포인트 커밋 |
 | 회차 버전 저장 | (a) World 읽기 먼저 | 잠금 밖 World `snapshot` → Content가 `work_world_history` id를 채워 버전 행 저장 |
+
+저장·Fork·문맥·계획 진입점은 `Propagation.SUPPORTS`다. 단독 호출이면 위 순서대로 TX 밖에서 World를 부른다.
+호출부가 이미 TX를 연 경우(수정 제안 승인, 원고 가져오기, 자율 연재)에는 그 TX에 참여한다. 이때 World `snapshot`은 호출부 TX 안에서 불린다.
+`NOT_SUPPORTED`로 호출부 TX를 멈추면, 그 TX가 쥔 작품 행 잠금을 새 TX가 기다려 교착한다(CI Content 통합 테스트 고착 원인).
+세 복합 흐름을 TX 밖 순서로 다시 짜는 일은 범위 밖이며 한계로 둔다.
 | P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
