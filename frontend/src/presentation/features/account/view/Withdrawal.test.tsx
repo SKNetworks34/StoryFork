@@ -11,7 +11,7 @@ import { renderApp } from '../../../../test/renderApp'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const me = { id: '1', nickname: '읽는사람', email: 'reader@storyfork.demo', operator: false }
-const pending = { status: 'PENDING', requestedAt: '2026-11-12T01:00:00Z', dueAt: '2026-12-12T01:00:00Z' }
+const pending = { status: 'PENDING', requestedAt: '2026-11-12T01:00:00Z', dueAt: '2099-12-12T01:00:00Z' }
 type Call = { url: string; method: string; body: unknown; signal?: AbortSignal | null }
 
 /** 로그인한 사용자로 프로필을 연다. `withdrawal`이 탈퇴 API 응답을, `sessions`가 로그인 기기 API 응답을 정한다. */

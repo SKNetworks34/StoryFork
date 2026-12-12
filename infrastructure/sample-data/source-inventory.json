@@ -5337,7 +5337,7 @@
       "sha256": "dff5d9d0983913a4fce88493c15f854cc3f2c73a7c4e16ce5b67f0c5199c50d4"
     },
     {
-      "file": "backend/content-service/src/main/resources/db/migration/worldstudio/V1__independent_worldstudio.sql",
+      "file": "backend/world-service/src/main/resources/db/migration/worldstudio/V1__independent_worldstudio.sql",
       "sha256": "3f0689a58a02a3d7031526dee50619dbe7bdfd5029da03af10020a11d14e0a2a"
     }
   ]

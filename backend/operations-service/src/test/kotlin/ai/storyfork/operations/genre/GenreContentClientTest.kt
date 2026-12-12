@@ -19,7 +19,7 @@ class GenreContentClientTest {
     private val mapper = jacksonMapperBuilder().build()
 
     private fun client(factory: RecordingRequestFactory) =
-        ContentClient(operationsRestClient("http://content.test", "ops-token-1", mapper).requestFactory(factory).build())
+        operationsRestClient("http://content.test", "ops-token-1", mapper).requestFactory(factory).build().let { ContentClient(it, it) }
 
     private fun status(call: () -> Unit) = assertThrows(ResponseStatusException::class.java) { call() }.statusCode.value()
 

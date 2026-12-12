@@ -130,7 +130,9 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-    environment: *ai-environment
+    environment:
+      <<: *ai-environment
+      CONTENT_SERVICE_BASE_URL: http://world-service:8083
 
   # 작업 Celery 워커(회귀 평가·운영 정기 작업). ai-service와 같은 소스 빌드·환경이고 브로커가 준비된 뒤 시작한다.
   ai-jobs-worker:
@@ -183,9 +185,18 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
     environment:
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
+      CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:?Set CONTENT_WORLD_SERVICE_TOKEN}
+      WORLD_SERVICE_BASE_URL: http://world-service:8083
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
       DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork_content
       DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
@@ -227,8 +238,34 @@ services:
     build:
       context: ../backend/world-service
       dockerfile: Dockerfile
+    depends_on:
+      content-service:
+        condition: service_healthy
     environment:
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
+      CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:?Set CONTENT_WORLD_SERVICE_TOKEN}
+      OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
+      DATABASE_URL: jdbc:postgresql://postgres:5432/storyfork_content
+      DATABASE_USER: ${DATABASE_USER:?Set DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Set NEO4J_PASSWORD}
+      NEO4J_DATABASE: ${NEO4J_DATABASE:-neo4j}
+      CONTENT_SERVICE_BASE_URL: http://content-service:8081
+      AI_SERVICE_BASE_URL: http://ai-service:8000
+      ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
+      ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}
+      ATTACHMENT_S3_ENDPOINT: ${ATTACHMENT_S3_ENDPOINT:-http://minio:9000}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
     ports:
       - "127.0.0.1:${WORLD_SERVICE_PORT:-8083}:8083"
 

@@ -35,6 +35,7 @@ env:
   INTERNAL_TOKEN: ci-test-only-internal-token
   CONTENT_CORE_AUTH_TOKEN: ci-content-core-auth-only-0123456789abcdef
   WORLD_SERVICE_TOKEN: ci-world-service-auth-only-0123456789abcdef
+  CONTENT_WORLD_SERVICE_TOKEN: ci-content-world-auth-only-0123456789abcdef
   NEO4J_PASSWORD: ci-test-only-graph
   CORE_RABBITMQ_PASSWORD: ci-test-only-broker
   OPERATIONS_SERVICE_TOKEN: ci-test-only-operations-token
@@ -199,6 +200,8 @@ jobs:
       CORE_RABBITMQ_PASSWORD: synthetic-config-only
       OPERATIONS_SERVICE_TOKEN: synthetic-config-only
       WORLD_SERVICE_TOKEN: synthetic-config-only
+      CONTENT_WORLD_SERVICE_TOKEN: synthetic-config-only
+      NEO4J_URI: bolt://neo4j.invalid:7687
       OPENAI_API_KEY: synthetic-config-only
       # develop·production이 include하는 Langfuse의 필수 값. 보간만 확인하므로 형식은 보지 않는다.
       LANGFUSE_PUBLIC_KEY: synthetic-config-only
@@ -256,7 +259,7 @@ jobs:
     services:
       postgres:
         # Core·Content·Operations 통합 job마다 서로 격리된 임시 DB를 생성한다.
-        image: ${{ (matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations') && 'postgres:17-alpine' || '' }}
+        image: ${{ (matrix.service == 'core' || matrix.service == 'content' || matrix.service == 'operations' || matrix.service == 'world') && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_DB: storyfork_test
           POSTGRES_USER: content_test
@@ -266,7 +269,7 @@ jobs:
         options: --health-cmd "pg_isready -U content_test -d storyfork_test" --health-interval 3s --health-timeout 3s --health-retries 20
       postgres-password:
         # WorldStudio migration 테스트만 비밀번호 인증에서도 재실행한다. 기존 trust DB는 유지한다.
-        image: ${{ matrix.service == 'content' && 'postgres:17-alpine' || '' }}
+        image: ${{ (matrix.service == 'content' || matrix.service == 'world') && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_DB: worldstudio_password_test
           POSTGRES_USER: worldstudio_test
@@ -276,7 +279,7 @@ jobs:
         options: --health-cmd "pg_isready -U worldstudio_test -d worldstudio_password_test" --health-interval 3s --health-timeout 3s --health-retries 20
       neo4j:
         # Content integration only; isolated runner storage, no external graph or paid calls.
-        image: ${{ matrix.service == 'content' && 'neo4j:5.26.0-community' || '' }}
+        image: ${{ (matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community' || '' }}
         env:
           NEO4J_AUTH: neo4j/worldstudio-ci-graph-password
         ports: ["127.0.0.1:7687:7687"]
@@ -406,6 +409,15 @@ jobs:
         if: ${{ matrix.service == 'world' }}
         working-directory: backend/world-service
         run: ./gradlew unitTest --no-daemon
+      - name: JUnit World Spring/HTTP/PostgreSQL/Neo4j integration tests
+        if: ${{ matrix.service == 'world' }}
+        working-directory: backend/world-service
+        env:
+          DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/storyfork_test
+          DATABASE_USER: content_test
+          DATABASE_PASSWORD: ""
+          CONTENT_WORLD_SERVICE_TOKEN: ci-content-world-token-0123456789abcdef
+        run: ./gradlew integrationTest --no-daemon
       - name: pytest isolated provider unit tests
         if: ${{ matrix.service == 'ai' }}
         working-directory: backend/ai-service
@@ -477,14 +489,14 @@ jobs:
         working-directory: backend/operations-service
         run: ./gradlew integrationTest --no-daemon
       - name: WorldStudio migration with PostgreSQL password authentication
-        if: ${{ matrix.service == 'content' }}
-        working-directory: backend/content-service
+        if: ${{ matrix.service == 'world' }}
+        working-directory: backend/world-service
         env:
           TEST_WORLDSTUDIO_DATABASE_URL: jdbc:postgresql://127.0.0.1:5433/worldstudio_password_test
           TEST_WORLDSTUDIO_DATABASE_USER: worldstudio_test
           TEST_WORLDSTUDIO_DATABASE_PASSWORD: worldstudio-ci-password
           TEST_WORLDSTUDIO_PASSWORD_AUTH: "true"
-        run: ./gradlew integrationTest --tests ai.storyfork.content.world.WorldStudioMigrationPostgresTest --no-daemon --rerun
+        run: ./gradlew integrationTest --tests ai.storyfork.world.WorldStudioFlywayPostgresTest --no-daemon --rerun
       - name: pytest FastAPI HTTP integration tests
         if: ${{ matrix.service == 'ai' }}
         working-directory: backend/ai-service
