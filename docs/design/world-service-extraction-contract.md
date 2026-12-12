@@ -277,7 +277,7 @@ Content→World 포트는 `/internal/v1/content-port/**` 접두사다(운영 `/i
 | POST | `/episodes/visibility-references` | `referencedEpisodes`(회차 id 목록 → 설정 공개 범위가 가리키는 id 집합, 순서 후보·삭제가 한 번에 묻는다) |
 | GET | `/legacy-storage-items` | `storageItems` |
 
-`is-following` 포트는 없다(Content `work_reference.reference_status`로 판정). 옛 설정집 샘플은 Flyway가 아니라 world-service `LegacySampleSeeder`가 넣는다: 기동 후 Content `GET /internal/v1/world-port/sample-world-reservations`(Content V16 예약)가 비면 건너뛰고, 있으면 `legacy-sample-world.sql`을 한 TX로 실행한다(같은 id가 있으면 아무것도 안 함).
+`is-following` 포트는 없다(Content `fork_world_reference.reference_status`로 판정). 옛 설정집 샘플은 Flyway가 아니라 world-service `LegacySampleSeeder`가 넣는다: 기동 후 Content `GET /internal/v1/world-port/sample-world-reservations`(Content V16 예약)가 비면 건너뛰고, 있으면 `legacy-sample-world.sql`을 한 TX로 실행한다(같은 id가 있으면 아무것도 안 함).
 
 예시 `WorldDraftResponse`(필드 축소 없음, 일부):
 

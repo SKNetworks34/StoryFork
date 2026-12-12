@@ -209,7 +209,8 @@ class WorldService(
         val created = mutableListOf<String>()
         numbers.filter { it > 0 }.distinct().forEach { number ->
             if (episodes.findByWorkIdAndSequence(workId, number) == null) {
-                val id = ai.storyfork.content._common.helper.contentId()
+                // 결정적 id: World 버전이 가리키는 회차가 보상 삭제·재시도 뒤에도 같은 id로 다시 생긴다.
+                val id = ai.storyfork.content._common.helper.episodeId(workId, number)
                 episodes.saveAndFlush(EpisodeEntity(id = id, workId = workId, sequence = number))
                 created += id
             }

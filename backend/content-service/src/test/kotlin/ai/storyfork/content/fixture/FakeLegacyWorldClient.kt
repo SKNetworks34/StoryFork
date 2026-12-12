@@ -215,7 +215,7 @@ class FakeLegacyWorldClient : LegacyWorldClient {
                 LegacySourceSettingRef(settingDocumentId(ctx.sourceWorldId!!, it.id), settingVersionId(ctx.sourceWorldId, it.id, it.versionId))
             } else emptyList(),
         )
-        LegacyWorldWriteResult(view(load(ctx.copy(mode = l.mode, forkRevision = l.revision))), effects)
+        LegacyWorldWriteResult(view(l), effects)
     }
 
     private fun token(history: List<Setting>) = history.hashCode().toString()

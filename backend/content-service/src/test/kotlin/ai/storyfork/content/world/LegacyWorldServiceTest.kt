@@ -85,6 +85,14 @@ class LegacyWorldServiceTest {
         assertEquals("처음", saved.settings.single { it.name == "규칙" }.content)
     }
 
+    @Test fun `a reserved episode gets the same id again after a failed write is retried`() {
+        followingFork()
+        val world = service().read("fork", "reader")
+        service().saveDraft("fork", "new", "reader", SettingRequest(world.revision, SettingPayload(name = "내 설정", content = "새로", fromEpisode = 1), world.sourceToken))
+        // World 버전 id가 결정적이라 재시도 뒤에도 같은 회차를 가리켜야 한다(보상 삭제 후 무작위 id면 범위가 끊긴다).
+        assertEquals(ai.storyfork.content._common.helper.episodeId("fork", 3), rows.single { it.workId == "fork" && it.sequence == 3 }.id)
+    }
+
     @Test fun `a failed World write removes only the episodes reserved for it`() {
         followingFork()
         val failing = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(LegacyWorldClient::class.java)) { _, m, args ->
