@@ -269,7 +269,7 @@ jobs:
         options: --health-cmd "pg_isready -U content_test -d storyfork_test" --health-interval 3s --health-timeout 3s --health-retries 20
       postgres-password:
         # WorldStudio migration 테스트만 비밀번호 인증에서도 재실행한다. 기존 trust DB는 유지한다.
-        image: ${{ matrix.service == 'content' && 'postgres:17-alpine' || '' }}
+        image: ${{ (matrix.service == 'content' || matrix.service == 'world') && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_DB: worldstudio_password_test
           POSTGRES_USER: worldstudio_test
