@@ -48,7 +48,7 @@ class WorkUpdateMetadataServiceTest {
     @Mock lateinit var members: ContentMemberService
     @Mock lateinit var works: WorkRepository
     @Mock lateinit var legacyWorlds: WorldService
-    @Mock lateinit var contentTx: TransactionTemplate
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @Mock lateinit var workWorlds: WorkWorldHistoryRepository
     @Mock lateinit var visibility: WorkPublicationHistoryRepository
     @Mock lateinit var policies: ForkPolicyHistoryRepository
@@ -79,13 +79,6 @@ class WorkUpdateMetadataServiceTest {
     private val hiddenSf=GenreEntity("genre-14","genre-14","SF",active=false)
 
     @BeforeEach fun contentTxRuns() {
-        doAnswer { inv ->
-            inv.getArgument<Consumer<org.springframework.transaction.TransactionStatus>>(0).accept(SimpleTransactionStatus())
-            null
-        }.`when`(contentTx).executeWithoutResult(org.mockito.ArgumentMatchers.any<Consumer<org.springframework.transaction.TransactionStatus>>())
-        doAnswer { inv ->
-            inv.getArgument<TransactionCallback<Any?>>(0).doInTransaction(SimpleTransactionStatus())
-        }.`when`(contentTx).execute(org.mockito.ArgumentMatchers.any<TransactionCallback<Any?>>())
         doAnswer { it.arguments[0] }.`when`(works).saveAndFlush(org.mockito.ArgumentMatchers.any())
         doAnswer { it.arguments[0] }.`when`(workWorlds).saveAndFlush(org.mockito.ArgumentMatchers.any())
         doAnswer { it.arguments[0] }.`when`(visibility).saveAndFlush(org.mockito.ArgumentMatchers.any())

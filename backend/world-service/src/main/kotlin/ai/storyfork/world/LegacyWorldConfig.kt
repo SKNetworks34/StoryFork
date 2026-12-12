@@ -14,8 +14,8 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
- * 옛 설정집(public.world·setting_*·world_checkpoint).
- * 이력 표 world_legacy_schema_history. WorldStudio와 같은 DB, 별도 EMF.
+ * 옛 설정집(worldlegacy 스키마). WorldStudio와 같이 빈 전용 스키마에서 이력을 시작해 baseline이 필요 없다.
+ * 이력 표 world_legacy_schema_history. 같은 DB, 별도 EMF.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableJpaRepositories(
@@ -29,6 +29,8 @@ class LegacyWorldConfig {
         Flyway.configure()
             .dataSource(source)
             .locations("classpath:db/migration/world")
+            .schemas("worldlegacy")
+            .defaultSchema("worldlegacy")
             .table("world_legacy_schema_history")
             .cleanDisabled(true)
             .baselineOnMigrate(false)
@@ -45,6 +47,7 @@ class LegacyWorldConfig {
                 mapOf(
                     "hibernate.hbm2ddl.auto" to "validate",
                     "hibernate.jdbc.time_zone" to "UTC",
+                    "hibernate.default_schema" to "worldlegacy",
                 ),
             )
         }

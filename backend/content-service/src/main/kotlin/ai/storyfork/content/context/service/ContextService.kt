@@ -2,7 +2,10 @@ package ai.storyfork.content.context.service
 
 import ai.storyfork.content._common.exception.*
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.transaction.support.TransactionTemplate
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.context.service.dto.*
 import ai.storyfork.content.world.service.dto.toDomain
@@ -19,16 +22,22 @@ class ContextService(
     private val episodes: EpisodeRepository,
     private val drafts: EpisodeDraftRepository,
     private val mapper: tools.jackson.databind.json.JsonMapper,
+    @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
 
+    /** World 설정 읽기는 잠금·TX 밖에서. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun read(id: String,owner: String?,request: ContextRequest): StoryContextResponse {
         val basis=request.episode ?: throw ContentFailure(422,"기준 회차를 선택해 주세요.")
         val query=request.query.take(2000)
         val character=request.character.take(80)
-        val w=if(owner==null) access.published(id) else access.own(id,owner)
-        val published=publication.publishedEpisodes(id).items.let {if(owner==null) w.readerEpisodes(it) else it}
-        val max=publication.nextEpisodeNumber(id)
-        checkContent(if(owner==null) published.any {it.number==basis} else basis in 1..max,message="공개 회차 또는 현재 작성 회차를 선택해 주세요.")
+        val (w, published, max) = contentTx.execute {
+            val w=if(owner==null) access.published(id) else access.own(id,owner)
+            val published=publication.publishedEpisodes(id).items.let {if(owner==null) w.readerEpisodes(it) else it}
+            val max=publication.nextEpisodeNumber(id)
+            checkContent(if(owner==null) published.any {it.number==basis} else basis in 1..max,message="공개 회차 또는 현재 작성 회차를 선택해 주세요.")
+            Triple(w, published, max)
+        }!!
         val settings=if(!request.includeSettings) emptyList() else {
             val following=w.source!=null && world.isFollowingForContext(id)
             selectSettings(world.historyForContext(id).items.map {it.toDomain()},basis,owner==null || following,character)

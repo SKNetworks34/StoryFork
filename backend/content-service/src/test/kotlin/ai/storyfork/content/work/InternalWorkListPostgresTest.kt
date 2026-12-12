@@ -1,5 +1,8 @@
 package ai.storyfork.content.work
 
+import ai.storyfork.content.fixture.ContentTestConfig
+import org.springframework.context.annotation.Import
+
 import ai.storyfork.content.auth.service.CoreNicknameService
 import java.net.URI
 import java.net.http.HttpClient
@@ -24,6 +27,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
 /** 운영 작품 목록 내부 API를 실제 PostgreSQL과 서비스 토큰 체인으로 검증한다. TEST_CONTENT_DATABASE_URL이 있을 때만 실행한다. */
+@Import(ContentTestConfig::class)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties=[
     "DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}","DATABASE_USER=content_test","DATABASE_PASSWORD=",
     "CONTENT_CORE_AUTH_TOKEN=content-test-service-credential-at-least-32",

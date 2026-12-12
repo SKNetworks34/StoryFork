@@ -75,10 +75,18 @@ class WorldService(
 
     fun saveDraft(id: String, sid: String, owner: String, data: SettingRequest): WorldResponse {
         val work = access.own(id, owner)
-        val ctx = context(work, ensureEpisodes = episodeNumbers(data.setting))
-        val result = legacy.saveDraft(ctx, sid, data)
-        applyEffects(work.id, result.effects)
-        return result.response
+        val reserved = contentTx.execute { ensureEpisodeRows(work.id, episodeNumbers(data.setting)) }!!
+        try {
+            val ctx = context(work, ensureEpisodes = emptyList())
+            val result = legacy.saveDraft(ctx, sid, data)
+            applyEffects(work.id, result.effects)
+            return result.response
+        } catch (error: RuntimeException) {
+            contentTx.executeWithoutResult {
+                reserved.forEach { episodes.deleteById(it) }
+            }
+            throw error
+        }
     }
 
     fun commit(id: String, sid: String, owner: String, expected: Int): WorldResponse {
@@ -102,8 +110,12 @@ class WorldService(
         applyEffects(work.id, result.effects)
     }
 
-    fun snapshot(id: String, owner: String, number: Int): WorldSnapshotResult =
-        legacy.snapshot(context(access.own(id, owner)), number)
+    fun snapshot(id: String, owner: String, number: Int): WorldSnapshotResult {
+        val snap = legacy.snapshot(context(access.own(id, owner)), number)
+        val historyId = workWorlds.findFirstByWorkIdOrderByRevisionNoDesc(id)?.id
+            ?: throw ContentFailure(409, "작품의 세계관 연결이 없어요.")
+        return snap.copy(workWorldHistoryId = historyId)
+    }
 
     fun readCheckpoint(checkpoint: String, scopeWork: String): SettingListResponse {
         val versionIds = checkpointSettings.findAllByCheckpointId(checkpoint).map { it.settingVersionId }
@@ -119,7 +131,8 @@ class WorldService(
         legacy.ensure(id, owner, title.trim() + " 설정집")
     }
 
-    fun hasSettings(worldId: String): Boolean = legacy.hasSettings(worldId)
+    fun deleteOrphanWorld(id: String) = legacy.deleteIfOrphan(id)
+
 
     fun hasDocument(worldId: String, logicalId: String): Boolean = legacy.hasDocument(worldId, logicalId)
 
@@ -169,18 +182,24 @@ class WorldService(
             episodes = episodeBounds,
             episodeIds = episodeIds,
             readerEpisodeOk = readerEpisodeOk,
+            sourceDeleted = source?.deleted == true || work.source?.deleted == true,
         )
     }
 
     private fun episodeNumbers(setting: SettingPayload): List<Int> =
         listOfNotNull(setting.fromEpisode, setting.toEpisode)
 
-    private fun ensureEpisodeRows(workId: String, numbers: Collection<Int>) {
+    /** 새로 만든 회차 id 목록을 돌려준다(실패 시 보상 삭제용). */
+    private fun ensureEpisodeRows(workId: String, numbers: Collection<Int>): List<String> {
+        val created = mutableListOf<String>()
         numbers.filter { it > 0 }.distinct().forEach { number ->
             if (episodes.findByWorkIdAndSequence(workId, number) == null) {
-                episodes.saveAndFlush(EpisodeEntity(id = ai.storyfork.content._common.helper.contentId(), workId = workId, sequence = number))
+                val id = ai.storyfork.content._common.helper.contentId()
+                episodes.saveAndFlush(EpisodeEntity(id = id, workId = workId, sequence = number))
+                created += id
             }
         }
+        return created
     }
 
     private fun episodeBounds(scopeWork: String): Map<String, LegacyWorldContext.EpisodeBound> =

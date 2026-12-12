@@ -49,7 +49,7 @@ class WorkSearchServiceTest {
     @Mock lateinit var members: ContentMemberService
     @Mock lateinit var works: WorkRepository
     @Mock lateinit var legacyWorlds: WorldService
-    @Mock lateinit var contentTx: TransactionTemplate
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @Mock lateinit var workWorlds: WorkWorldHistoryRepository
     @Mock lateinit var visibility: WorkPublicationHistoryRepository
     @Mock lateinit var policies: ForkPolicyHistoryRepository

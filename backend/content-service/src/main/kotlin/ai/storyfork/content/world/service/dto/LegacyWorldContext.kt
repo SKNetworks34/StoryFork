@@ -18,6 +18,8 @@ data class LegacyWorldContext(
     val episodes: Map<String, EpisodeBound> = emptyMap(),
     val episodeIds: Map<Int, String> = emptyMap(),
     val readerEpisodeOk: Boolean = true,
+    /** 따라가는 Fork의 원작이 소프트 삭제됐으면 true. */
+    val sourceDeleted: Boolean = false,
 ) {
     data class EpisodeBound(val workId: String, val sequence: Int)
 }

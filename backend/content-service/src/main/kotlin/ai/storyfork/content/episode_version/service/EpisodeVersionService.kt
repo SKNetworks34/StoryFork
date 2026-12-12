@@ -3,8 +3,10 @@ package ai.storyfork.content.episode_version.service
 import ai.storyfork.content._common.exception.*
 import ai.storyfork.content._common.helper.*
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.transaction.support.TransactionTemplate
 import jakarta.persistence.EntityManager
 import ai.storyfork.content.episode.repository.*
 import ai.storyfork.content.episode.service.dto.*
@@ -26,6 +28,7 @@ class EpisodeVersionService(
     private val checkpointEpisodes: CheckpointEpisodeRepository,
     private val checkpointSettings: CheckpointSettingRepository,
     @Qualifier("contentEntityManager") private val em: EntityManager,
+    @Qualifier("contentTransactions") private val contentTx: TransactionTemplate,
 ) {
 
     fun history(id: String): VersionListResponse {
@@ -34,55 +37,70 @@ class EpisodeVersionService(
             .sortedWith(compareBy<EpisodeVersionEntity> {it.createdAt}.thenBy {it.revisionNo})
             .map {VersionResponse(it.contentVersionId,it.title,it.content,it.revisionNo,numbers.getValue(it.episodeId).sequence,it.createdAt.toString(),it.authorNote)})
     }
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun save(id: String,owner: String,number: Int,data: DraftRequest): EpisodeResponse {
         saveWithVersion(id, owner, number, data)
         return episodeService.read(id, owner, number)
     }
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun saveWithVersion(id: String, owner: String, number: Int, data: DraftRequest): VersionResponse {
-        access.own(id, owner)
-        access.requireEpisodeWritable(id, number)
-        val changed = episodeService.update(id, owner, number, data)
+        val changed=contentTx.execute {
+            access.own(id, owner)
+            access.requireEpisodeWritable(id, number)
+            episodeService.update(id, owner, number, data)
+        }!!
         return saveVersion(id, owner, number, changed.draft)
     }
     /** 자율 연재 실행 자신의 저장이다(AI 집필 잠금을 건너뛴다). SerialService만 부르고 공개 API는 [saveWithVersion]만 쓴다. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun saveWithVersionForSerial(id: String, owner: String, number: Int, data: DraftRequest): VersionResponse {
-        access.own(id, owner)
-        val changed = episodeService.updateForSerial(id, owner, number, data)
+        val changed=contentTx.execute {
+            access.own(id, owner)
+            episodeService.updateForSerial(id, owner, number, data)
+        }!!
         return saveVersion(id, owner, number, changed.draft)
     }
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun restore(id: String,owner: String,number: Int,data: RevertRequest): EpisodeResponse {
-        access.own(id,owner)
-        access.requireEpisodeWritable(id,number)
-        val e=episodeService.read(id,owner,number)
-        checkContent(!e.inherited,403,"원작 기준 회차는 수정할 수 없어요.")
-        checkContent(e.draft.revision==data.revision,409,"다른 편집이 저장됐어요. 최신 원고를 불러와 주세요.")
-        val v=e.versions.find {it.id==data.versionId} ?: throw ContentFailure(404,"이 회차의 저장 버전을 찾을 수 없어요.")
-        val changed=episodeService.update(id,owner,number,DraftRequest(v.title,v.body,data.revision,v.authorNote))
-        saveVersion(id,owner,number,changed.draft,episodeVersionId(id,number,v.id))
+        val changed=contentTx.execute {
+            access.own(id,owner)
+            access.requireEpisodeWritable(id,number)
+            val e=episodeService.read(id,owner,number)
+            checkContent(!e.inherited,403,"원작 기준 회차는 수정할 수 없어요.")
+            checkContent(e.draft.revision==data.revision,409,"다른 편집이 저장됐어요. 최신 원고를 불러와 주세요.")
+            val v=e.versions.find {it.id==data.versionId} ?: throw ContentFailure(404,"이 회차의 저장 버전을 찾을 수 없어요.")
+            episodeService.update(id,owner,number,DraftRequest(v.title,v.body,data.revision,v.authorNote)) to v.id
+        }!!
+        saveVersion(id,owner,number,changed.first.draft,episodeVersionId(id,number,changed.second))
         return episodeService.read(id,owner,number)
     }
     /** 기존 작품 단위 작성 API: revision은 작품 기준이며 회차 API와 혼동하지 않는다. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun saveCurrent(id: String,owner: String,data: DraftRequest): SavedEpisodeVersionResult {
-        val w=access.own(id,owner)
-        val number=publication.nextEpisodeNumber(id)
-        // 작품 단위 저장은 대상 회차(마지막 발행+1)로 잠금을 묻는다: 발행된 회차가 없어 1화가 대상이면 AI 자율 집필 중에도 된다.
-        access.requireEpisodeWritable(id,number)
-        access.requireRevision(w,data.revision)
-        val e=episodeService.read(id,owner,number)
-        episodeService.update(id,owner,number,DraftRequest(data.title,data.body,e.draft.revision,data.authorNote))
-        val row=episodes.findByWorkIdAndSequence(id,number)!!
-        drafts.findById(row.id).orElseThrow().editRevision=data.revision+1
-        val changed=episodeService.read(id,owner,number).draft
-        val version=saveVersion(id,owner,number,changed)
-        return SavedEpisodeVersionResult(changed,version)
+        val prepared=contentTx.execute {
+            val w=access.own(id,owner)
+            val number=publication.nextEpisodeNumber(id)
+            access.requireEpisodeWritable(id,number)
+            access.requireRevision(w,data.revision)
+            val e=episodeService.read(id,owner,number)
+            episodeService.update(id,owner,number,DraftRequest(data.title,data.body,e.draft.revision,data.authorNote))
+            val row=episodes.findByWorkIdAndSequence(id,number)!!
+            drafts.findById(row.id).orElseThrow().editRevision=data.revision+1
+            number to episodeService.read(id,owner,number).draft
+        }!!
+        val version=saveVersion(id,owner,prepared.first,prepared.second)
+        return SavedEpisodeVersionResult(prepared.second,version)
     }
     private fun saveVersion(id: String,owner: String,number: Int,draft: DraftResponse,restoredFrom: String? = null): VersionResponse {
-        val e=episodes.findByWorkIdAndSequence(id,number) ?: throw ContentFailure(404,"회차를 찾을 수 없어요.")
+        // World snapshot은 호출부 TX 밖에서(저장 진입점이 NOT_SUPPORTED이거나 이 경로만 분리).
         val snapshot=world.snapshot(id,owner,number)
-        val contentVersion=contentId()
-        val v=EpisodeVersionEntity(id=episodeVersionId(id,number,contentVersion),episodeId=e.id,contentVersionId=contentVersion,revisionNo=draft.revision,title=draft.title,content=draft.body,authorNote=draft.authorNote,isSaved=true,workWorldHistoryId=snapshot.workWorldHistoryId,restoredFromId=restoredFrom)
-        versions.saveAndFlush(v)
-        return VersionResponse(v.contentVersionId,v.title,v.content,v.revisionNo,number,v.createdAt.toString(),v.authorNote)
+        return contentTx.execute {
+            val e=episodes.findByWorkIdAndSequence(id,number) ?: throw ContentFailure(404,"회차를 찾을 수 없어요.")
+            val contentVersion=contentId()
+            val v=EpisodeVersionEntity(id=episodeVersionId(id,number,contentVersion),episodeId=e.id,contentVersionId=contentVersion,revisionNo=draft.revision,title=draft.title,content=draft.body,authorNote=draft.authorNote,isSaved=true,workWorldHistoryId=snapshot.workWorldHistoryId,restoredFromId=restoredFrom)
+            versions.saveAndFlush(v)
+            VersionResponse(v.contentVersionId,v.title,v.content,v.revisionNo,number,v.createdAt.toString(),v.authorNote)
+        }!!
     }
     /** 권한·기준 검증을 마친 서비스가 사용하는 부분 체크포인트 저장 계약. */
     fun capture(request: CheckpointRequest) {

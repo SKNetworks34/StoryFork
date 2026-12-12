@@ -126,11 +126,26 @@ class HttpLegacyWorldClient(private val client: RestClient) : LegacyWorldClient 
                 .retrieve().body(ExistsBody::class.java)!!.exists
         }
 
-    override fun storageItems(owner: String): List<StorageItem> =
+    override fun referencesEpisode(episodeId: String): Boolean =
         callWorld {
-            client.get().uri("/internal/v1/content-port/legacy-storage-items?owner={owner}", owner)
+            client.get().uri("/internal/v1/content-port/episodes/{episodeId}/visibility-references", episodeId)
+                .retrieve().body(ExistsBody::class.java)!!.exists
+        }
+
+    override fun storageItems(owner: String, worldIds: Collection<String>): List<StorageItem> =
+        callWorld {
+            if (worldIds.isEmpty()) emptyList()
+            else client.get()
+                .uri("/internal/v1/content-port/legacy-storage-items?owner={owner}&worldIds={worldIds}", owner, worldIds.joinToString(","))
                 .retrieve().body(object : ParameterizedTypeReference<List<StorageItem>>() {})!!
         }
+
+    override fun deleteIfOrphan(id: String) {
+        callWorld {
+            client.delete().uri("/internal/v1/content-port/works/{id}/world", id)
+                .retrieve().toBodilessEntity()
+        }
+    }
 
     private fun write(ctx: LegacyWorldContext, path: String, sid: String, data: Any): LegacyWorldWriteResult =
         callWorld {

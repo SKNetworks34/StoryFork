@@ -140,7 +140,10 @@ class WorkService(
         return work.readerEpisodes(listOf(publication.readerEpisode(id, number))).singleOrNull()
             ?: throw ContentFailure(404,"공개 회차를 찾을 수 없어요.")
     }
-    /** World 멱등 ensure 후 Content 커밋. 클래스 TX를 잠시 풀어 HTTP를 잠금 밖에서 부른다. */
+    /**
+     * World ensure(작품 id=세계관 id, 멱등) → Content 커밋·응답 조립을 한 TX에서.
+     * Content 실패 시 World 고아 행을 보상 삭제한다. 클래스 TX를 풀어 HTTP를 잠금 밖에서 부른다.
+     */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun create(owner: String,data: CreateWorkRequest): WorkResponse {
         checkContent(data.title.isNotBlank() && data.title.length<=120 && data.summary.length<=2000,message="작품 제목과 소개를 확인해 주세요.")
@@ -152,19 +155,24 @@ class WorkService(
         members.ensure(owner)
         val id=contentId()
         legacyWorlds.ensureForWork(id, owner, data.title)
-        contentTx.executeWithoutResult {
-            works.saveAndFlush(WorkEntity(id=id,ownerId=owner,title=data.title.trim(),description=data.summary.trim(),originKind="original",revision=0,creationType=meta?.type?.code ?: "original"))
-            workWorlds.saveAndFlush(WorkWorldHistoryEntity(id=contentKey("work-world",id,"0"),workId=id,worldId=id,revisionNo=0))
-            visibility.saveAndFlush(WorkPublicationHistoryEntity(id=contentKey("work-publication",id,"0"),workId=id,revisionNo=0,visibility="private"))
-            if(meta!=null) {
-                workGenres.saveAll(genreIds.map {WorkGenreEntity(workId=id,genreId=it.id)})
-                hashtagRows.saveAll(meta.hashtags.mapIndexed {i,tag->WorkHashtagEntity(id=contentKey("work-hashtag",id,i.toString()),workId=id,tag=tag,position=i)})
-                rightsRows.save(WorkRightsDeclarationEntity(id=contentId(),workId=id,memberId=owner,noticeVersion="registration-rights-v1",response="confirmed"))
-            }
-            val episode=episodes.saveAndFlush(EpisodeEntity(id=episodeId(id,1),workId=id,sequence=1))
-            drafts.saveAndFlush(EpisodeDraftEntity(episodeId=episode.id,title="새 회차",content="",editRevision=0))
+        try {
+            return contentTx.execute {
+                works.saveAndFlush(WorkEntity(id=id,ownerId=owner,title=data.title.trim(),description=data.summary.trim(),originKind="original",revision=0,creationType=meta?.type?.code ?: "original"))
+                workWorlds.saveAndFlush(WorkWorldHistoryEntity(id=contentKey("work-world",id,"0"),workId=id,worldId=id,revisionNo=0))
+                visibility.saveAndFlush(WorkPublicationHistoryEntity(id=contentKey("work-publication",id,"0"),workId=id,revisionNo=0,visibility="private"))
+                if(meta!=null) {
+                    workGenres.saveAll(genreIds.map {WorkGenreEntity(workId=id,genreId=it.id)})
+                    hashtagRows.saveAll(meta.hashtags.mapIndexed {i,tag->WorkHashtagEntity(id=contentKey("work-hashtag",id,i.toString()),workId=id,tag=tag,position=i)})
+                    rightsRows.save(WorkRightsDeclarationEntity(id=contentId(),workId=id,memberId=owner,noticeVersion="registration-rights-v1",response="confirmed"))
+                }
+                val episode=episodes.saveAndFlush(EpisodeEntity(id=episodeId(id,1),workId=id,sequence=1))
+                drafts.saveAndFlush(EpisodeDraftEntity(episodeId=episode.id,title="새 회차",content="",editRevision=0))
+                read(id,owner)
+            }!!
+        } catch (error: RuntimeException) {
+            runCatching { legacyWorlds.deleteOrphanWorld(id) }
+            throw error
         }
-        return contentTx.execute { read(id,owner) }!!
     }
     /**
      * 작품 제목·소개를 수정한다. 장르·해시태그는 생략(null)하면 저장된 값을 그대로 두고, 오면(빈 배열 포함) 등록과 같은 규칙으로

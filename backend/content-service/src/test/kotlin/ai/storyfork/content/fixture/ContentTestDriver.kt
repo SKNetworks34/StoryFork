@@ -58,6 +58,11 @@ class ContentTestDriver(
 
 @TestConfiguration(proxyBeanMethods=false)
 class ContentTestConfig {
+    /** CI Content 잡에 World 프로세스 없이 작품 생성·설정 조율이 되게 한다. */
+    @Bean
+    @org.springframework.context.annotation.Primary
+    fun testLegacyWorldClient(): ai.storyfork.content.worldclient.LegacyWorldClient = FakeLegacyWorldClient()
+
     @Bean fun testDriver(works: ai.storyfork.content.work.service.WorkService,episodes: ai.storyfork.content.episode.service.EpisodeService,
         versions: ai.storyfork.content.episode_version.service.EpisodeVersionService,publication: ai.storyfork.content.publication.service.PublicationService,
         world: ai.storyfork.content.world.service.WorldService,forks: ai.storyfork.content.fork.service.ForkService,

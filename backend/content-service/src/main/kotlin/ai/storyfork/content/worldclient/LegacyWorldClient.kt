@@ -36,5 +36,9 @@ interface LegacyWorldClient {
     fun readCheckpoint(workId: String, id: String): WorldCheckpointResponse
     fun hasDocument(worldId: String, logicalId: String): Boolean
     fun hasSettings(worldId: String): Boolean
-    fun storageItems(owner: String): List<StorageItem>
+    /** 설정 공개 범위가 이 회차 id를 시작·끝으로 쓰는지. */
+    fun referencesEpisode(episodeId: String): Boolean
+    fun storageItems(owner: String, worldIds: Collection<String> = emptyList()): List<StorageItem>
+    /** Content 작품 생성 실패 보상. 없으면 무시. */
+    fun deleteIfOrphan(id: String)
 }

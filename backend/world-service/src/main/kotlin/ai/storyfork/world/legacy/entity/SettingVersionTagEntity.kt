@@ -3,7 +3,7 @@ package ai.storyfork.world.legacy.entity
 import jakarta.persistence.*
 
 @Entity
-@Table(name = "setting_version_tag")
+@Table(name = "setting_version_tag", schema = "worldlegacy")
 @IdClass(SettingVersionTagEntity.Key::class)
 class SettingVersionTagEntity(
     @field:Id @field:Column(name = "setting_version_id")

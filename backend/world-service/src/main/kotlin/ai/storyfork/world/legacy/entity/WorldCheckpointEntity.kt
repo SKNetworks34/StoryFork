@@ -6,7 +6,7 @@ import org.hibernate.annotations.Immutable
 
 @Entity
 @Immutable
-@Table(name = "world_checkpoint")
+@Table(name = "world_checkpoint", schema = "worldlegacy")
 class WorldCheckpointEntity(
     @field:Id val id: String = "",
     @field:Column(name = "work_id") val workId: String = "",

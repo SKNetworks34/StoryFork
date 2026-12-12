@@ -155,8 +155,11 @@ class WorldReadingBoundaryServiceTest {
             episodes = mapOf("e1" to EpisodeBound("w", 1)),
         )
         assertEquals(1, service.history(following).items.size)
-        val deleted = following.copy(sourceWorldId = null)
+        // 원작 soft-delete: sourceWorldId는 남아도 sourceDeleted면 숨긴다.
+        val deleted = following.copy(sourceDeleted = true)
         assertEquals(emptyList<Any>(), service.history(deleted).items)
+        assertEquals(emptyList<Any>(), service.publicRead(deleted.copy(readerEpisodeOk = true), 1).documents)
+        assertEquals(emptyList<Any>(), service.followingSettings(deleted))
     }
 
     @Test fun `following Fork cannot detach rich source through a new simple draft`() {

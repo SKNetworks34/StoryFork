@@ -20,8 +20,8 @@ interface SettingDocumentRepository : JpaRepository<SettingDocumentEntity, Strin
         left join SettingVersionEntity v on v.settingDocumentId=doc.id and v.revisionNo=(
             select max(saved.revisionNo) from SettingVersionEntity saved where saved.settingDocumentId=doc.id
         )
-        where w.ownerId=:owner and (d.settingDocumentId is not null or v.lifecycle='active')
+        where w.ownerId=:owner and w.id in :worldIds and (d.settingDocumentId is not null or v.lifecycle='active')
         """,
     )
-    fun storageItems(@Param("owner") owner: String): List<StorageItem>
+    fun storageItems(@Param("owner") owner: String, @Param("worldIds") worldIds: Collection<String>): List<StorageItem>
 }

@@ -119,9 +119,43 @@ def test_health_worldstudio_startup_migration():
     """Content와 Core가 각 DB에서 자기 Flyway 이력을 적용했는지 확인한다."""
     assert scalar("storyfork_content", "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'") == "27"
     assert scalar("storyfork_content", "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20"
+    assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world_legacy_schema_history WHERE success AND type='SQL'") == "4"
     for database, table in (("storyfork_core", "flyway_schema_history"), ("storyfork_content", "content_schema_history")):
         assert scalar(database, f"SELECT count(*) FROM public.{table} WHERE NOT success") == "0"
         assert int(scalar(database, f"SELECT count(*) FROM public.{table} WHERE success")) > 0
+
+
+def test_legacy_world_via_content(signed_in):
+    """nginx → Content → World 옛 설정집 읽기·쓰기 한 흐름."""
+    client = signed_in["client"]
+    refresh_csrf(client)
+    created = client.post("/api/v1/works", json={"title": "옛설정집 시나리오", "summary": "P3-3"})
+    assert created.status_code == 200, created.text
+    work_id = created.json()["id"]
+    world = client.get(f"/api/v1/works/{work_id}/world")
+    assert world.status_code == 200, world.text
+    body = world.json()
+    assert body["id"] == work_id and "revision" in body
+    refresh_csrf(client)
+    draft = client.put(
+        f"/api/v1/works/{work_id}/settings/new/draft",
+        json={
+            "revision": body["revision"],
+            "setting": {
+                "name": "시나리오 규칙",
+                "content": "시스템 검증용",
+                "category": "규칙",
+                "visibility": "private",
+                "fromEpisode": 1,
+                "knownBy": ["*"],
+                "tags": [],
+                "evidence": "",
+            },
+            "sourceToken": body["sourceToken"],
+        },
+    )
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["draft"]["name"] == "시나리오 규칙"
 
 
 def test_auth(signed_in):

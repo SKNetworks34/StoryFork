@@ -5,7 +5,7 @@ import java.time.Instant
 import org.hibernate.annotations.Immutable
 
 @Entity
-@Table(name = "setting_version")
+@Table(name = "setting_version", schema = "worldlegacy")
 @Immutable
 class SettingVersionEntity(
     @field:Id @field:Column(name = "id")

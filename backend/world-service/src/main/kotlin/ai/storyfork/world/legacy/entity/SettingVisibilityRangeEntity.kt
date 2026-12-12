@@ -3,7 +3,7 @@ package ai.storyfork.world.legacy.entity
 import jakarta.persistence.*
 
 @Entity
-@Table(name = "setting_visibility_range")
+@Table(name = "setting_visibility_range", schema = "worldlegacy")
 class SettingVisibilityRangeEntity(
     @field:Id @field:Column(name = "id")
     var id: String = "",

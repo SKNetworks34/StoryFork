@@ -1,5 +1,8 @@
 package ai.storyfork.content.plan
 
+import ai.storyfork.content.fixture.ContentTestConfig
+import org.springframework.context.annotation.Import
+
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.plan.service.StoryPlanService
@@ -19,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 
 /** CI 전용 임시 PostgreSQL에서 계획 저장·권한·참조·논리 삭제를 검증한다. */
 @EnabledIfEnvironmentVariable(named="TEST_CONTENT_DATABASE_URL",matches=".+")
+@Import(ContentTestConfig::class)
 @SpringBootTest(properties=["DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}","DATABASE_USER=\${TEST_CONTENT_DATABASE_USER:content_test}","DATABASE_PASSWORD=\${TEST_CONTENT_DATABASE_PASSWORD:}"])
 class StoryPlanPostgresTest {
     // 작가명·작성자명은 Core 닉네임이다. 이 테스트는 이름을 보지 않으므로 Core 조회는 빈 결과를 돌려주는 대역이다.

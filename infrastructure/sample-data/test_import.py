@@ -205,7 +205,9 @@ class SampleImportTest(unittest.TestCase):
             for text in cases:
                 path.write_text(text, encoding='utf-8')
                 with self.assertRaises(ValueError):
-                    loader.render_sql('core', root)
+                    loader.render_sql('core', root / 'core')
+            path.write_text(valid, encoding='utf-8')
+            self.assertIn('INSERT INTO auth_member', loader.render_sql('core', root / 'core'))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import jakarta.persistence.*
 import java.time.Instant
 
 @Entity
-@Table(name = "setting_document")
+@Table(name = "setting_document", schema = "worldlegacy")
 class SettingDocumentEntity(
     @field:Id @field:Column(name = "id")
     var id: String = "",

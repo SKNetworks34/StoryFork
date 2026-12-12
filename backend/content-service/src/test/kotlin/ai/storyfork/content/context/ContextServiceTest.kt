@@ -25,7 +25,7 @@ class ContextServiceTest {
     private val publication = mock(PublicationService::class.java)
     private val drafts = mock(EpisodeDraftRepository::class.java)
     private val service = ContextService(access, world, publication, mock(EpisodeRepository::class.java),
-        drafts, tools.jackson.databind.json.JsonMapper.builder().build())
+        drafts, tools.jackson.databind.json.JsonMapper.builder().build(), ai.storyfork.content.fixture.immediateTransactions())
 
     private fun fork(sourceDeleted: Boolean) {
         `when`(access.published("fork")).thenReturn(WorkAccessResult("fork", "author", "포크", "", 0, "world", "public", false, false,

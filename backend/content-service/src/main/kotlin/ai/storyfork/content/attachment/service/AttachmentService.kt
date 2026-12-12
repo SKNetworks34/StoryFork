@@ -46,7 +46,12 @@ class AttachmentService(
     private fun verifyLegacySetting(workId: String, settingId: String, owner: String): String {
         if (owner.isBlank() || owner.length > 200) throw AttachmentFailure(401, "ATTACHMENT_UNAUTHENTICATED", "인증이 필요해요.")
         val acting = actingOwner(workId, owner)
-        works.findById(workId).orElse(null)?.takeIf { it.ownerId == acting && it.deletedAt == null } ?: missingSettingAttachment()
+        val work = try {
+            works.findById(workId).orElse(null)
+        } catch (_: org.springframework.dao.DataAccessException) {
+            throw AttachmentFailure(503, "ATTACHMENT_DATABASE_FAILURE", "첨부 정보를 저장하거나 조회하지 못했어요.")
+        }
+        work?.takeIf { it.ownerId == acting && it.deletedAt == null } ?: missingSettingAttachment()
         if (!legacyWorlds.hasDocument(workId, settingId)) missingSettingAttachment()
         return settingDocumentId(workId, settingId)
     }

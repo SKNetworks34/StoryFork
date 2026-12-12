@@ -1,4 +1,4 @@
--- 옛 설정집 정본(P3-3). public 스키마·world_legacy_schema_history.
+-- 옛 설정집 정본(P3-3). worldlegacy 스키마·world_legacy_schema_history(Flyway가 스키마 생성).
 -- Content 표(member·work·episode) FK는 soft 참조(서비스가 확인). 같은 DB storyfork_content.
 CREATE TABLE world (
     id varchar(36) PRIMARY KEY, owner_id varchar(200) NOT NULL,

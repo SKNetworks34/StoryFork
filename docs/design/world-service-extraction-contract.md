@@ -4,7 +4,7 @@
 
 고정 제약: 공개 API 경로·응답 유지 · 같은 PostgreSQL·`DATABASE_URL` 계열 · Flyway 이력 표로 소유 분리 · 분산 트랜잭션·새 브로커·새 production 의존성 금지 · AI 무변경 목표.
 
-상태: **P3-2b 전환 완료(브랜치 `refactor/world-service-cutover`)**. D1~D10·§12 확정안대로 공개 라우팅·Flyway worldstudio·Content `worldclient` HTTP·운영·AI 콜백·MCP 위임이 반영됐다. 남은 이관: **P3-3**(옛 `world` leaf)·**P3-7**(Content 잔여 world 코드 정리).
+상태: **P3-3 옛 설정집 이관 완료(브랜치 `refactor/world-legacy-settings`)**. WorldStudio(P3-2b)에 이어 옛 `world` leaf·`WorldService`·체크포인트가 world-service `worldlegacy` 스키마·`world_legacy_schema_history`로 옮겼다. 남은 이관: **P3-7**(Content 잔여 world 코드 정리).
 
 ---
 
@@ -83,7 +83,7 @@
 | Leaf / 이력 | 주요 테이블 | 비고 |
 |---|---|---|
 | `db/migration/worldstudio` · `world_studio_schema_history` | `worldstudio.world`·draft·card*·relationship*·revision*·`relationship_state`·initial_*·`manuscript_build_*`·`world_review_result`·`card_category`·cover/image·seed markers 등 | Neo4j 관계 포함 |
-| `db/migration/world` · `world_legacy_schema_history`(P3-3) | `world`·`setting_document`·`setting_*`·`world_checkpoint`·wiki | public 스키마·새 이력. Content `work_world_history`만 `content_schema_history` V3(soft `world_id`) |
+| `db/migration/world` · `world_legacy_schema_history`(P3-3) ✅ | `worldlegacy.world`·`setting_*`·`world_checkpoint` | **전용 스키마 `worldlegacy`**(WorldStudio와 같이 빈 스키마에서 이력 시작 → baseline 불필요). Content `work_world_history`만 `content_schema_history` V3(soft `world_id`) |
 
 ### Content에 남는 것
 
@@ -130,7 +130,7 @@
 | `PUT /api/v1/works/{id}/world-studio` | Content | 연결 정본 |
 | `GET /api/v1/works/{id}/inherited-world` · `POST …/detach` | Content | Fork+연결+보상 |
 | `GET /api/v1/public/works/{id}/world-cards` · `…/relationships` · `…/world-card-images/{imageId}` | Content | 작품 공개 인가 후 World 위임 |
-| `GET /api/v1/works/{id}/world` · `…/settings/**` · 체크포인트 | **Content 유지**(nginx `/api/v1/works` 그대로). 옛 설정집 구현은 아직 Content; P3-3에서 World 이관·내부 API 프록시(§12 #3) |
+| `GET /api/v1/works/{id}/world` · `…/settings/**` · 체크포인트 | **Content 유지**(nginx `/api/v1/works` 그대로). P3-3: Content가 World `/internal/v1/content-port/**`로 프록시 |
 | `/mcp` | Content | AI 무변경 |
 
 파일: `frontend/nginx.conf`, `infrastructure/nginx.dev.conf`, `frontend/vite.config.ts`.
@@ -363,7 +363,17 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | P3-1 ✅ | `backend/world-service` 스켈레톤·포트·Flyway worldstudio 기동·Health | — |
 | P3-2a ✅ | WorldStudio 도메인·Neo4j 코드를 world-service에 복사 | P3-1 후 |
 | P3-2b ✅ | 전환: Content 포트 HTTP, nginx·AI 콜백·운영→World·MCP 위임·Content WorldStudio 코드·EMF 삭제·D7 CAS·미완료 알림 재개·Flyway worldstudio 이관·시스템 시나리오 복원 | P3-2a 후 |
-| P3-3 | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL 이력·soft 참조(재적재 승인) | P3-2b 후 순차 권장 |
+| P3-3 ✅ | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL은 `worldlegacy`·`world_legacy_schema_history`(재적재 승인). 쓰기 순서 표는 아래 | — |
+
+### P3-3 쓰기 순서 (Content 트랜잭션·잠금 안에서는 World HTTP 금지)
+
+| 흐름 | 방식 | 순서 |
+|---|---|---|
+| 작품 생성 | (a) World 먼저 + 보상 | World `ensure`(id=작품 id, 멱등) → Content 커밋·응답 조립 → Content 실패 시 World `deleteIfOrphan` |
+| 설정 초안/확정/복원 | (a) World 먼저 | 회차 행 확보(Content 짧은 TX) → World 쓰기 → Content 효과(`work_world_history`·fork revision). World 실패 시 이번 요청이 만든 회차만 삭제 |
+| Fork 생성 | (b) Content 커밋 중심 | 잠금 밖 World `history` 읽기 → Content TX에서 Fork·체크포인트 저장 |
+| Fork 원작 변경 반영 | (a) World 먼저 | 잠금 밖 World `applySourceChange`·snapshot → Content 결정·체크포인트 커밋 |
+| 회차 버전 저장 | (a) World 읽기 먼저 | 잠금 밖 World `snapshot` → Content가 `work_world_history` id를 채워 버전 행 저장 |
 | P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.

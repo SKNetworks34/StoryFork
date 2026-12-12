@@ -3,7 +3,7 @@ package ai.storyfork.world.legacy.entity
 import jakarta.persistence.*
 
 @Entity
-@Table(name = "setting_knowledge_scope")
+@Table(name = "setting_knowledge_scope", schema = "worldlegacy")
 @IdClass(SettingKnowledgeScopeEntity.Key::class)
 class SettingKnowledgeScopeEntity(
     @field:Id @field:Column(name = "setting_version_id")

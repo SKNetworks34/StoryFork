@@ -4,7 +4,7 @@ import jakarta.persistence.*
 import org.hibernate.annotations.Immutable
 
 @Entity
-@Table(name = "setting_reading_detail")
+@Table(name = "setting_reading_detail", schema = "worldlegacy")
 @Immutable
 class SettingReadingDetailEntity(
     @field:Id @field:Column(name = "setting_version_id") var settingVersionId: String = "",

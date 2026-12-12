@@ -6,7 +6,7 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
 @Entity
-@Table(name = "setting_draft")
+@Table(name = "setting_draft", schema = "worldlegacy")
 class SettingDraftEntity(
     @field:Id @field:Column(name = "setting_document_id")
     var settingDocumentId: String = "",

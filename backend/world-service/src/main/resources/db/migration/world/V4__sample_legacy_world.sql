@@ -1,8 +1,9 @@
--- P3-3: 옛 설정집 샘플(Content V16에서 이관). world_legacy_schema_history V4.
+-- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy / world_legacy_schema_history V4.
 -- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.
--- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).
+-- Content public.work 행이 있을 때만 넣는다(고아 세계관 방지). ON CONFLICT DO NOTHING.
 
-INSERT INTO world (id, owner_id, name, description, revision, created_at) VALUES
+INSERT INTO world (id, owner_id, name, description, revision, created_at)
+SELECT * FROM (VALUES
 ('d384e2a3-d131-3d31-b25e-a3f85ebe2240', 'b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44', '구운몽 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
 ('ba084057-8d94-3da5-86f0-ab54ce5703b0', 'b832d965-0352-4eb1-b896-7a307ba09a68', '별빛 서약의 탑 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
 ('a06ba0b1-5cfd-3a15-860a-183cf6a799d7', '42031238-8164-35ef-afc4-8d59fad533e0', '회색 도시의 우편배달부 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
@@ -14,9 +15,12 @@ INSERT INTO world (id, owner_id, name, description, revision, created_at) VALUES
 ('cc30821e-4318-334c-ba8c-0b4720475bff', 'a59701e8-69ec-35ba-afb3-0a2b3c75781f', '별빛 서약의 탑: 열린 봉인 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
 ('c56c08cf-2011-3ad1-9098-0742f55adfe3', 'fa06ea41-16ad-3f50-b6f0-7f5ac0556f74', '회색 도시: 답장 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z'),
 ('87177832-967b-3a57-8cf5-5ed94648fb62', '991e8ea4-bda8-389d-83e8-679041ea3f79', '회색 도시: 송신탑 아래 설정집', '저장소 데모 텍스트 이관; 실제 저자 인증·이용 기록 아님', 0, '2026-11-01T00:00:00Z')
+) AS sample(id, owner_id, name, description, revision, created_at)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO setting_document (id, world_id, logical_id, created_at) VALUES
+INSERT INTO setting_document (id, world_id, logical_id, created_at)
+SELECT * FROM (VALUES
 ('c0b64355-369f-3a35-afda-0bd52e6bc3bd', 'd384e2a3-d131-3d31-b25e-a3f85ebe2240', 'fb68a2c8-a023-349b-9282-1b2f51618dd8', '2026-11-01T00:00:00Z'),
 ('67fd464b-ab1b-30fa-9c13-44f0228c2d51', 'd384e2a3-d131-3d31-b25e-a3f85ebe2240', 'eef55b0e-0864-3f73-a581-16f0112b3389', '2026-11-01T00:00:00Z'),
 ('a48254b4-4963-3409-9a37-af3a4776bb3c', 'd384e2a3-d131-3d31-b25e-a3f85ebe2240', '9a52735c-5d08-3a01-b42f-7aa0b6f4e06a', '2026-11-01T00:00:00Z'),
@@ -137,9 +141,12 @@ INSERT INTO setting_document (id, world_id, logical_id, created_at) VALUES
 ('ccf015cb-3b3d-3790-9c7c-4f02d73eca36', '87177832-967b-3a57-8cf5-5ed94648fb62', 'a775396d-2e3d-31a2-9716-fb0fe57b3746', '2026-11-01T00:00:00Z'),
 ('43b3f9f8-83f0-30d9-a22a-ceab56975759', '87177832-967b-3a57-8cf5-5ed94648fb62', '346d51dc-0fe2-3156-acfe-648f0b84aeb9', '2026-11-01T00:00:00Z'),
 ('06709705-3b4e-3744-8c7a-79afb495e14f', '87177832-967b-3a57-8cf5-5ed94648fb62', 'da41f1de-7232-3e37-95ee-401bfca12274', '2026-11-01T00:00:00Z')
+) AS sample(id, world_id, logical_id, created_at)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO setting_visibility_history (id, setting_document_id, revision_no, default_visibility, changed_at) VALUES
+INSERT INTO setting_visibility_history (id, setting_document_id, revision_no, default_visibility, changed_at)
+SELECT * FROM (VALUES
 ('60c7949d-4fc8-3e11-a516-56b1d70a0fb7', 'c0b64355-369f-3a35-afda-0bd52e6bc3bd', 0, 'private', '2026-11-01T00:00:00Z'),
 ('dd3448be-0a28-3dee-a9fa-509f12307738', '67fd464b-ab1b-30fa-9c13-44f0228c2d51', 0, 'private', '2026-11-01T00:00:00Z'),
 ('c9fdb222-c1d5-35c4-84a2-a8affc486bb3', 'a48254b4-4963-3409-9a37-af3a4776bb3c', 0, 'private', '2026-11-01T00:00:00Z'),
@@ -260,9 +267,12 @@ INSERT INTO setting_visibility_history (id, setting_document_id, revision_no, de
 ('b294a5b4-e102-3dac-afee-9527114d28b7', 'ccf015cb-3b3d-3790-9c7c-4f02d73eca36', 0, 'private', '2026-11-01T00:00:00Z'),
 ('b2770632-31f8-39be-8c16-b171fc08e3bf', '43b3f9f8-83f0-30d9-a22a-ceab56975759', 0, 'private', '2026-11-01T00:00:00Z'),
 ('3a300846-fdd0-3f63-9ff6-faecb638ed15', '06709705-3b4e-3744-8c7a-79afb495e14f', 0, 'private', '2026-11-01T00:00:00Z')
+) AS sample(id, setting_document_id, revision_no, default_visibility, changed_at)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO setting_visibility_range (id, visibility_history_id, start_episode_id, end_episode_id, visibility) VALUES
+INSERT INTO setting_visibility_range (id, visibility_history_id, start_episode_id, end_episode_id, visibility)
+SELECT * FROM (VALUES
 ('c67608a0-e999-31b0-8d7b-ea4d8454cf7d', '60c7949d-4fc8-3e11-a516-56b1d70a0fb7', 'f4c0f11c-eac9-385d-847c-3b179f253d8d', NULL, 'public'),
 ('1aaf71a9-f526-3257-a77f-e0918887ad0a', 'dd3448be-0a28-3dee-a9fa-509f12307738', 'f4c0f11c-eac9-385d-847c-3b179f253d8d', NULL, 'public'),
 ('99132a1d-4723-3fbb-983b-0c2461d81064', 'c9fdb222-c1d5-35c4-84a2-a8affc486bb3', '46648855-103b-3c57-be6e-f51c0bb06570', NULL, 'public'),
@@ -379,9 +389,12 @@ INSERT INTO setting_visibility_range (id, visibility_history_id, start_episode_i
 ('49f0a272-dc7c-3e7f-999e-b63f2c558793', 'ba38c9e5-9532-3eeb-99f8-83a5c7b8b67c', '14e3d3ee-840b-34f9-8488-dac6f94810f8', NULL, 'public'),
 ('268d73c5-0c9c-3e21-ae40-eb1d5c14dba7', 'b294a5b4-e102-3dac-afee-9527114d28b7', '14e3d3ee-840b-34f9-8488-dac6f94810f8', NULL, 'public'),
 ('b5b327de-dbc6-3271-af1d-8a54ff65a3d8', 'b2770632-31f8-39be-8c16-b171fc08e3bf', '14e3d3ee-840b-34f9-8488-dac6f94810f8', NULL, 'public')
+) AS sample(id, visibility_history_id, start_episode_id, end_episode_id, visibility)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO setting_version (id, setting_document_id, content_version_id, revision_no, name, category_id, content, evidence, created_at, lifecycle, visibility_history_id) VALUES
+INSERT INTO setting_version (id, setting_document_id, content_version_id, revision_no, name, category_id, content, evidence, created_at, lifecycle, visibility_history_id)
+SELECT * FROM (VALUES
 ('6290b663-70cb-3931-b564-d295c34b87f9', 'c0b64355-369f-3a35-afda-0bd52e6bc3bd', 'e485f807-aca9-3283-972d-88e104e167cf', 0, '성진', '인물', '연화봉의 젊은 승려.', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', '60c7949d-4fc8-3e11-a516-56b1d70a0fb7'),
 ('449de62d-7e0f-3058-8256-7e0bb780b182', '67fd464b-ab1b-30fa-9c13-44f0228c2d51', 'de0c7cbf-7198-373a-815c-9f162117c510', 1, '육관대사', '인물', '성진의 스승, 연화봉의 고승.', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', 'dd3448be-0a28-3dee-a9fa-509f12307738'),
 ('5f42ef44-34bb-3958-99ff-2743db12876a', 'a48254b4-4963-3409-9a37-af3a4776bb3c', '81f5cff6-7868-3530-8b9d-b6fe91e0540d', 2, '팔선녀', '인물', '위부인을 모시는 여덟 선녀.', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', 'c9fdb222-c1d5-35c4-84a2-a8affc486bb3'),
@@ -502,9 +515,12 @@ INSERT INTO setting_version (id, setting_document_id, content_version_id, revisi
 ('fb7fc9cf-7dde-307b-8cee-3a1188c05610', 'ccf015cb-3b3d-3790-9c7c-4f02d73eca36', 'a0c40c93-c5ac-30c3-ac8f-62e1c44bb731', 4, '주소가 지워진 편지', '상태', '봉투에 ‘집’ 한 단어만 적힌 편지.', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', 'b294a5b4-e102-3dac-afee-9527114d28b7'),
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', '43b3f9f8-83f0-30d9-a22a-ceab56975759', '02ce1ee6-d5ec-3929-a250-3615709856ac', 5, '수취인 불명의 편지', '지식', '', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', 'b2770632-31f8-39be-8c16-b171fc08e3bf'),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', '06709705-3b4e-3744-8c7a-79afb495e14f', '76c90e09-9a95-3f4d-a3ad-ccb369bd5639', 6, '7구역의 소녀', '지식', '', 'Repository demonstration fixture; not verified author provenance', '2026-11-01T00:00:00Z', 'active', '3a300846-fdd0-3f63-9ff6-faecb638ed15')
+) AS sample(id, setting_document_id, content_version_id, revision_no, name, category_id, content, evidence, created_at, lifecycle, visibility_history_id)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO setting_reading_detail (setting_version_id, source_key, wiki_category, color, image, event_episode, event_line, source_basis_episode) VALUES
+INSERT INTO setting_reading_detail (setting_version_id, source_key, wiki_category, color, image, event_episode, event_line, source_basis_episode)
+SELECT * FROM (VALUES
 ('6290b663-70cb-3931-b564-d295c34b87f9', 'char:성진', 'char', '#B48A5A', NULL, NULL, NULL, NULL),
 ('449de62d-7e0f-3058-8256-7e0bb780b182', 'char:육관대사', 'char', '#7C8A9E', NULL, NULL, NULL, NULL),
 ('5f42ef44-34bb-3958-99ff-2743db12876a', 'char:팔선녀', 'char', '#C98F8A', NULL, NULL, NULL, NULL),
@@ -625,9 +641,12 @@ INSERT INTO setting_reading_detail (setting_version_id, source_key, wiki_categor
 ('fb7fc9cf-7dde-307b-8cee-3a1188c05610', 'item:주소가 지워진 편지', 'item', '#7C8A9E', NULL, NULL, NULL, 1),
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', 'event:수취인 불명의 편지', 'event', '#7C8A9E', NULL, 1, 'm', 1),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', 'event:7구역의 소녀', 'event', '#7C8A9E', NULL, 2, 'm', 1)
+) AS sample(setting_version_id, source_key, wiki_category, color, image, event_episode, event_line, source_basis_episode)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id) DO NOTHING;
 
-INSERT INTO setting_reading_property (setting_version_id, position, episode, name, value, public_from_episode) VALUES
+INSERT INTO setting_reading_property (setting_version_id, position, episode, name, value, public_from_episode)
+SELECT * FROM (VALUES
 ('6290b663-70cb-3931-b564-d295c34b87f9', 0, 0, '설명', '연화봉의 젊은 승려', 1),
 ('6290b663-70cb-3931-b564-d295c34b87f9', 1, 0, '나이', '20', 1),
 ('6290b663-70cb-3931-b564-d295c34b87f9', 2, 0, '성별', '남', NULL),
@@ -897,9 +916,12 @@ INSERT INTO setting_reading_property (setting_version_id, position, episode, nam
 ('3a802459-24ed-342f-b6b5-e6384e3cb393', 1, 0, '설정검사', '사용', NULL),
 ('1c9856e4-48b0-33dc-8da0-aba13e648be4', 0, 0, '첫 등장', '1화', 1),
 ('fb7fc9cf-7dde-307b-8cee-3a1188c05610', 0, 0, '첫 등장', '1화', 1)
+) AS sample(setting_version_id, position, episode, name, value, public_from_episode)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, position) DO NOTHING;
 
-INSERT INTO setting_reading_participant (setting_version_id, position, name) VALUES
+INSERT INTO setting_reading_participant (setting_version_id, position, name)
+SELECT * FROM (VALUES
 ('407af758-5338-3290-a409-6b9fba2f3c08', 0, '성진'),
 ('407af758-5338-3290-a409-6b9fba2f3c08', 1, '육관대사'),
 ('ace02c44-2c1e-3eec-81e6-15901358a6e5', 0, '성진'),
@@ -952,9 +974,12 @@ INSERT INTO setting_reading_participant (setting_version_id, position, name) VAL
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', 0, '도윤'),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', 0, '도윤'),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', 1, '하람')
+) AS sample(setting_version_id, position, name)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, position) DO NOTHING;
 
-INSERT INTO setting_reading_link (setting_version_id, position, target_logical_id, kind) VALUES
+INSERT INTO setting_reading_link (setting_version_id, position, target_logical_id, kind)
+SELECT * FROM (VALUES
 ('ace02c44-2c1e-3eec-81e6-15901358a6e5', 0, 'dbd633a9-7669-3ec5-8ba6-3011ae7fd3ad', '계기'),
 ('644dca16-2444-3271-9c07-018b00807c3a', 0, 'dbd633a9-7669-3ec5-8ba6-3011ae7fd3ad', '복선'),
 ('383b303f-2ef7-339f-87f9-112016fd7f8e', 0, 'af07ea50-013a-3a7f-b220-93c02d32f7f3', '계기'),
@@ -964,9 +989,12 @@ INSERT INTO setting_reading_link (setting_version_id, position, target_logical_i
 ('4bba31bb-a120-36fa-8954-ef4247dfc563', 0, 'a0586d81-072a-3167-ae66-aefb676cd0a2', '계기'),
 ('2b78da7d-e94a-3641-96e7-63665103e28d', 0, 'a0586d81-072a-3167-ae66-aefb676cd0a2', '복선'),
 ('4dc3b08c-0840-3904-ad0b-5491edd52abc', 0, 'a2593673-a63d-354a-b987-a14fe670ff5b', '계기')
+) AS sample(setting_version_id, position, target_logical_id, kind)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, position) DO NOTHING;
 
-INSERT INTO setting_tag (id, owner_id, name) VALUES
+INSERT INTO setting_tag (id, owner_id, name)
+SELECT * FROM (VALUES
 ('d33a36b6-5c8e-3862-9ad2-ca287e55889c', 'b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44', '규칙'),
 ('fc7fa5f0-fef5-3eb6-88c4-3a5fd615a0e2', 'b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44', '#1화'),
 ('25d634dd-9988-33c0-b26b-67b2726f55c5', 'b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44', '#2화'),
@@ -1003,9 +1031,12 @@ INSERT INTO setting_tag (id, owner_id, name) VALUES
 ('905a0bd8-a6d1-3a05-9c0f-3328f16ee97f', '991e8ea4-bda8-389d-83e8-679041ea3f79', '규칙'),
 ('236dad75-5231-3907-9599-1fa291cd0110', '991e8ea4-bda8-389d-83e8-679041ea3f79', '#1화'),
 ('02094a4e-d87a-3c12-b829-eda29f4797ee', '991e8ea4-bda8-389d-83e8-679041ea3f79', '#2화')
+) AS sample(id, owner_id, name)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO setting_version_tag (setting_version_id, setting_tag_id, position) VALUES
+INSERT INTO setting_version_tag (setting_version_id, setting_tag_id, position)
+SELECT * FROM (VALUES
 ('e7ff95de-2930-359d-975d-9d3db02a1be6', 'd33a36b6-5c8e-3862-9ad2-ca287e55889c', 0),
 ('1be4a97a-f8b9-303f-a80a-937164b81af7', 'd33a36b6-5c8e-3862-9ad2-ca287e55889c', 0),
 ('77f4c2f3-0097-3ded-947e-00bd1b6c3759', 'd33a36b6-5c8e-3862-9ad2-ca287e55889c', 0),
@@ -1055,9 +1086,12 @@ INSERT INTO setting_version_tag (setting_version_id, setting_tag_id, position) V
 ('3a802459-24ed-342f-b6b5-e6384e3cb393', '905a0bd8-a6d1-3a05-9c0f-3328f16ee97f', 0),
 ('2b46db51-78c4-3905-8e27-ceb2b1af234c', '236dad75-5231-3907-9599-1fa291cd0110', 0),
 ('ed81be13-a155-3bff-bcb2-4567f2c5fcfb', '02094a4e-d87a-3c12-b829-eda29f4797ee', 0)
+) AS sample(setting_version_id, setting_tag_id, position)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_version_id, setting_tag_id) DO NOTHING;
 
-INSERT INTO setting_document_tag (setting_document_id, setting_tag_id) VALUES
+INSERT INTO setting_document_tag (setting_document_id, setting_tag_id)
+SELECT * FROM (VALUES
 ('3a49e0b2-419e-3e0e-a2db-088255273fc7', 'd33a36b6-5c8e-3862-9ad2-ca287e55889c'),
 ('c11321ac-5dd9-3ad2-9f82-648f07b0b2b8', 'd33a36b6-5c8e-3862-9ad2-ca287e55889c'),
 ('c607f1dc-8c19-3ffa-8537-4785cf901176', 'd33a36b6-5c8e-3862-9ad2-ca287e55889c'),
@@ -1107,4 +1141,6 @@ INSERT INTO setting_document_tag (setting_document_id, setting_tag_id) VALUES
 ('0a5a2bad-04f3-344e-90ac-2838e850b3ad', '905a0bd8-a6d1-3a05-9c0f-3328f16ee97f'),
 ('43b3f9f8-83f0-30d9-a22a-ceab56975759', '236dad75-5231-3907-9599-1fa291cd0110'),
 ('06709705-3b4e-3744-8c7a-79afb495e14f', '02094a4e-d87a-3c12-b829-eda29f4797ee')
+) AS sample(setting_document_id, setting_tag_id)
+WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)
 ON CONFLICT (setting_document_id, setting_tag_id) DO NOTHING;

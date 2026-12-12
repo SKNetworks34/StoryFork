@@ -4,7 +4,7 @@ import jakarta.persistence.*
 import java.time.Instant
 
 @Entity
-@Table(name = "setting_visibility_history")
+@Table(name = "setting_visibility_history", schema = "worldlegacy")
 class SettingVisibilityHistoryEntity(
     @field:Id @field:Column(name = "id")
     var id: String = "",

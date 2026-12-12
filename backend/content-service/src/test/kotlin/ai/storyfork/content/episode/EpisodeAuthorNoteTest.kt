@@ -34,6 +34,7 @@ class EpisodeAuthorNoteTest {
     @Mock lateinit var checkpointEpisodes: CheckpointEpisodeRepository
     @Mock lateinit var checkpointSettings: CheckpointSettingRepository
     @Mock lateinit var em: EntityManager
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @InjectMocks lateinit var service: EpisodeVersionService
 
     private fun response(note: String, revision: Int = 1) = EpisodeResponse(1,DraftResponse("제목","본문",revision,note),emptyList(),null,false,null)
@@ -75,7 +76,7 @@ class EpisodeAuthorNoteTest {
         `when`(publication.nextEpisodeNumber("w")).thenReturn(2)
         `when`(world.historyForContext("w")).thenReturn(ai.storyfork.content.world.service.dto.SettingListResponse(emptyList()))
         val mapper=tools.jackson.databind.json.JsonMapper.builder().build()
-        val context=ai.storyfork.content.context.service.ContextService(access,world,publication,episodes,drafts,mapper)
+        val context=ai.storyfork.content.context.service.ContextService(access,world,publication,episodes,drafts,mapper,ai.storyfork.content.fixture.immediateTransactions())
         val result=context.read("w","owner",ai.storyfork.content.context.service.dto.ContextRequest(1,"",""))
         val json=mapper.writeValueAsString(result)
         assertTrue(json.contains("본문"))

@@ -158,6 +158,29 @@ docker compose down
 docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "$1"' _ storyfork_core
 ```
 
+### P3-3 옛 설정집 이관 후 DB 재적재(로컬·시연)
+
+Content V3·V6·V7·V15·V16·첨부 V1 체크섬이 바뀌고 Content V26이 삭제됐다. 옛 설정집 표는 `worldlegacy` 스키마·`world_legacy_schema_history`로 옮겼다. **기존 개발·시연 DB는 다시 적재한다(데이터 폐기 승인).**
+
+대상 볼륨(로컬 Compose 프로젝트 `storyfork-local` 기준):
+
+- `storyfork-local_core-postgres`(앱 PostgreSQL; DB `storyfork_content` 포함)
+
+절차:
+
+```bash
+# 1) 스택 중지(볼륨 유지 시 down만, 데이터까지 지울 때 -v)
+docker compose --env-file .env down
+
+# 2) Content DB가 든 postgres 볼륨 삭제(로컬 프로젝트 이름에 맞게)
+docker volume rm storyfork-local_core-postgres
+
+# 3) 다시 기동 — Flyway가 content_schema_history·worldstudio·worldlegacy·첨부 이력을 빈 DB에 적용
+docker compose --env-file .env up -d --build --wait
+```
+
+시연/공유 RDS는 담당자가 백업·중단 시간을 확인한 뒤 동일하게 `storyfork_content`를 비우고 Content·World를 재기동한다. Auth(`storyfork_core`)·Operations는 이 이관만으로 재적재하지 않는다.
+
 ### 환경 변수
 
 | 변수 | 기본값 | 소비 경계 |

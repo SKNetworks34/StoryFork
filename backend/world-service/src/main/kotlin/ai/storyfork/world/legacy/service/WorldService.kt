@@ -98,7 +98,16 @@ class WorldService(
 
     fun hasSettings(worldId: String): Boolean = documents.existsByWorldId(worldId)
 
-    fun storageItems(owner: String): List<StorageItem> = documents.storageItems(owner)
+    fun referencesEpisode(episodeId: String): Boolean = ranges.countByEpisodeId(episodeId) > 0
+
+    fun storageItems(owner: String, worldIds: Collection<String> = emptyList()): List<StorageItem> =
+        if (worldIds.isEmpty()) emptyList() else documents.storageItems(owner, worldIds)
+
+    /** 작품 생성 보상: 문서가 없는 빈 세계관만 지운다. */
+    fun deleteIfOrphan(id: String) {
+        if (documents.existsByWorldId(id)) return
+        worlds.findById(id).ifPresent { worlds.delete(it) }
+    }
 
     fun read(ctx: LegacyWorldContext): WorldResponse = view(load(ctx))
 
@@ -112,7 +121,7 @@ class WorldService(
 
     fun followingSettings(ctx: LegacyWorldContext): List<Pair<SettingPayload, ai.storyfork.world.legacy.service.dto.ReadingDocumentResponse>> {
         val l = load(ctx)
-        if (l.state.mode != "following" || ctx.sourceEpisode == null) return emptyList()
+        if (l.state.mode != "following" || ctx.sourceEpisode == null || ctx.sourceDeleted) return emptyList()
         val shown = effective(l).associateBy { it.id }.values.filter { it.visibility == "public" }
         val world = ctx.sourceWorldId!!
         val ids = shown.map { it.id }.toSet()
@@ -127,7 +136,9 @@ class WorldService(
 
     fun history(ctx: LegacyWorldContext): SettingListResponse {
         val loaded = load(ctx)
-        if (loaded.state.mode == "following" && ctx.sourceWorldId == null) return SettingListResponse(emptyList())
+        if (loaded.state.mode == "following" && (ctx.sourceWorldId == null || ctx.sourceDeleted)) {
+            return SettingListResponse(emptyList())
+        }
         return SettingListResponse(effective(loaded).map { it.toPayload() })
     }
 
@@ -191,8 +202,9 @@ class WorldService(
     fun snapshot(ctx: LegacyWorldContext, number: Int): WorldSnapshotResult {
         val l = load(ctx)
         val world = if (l.state.mode == "following") ctx.sourceWorldId!! else ownedWorld(l)
+        // work_world_history는 Content 표라 id는 Content가 채운다.
         return WorldSnapshotResult(
-            world, contentKey("work-world", ctx.workId, "current"),
+            world, "",
             selectSettings(effective(l), number).map { it.toPayload() },
         )
     }
@@ -211,7 +223,7 @@ class WorldService(
     }
 
     private fun readingDocuments(l: Loaded, episode: Int, public: Boolean) =
-        if (l.state.mode == "following" && l.ctx.sourceWorldId == null) emptyList()
+        if (l.state.mode == "following" && (l.ctx.sourceWorldId == null || l.ctx.sourceDeleted)) emptyList()
         else {
             val selected = selectSettings(effective(l), episode, public)
             val world = if (l.state.mode == "following") l.ctx.sourceWorldId!! else ownedWorld(l)

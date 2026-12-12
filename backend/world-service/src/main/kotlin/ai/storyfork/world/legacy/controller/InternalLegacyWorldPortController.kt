@@ -19,6 +19,7 @@ import ai.storyfork.world.legacy.service.dto.WorldResponse
 import ai.storyfork.world.legacy.service.dto.WorldSnapshotResult
 import ai.storyfork.world.storage.dto.StorageItem
 import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -127,8 +128,20 @@ class InternalLegacyWorldPortController(
     @GetMapping("/worlds/{worldId}/has-settings")
     fun hasSettings(@PathVariable worldId: String): ExistsBody = ExistsBody(worlds.hasSettings(worldId))
 
+    @GetMapping("/episodes/{episodeId}/visibility-references")
+    fun referencesEpisode(@PathVariable episodeId: String): ExistsBody =
+        ExistsBody(worlds.referencesEpisode(episodeId))
+
     @GetMapping("/legacy-storage-items")
-    fun storageItems(@RequestParam owner: String): List<StorageItem> = worlds.storageItems(owner)
+    fun storageItems(
+        @RequestParam owner: String,
+        @RequestParam(required = false, defaultValue = "") worldIds: String,
+    ): List<StorageItem> =
+        worlds.storageItems(owner, worldIds.split(',').map { it.trim() }.filter { it.isNotEmpty() })
+
+    @DeleteMapping("/works/{id}/world")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun deleteIfOrphan(@PathVariable id: String) = worlds.deleteIfOrphan(id)
 
     data class EnsureResponse(val id: String, val revision: Int)
     data class ExistsBody(val exists: Boolean)

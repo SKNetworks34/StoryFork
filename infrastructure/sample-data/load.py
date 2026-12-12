@@ -135,9 +135,9 @@ def render_sql(service, root=None):
     )
     if service == 'world':
         header = (
-            '-- P3-3: 옛 설정집 샘플(Content V16에서 이관). world_legacy_schema_history V4.\n'
+            '-- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy / world_legacy_schema_history V4.\n'
             '-- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.\n'
-            '-- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).'
+            '-- Content public.work 행이 있을 때만 넣는다(고아 세계관 방지). ON CONFLICT DO NOTHING.'
         )
     output = [header]
     for table, columns in tables.items():
@@ -145,7 +145,16 @@ def render_sql(service, root=None):
             continue
         values = ',\n'.join('(' + ', '.join(sql_literal(row[c]) for c in columns) + ')' for row in rows[table])
         keys = ', '.join(KEYS.get(table, ['id']))
-        output.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
+        if service == 'world':
+            cols = ', '.join(columns)
+            output.append(
+                f'INSERT INTO {table} ({cols})\n'
+                f'SELECT * FROM (VALUES\n{values}\n) AS sample({cols})\n'
+                f'WHERE EXISTS (SELECT 1 FROM public.work LIMIT 1)\n'
+                f'ON CONFLICT ({keys}) DO NOTHING;'
+            )
+        else:
+            output.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
     return '\n\n'.join(output) + '\n'
 
 

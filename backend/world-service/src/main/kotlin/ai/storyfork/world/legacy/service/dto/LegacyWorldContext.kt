@@ -20,6 +20,8 @@ data class LegacyWorldContext(
     /** 이 작품 회차 번호 → episode id. 설정 저장 때 range에 쓴다. */
     val episodeIds: Map<Int, String> = emptyMap(),
     val readerEpisodeOk: Boolean = true,
+    /** 따라가는 Fork의 원작이 소프트 삭제됐으면 true. Content가 채운다. */
+    val sourceDeleted: Boolean = false,
 )
 
 data class EpisodeBound(val workId: String, val sequence: Int)

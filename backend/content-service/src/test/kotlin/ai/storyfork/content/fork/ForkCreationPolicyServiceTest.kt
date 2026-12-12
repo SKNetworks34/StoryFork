@@ -45,6 +45,7 @@ class ForkCreationPolicyServiceTest {
     @Mock lateinit var changes: ForkSourceChangeRepository
     @Mock lateinit var decisions: ForkChangeDecisionRepository
     @Mock lateinit var applications: ForkChangeApplicationRepository
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @InjectMocks lateinit var service: ForkService
 
     // Fork는 세계관이 연결된 원작에서만 만든다(FORK_WORLD_REQUIRED). 아래 시나리오의 원작은 연결돼 있고, 연결 없는 원작은 전용 테스트가 다룬다.
@@ -145,6 +146,10 @@ class ForkCreationPolicyServiceTest {
         `when`(world.historyForContext("original")).thenReturn(ai.storyfork.content.world.service.dto.SettingListResponse(emptyList()))
         `when`(workWorlds.saveAndFlush(org.mockito.ArgumentMatchers.any(ai.storyfork.content.work.entity.WorkWorldHistoryEntity::class.java) ?: ai.storyfork.content.work.entity.WorkWorldHistoryEntity())).thenAnswer {it.arguments[0]}
         `when`(episodes.saveAndFlush(org.mockito.ArgumentMatchers.any(ai.storyfork.content.episode.entity.EpisodeEntity::class.java) ?: ai.storyfork.content.episode.entity.EpisodeEntity())).thenAnswer {it.arguments[0]}
+        `when`(versions.saveAndFlush(org.mockito.ArgumentMatchers.any())).thenAnswer {it.arguments[0]}
+        `when`(drafts.saveAndFlush(org.mockito.ArgumentMatchers.any())).thenAnswer {it.arguments[0]}
+        `when`(workService.read(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString())).thenReturn(
+            ai.storyfork.content.work.service.dto.WorkResponse("fork","분기","","private",false,false,null,emptyList(),null))
         service.create("original","reader",ForkRequest(1,"분기"))
         val version=mockingDetails(versions).invocations.single {it.method.name=="saveAndFlush"}.getArgument<ai.storyfork.content.episode_version.entity.EpisodeVersionEntity>(0)
         assertEquals("원작 후기",version.authorNote)
@@ -162,6 +167,7 @@ class ForkCreationPolicyServiceTest {
 
     @Test fun `the Fork owner can still reject a change from a deleted original`() {
         `when`(access.own("fork","reader")).thenReturn(fork("fork",deleted=false,sourceDeleted=true))
+        `when`(publication.publishedEpisodes("fork")).thenReturn(PublishedEpisodeListResponse(emptyList()))
         `when`(world.read("fork","reader")).thenThrow(ContentFailure(418,"검사 통과"))
         assertEquals(418,assertThrows(ContentFailure::class.java) {service.decideChange("fork","reader",ChangeRequest(0,"c","reject"))}.status)
     }

@@ -97,9 +97,10 @@ class SerialManuscriptLockTest {
     @Suppress("UNCHECKED_CAST")
     private val imageProviders = mock(ObjectProvider::class.java) as ObjectProvider<ContentImageRepository>
     private val episodeService = EpisodeService(access, works, episodes, drafts, current, versions, imageProviders, mock(EntityManager::class.java),
-        mock(ForkRepository::class.java), mock(CheckpointEpisodeRepository::class.java), events)
+        mock(ForkRepository::class.java), mock(CheckpointEpisodeRepository::class.java), events,
+        mock(ai.storyfork.content.worldclient.LegacyWorldClient::class.java), ai.storyfork.content.fixture.immediateTransactions())
     private val episodeVersions = EpisodeVersionService(access, episodeMock, versionPublication, world, versionEpisodes, drafts, versions,
-        mock(CheckpointRepository::class.java), mock(CheckpointEpisodeRepository::class.java), mock(CheckpointSettingRepository::class.java), mock(EntityManager::class.java))
+        mock(CheckpointRepository::class.java), mock(CheckpointEpisodeRepository::class.java), mock(CheckpointSettingRepository::class.java), mock(EntityManager::class.java), ai.storyfork.content.fixture.immediateTransactions())
     private val publication = PublicationService(access, episodeMock, episodes, current, versions, events, visibilityRepo, rights, drafts, works,
         mock(ForkPolicyHistoryRepository::class.java), mock(ForkPolicyEpisodeRepository::class.java), mock(WorkInterestService::class.java),
         mock(ai.storyfork.content.preprocessing.service.PreprocessingService::class.java), mock(EntityManager::class.java))
