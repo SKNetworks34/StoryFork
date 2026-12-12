@@ -19,12 +19,22 @@ class AuthExceptionHandlerTest {
             AuthException.Reason.CONFLICT to 409,
             AuthException.Reason.UNAVAILABLE to 503,
         )
-        assertEquals(AuthException.Reason.entries.toSet() - AuthException.Reason.RESTRICTED, expected.keys)
+        assertEquals(AuthException.Reason.entries.toSet() - setOf(AuthException.Reason.RESTRICTED, AuthException.Reason.API_KEY_LIMIT), expected.keys)
         for ((reason, status) in expected) {
             val response = MockHttpServletResponse()
             assertNull(AuthExceptionHandler().handle(AuthException(reason), response), reason.name)
             assertEquals(status, response.status, reason.name)
         }
+    }
+
+    @Test
+    fun `api key limit is a 409 problem body carrying API_KEY_LIMIT`() {
+        val response = MockHttpServletResponse()
+        val entity = requireNotNull(AuthExceptionHandler().handle(AuthException(AuthException.Reason.API_KEY_LIMIT), response))
+        assertEquals(409, entity.statusCode.value())
+        assertEquals(MediaType.APPLICATION_PROBLEM_JSON, entity.headers.contentType)
+        assertEquals("API_KEY_LIMIT", entity.body?.properties?.get("code"))
+        assertFalse(response.isCommitted)
     }
 
     @Test

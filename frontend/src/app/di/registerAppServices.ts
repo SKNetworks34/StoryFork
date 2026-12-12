@@ -53,6 +53,7 @@ import { EpisodeCommentUseCase } from '../../domain/usecases/EpisodeCommentUseCa
 import { EditSuggestionUseCase } from '../../domain/usecases/EditSuggestionUseCase'
 import { FeedbackReportUseCase } from '../../domain/usecases/FeedbackReportUseCase'
 import { HttpCreditLedgerRepository } from '../../data/api/HttpCreditLedgerRepository'
+import { HttpApiKeyRepository } from '../../data/api/HttpApiKeyRepository'
 import { HttpCreditPurchaseRepository } from '../../data/api/HttpCreditPurchaseRepository'
 import { HttpWithdrawalRepository } from '../../data/api/HttpWithdrawalRepository'
 import { HttpNotificationRepository } from '../../data/api/HttpNotificationRepository'
@@ -94,6 +95,7 @@ import { AdminUseCase } from '../../domain/usecases/AdminUseCase'
 import { AccountUseCase } from '../../domain/usecases/AccountUseCase'
 import { ChatUseCase } from '../../domain/usecases/ChatUseCase'
 import { CreditLedgerUseCase } from '../../domain/usecases/CreditLedgerUseCase'
+import { ApiKeyUseCase } from '../../domain/usecases/ApiKeyUseCase'
 import { CreditPurchaseUseCase } from '../../domain/usecases/CreditPurchaseUseCase'
 import { WithdrawalUseCase } from '../../domain/usecases/WithdrawalUseCase'
 import { CreditUseCase } from '../../domain/usecases/CreditUseCase'
@@ -215,6 +217,8 @@ export function registerAppServices(container: AppContainer) {
     creditPurchaseUseCase: asFunction(({ creditPurchaseRepository }) => new CreditPurchaseUseCase(creditPurchaseRepository)).singleton(),
     withdrawalRepository: asFunction(() => new HttpWithdrawalRepository()).singleton(),
     withdrawalUseCase: asFunction(({ withdrawalRepository }) => new WithdrawalUseCase(withdrawalRepository)).singleton(),
+    apiKeyRepository: asFunction(() => new HttpApiKeyRepository()).singleton(),
+    apiKeyUseCase: asFunction(({ apiKeyRepository }) => new ApiKeyUseCase(apiKeyRepository)).singleton(),
     readingUseCase: asFunction(({ workRepository, readingRepository, readingRecordRepository, workSearchRepository, workLikeRepository, genreRepository }) => new ReadingUseCase(workRepository, readingRepository, readingRecordRepository, workSearchRepository, workLikeRepository, genreRepository)).singleton(),
     feedbackUseCase: asFunction(({ workRepository, feedbackRepository, adminRepository, feedbackReportUseCase }) => new FeedbackUseCase(workRepository, feedbackRepository, adminRepository, feedbackReportUseCase)).singleton(),
     forkUseCase: asFunction(({ workRepository }) => new ForkUseCase(workRepository)).singleton(),

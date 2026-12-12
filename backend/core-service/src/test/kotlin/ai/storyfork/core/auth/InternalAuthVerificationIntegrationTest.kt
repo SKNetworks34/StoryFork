@@ -5,7 +5,10 @@ import ai.storyfork.core.auth.config.InternalAuthSecurityConfig
 import ai.storyfork.core.auth.controller.AuthVerificationController
 import ai.storyfork.core.auth.controller.MemberAdminController
 import ai.storyfork.core.auth.controller.MemberNicknameController
+import ai.storyfork.core.auth.entity.AuthApiKey
 import ai.storyfork.core.auth.entity.AuthMember
+import ai.storyfork.core.auth.helper.AuthTokenHelper
+import ai.storyfork.core.auth.repository.ApiKeyRepository
 import ai.storyfork.core.auth.repository.MemberRepository
 import ai.storyfork.core.auth.repository.WithdrawalRepository
 import ai.storyfork.core.auth.service.AuthVerificationService
@@ -37,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper
     "CONTENT_CORE_AUTH_TOKEN=ci-content-core-auth-only-0123456789abcdef",
     "OPERATIONS_SERVICE_TOKEN=ci-operations-service-only-0123456789abcdef",
 ])
-@Import(AuthSecurityConfig::class,InternalAuthSecurityConfig::class,AuthVerificationService::class,MemberAdminService::class,
+@Import(AuthSecurityConfig::class,InternalAuthSecurityConfig::class,AuthVerificationService::class,AuthTokenHelper::class,MemberAdminService::class,
     MemberNicknameService::class,InternalAuthVerificationIntegrationTest.Security::class)
 class InternalAuthVerificationIntegrationTest {
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
@@ -46,9 +49,11 @@ class InternalAuthVerificationIntegrationTest {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var encoder: JwtEncoder
+    @Autowired lateinit var tokens: AuthTokenHelper
     private val credential="ci-content-core-auth-only-0123456789abcdef"
     @MockitoBean lateinit var members: MemberRepository
     @MockitoBean lateinit var withdrawals: WithdrawalRepository
+    @MockitoBean lateinit var apiKeys: ApiKeyRepository
     private val operations="ci-operations-service-only-0123456789abcdef"
     private val member=UUID.fromString("12345678-1234-4234-8234-123456789abc")
     private val admin=UUID.fromString("5f0c2c7e-8a51-4d6b-9a39-1f4f2b6d0a01")
@@ -79,9 +84,10 @@ class InternalAuthVerificationIntegrationTest {
             .header("X-Content-Service-Token",credential).header("Authorization",bearer()))
             .andExpect(status().isOk()).andReturn().response
         val body=JsonMapper.builder().build().readTree(response.contentAsString)
-        assertEquals(2,body.size())
+        assertEquals(3,body.size())
         assertEquals(member.toString(),body.path("memberId").asText())
         assertEquals(false,body.path("operator").asBoolean())
+        assertEquals("session",body.path("credential").asText())
         for(token in listOf(null,"Bearer invalid",bearer(expired=true),bearer("not-a-uuid"),bearer(UUID.randomUUID().toString()))) {
             val request=post("/internal/v1/auth/verify").header("X-Content-Service-Token",credential)
             if(token!=null) request.header("Authorization",token)
@@ -89,11 +95,31 @@ class InternalAuthVerificationIntegrationTest {
         }
     }
 
+    @Test fun `sfk API key verifies through the controller without JWT resource-server parsing`() {
+        val raw="sfk_"+"A".repeat(43)
+        val key=AuthApiKey(UUID.randomUUID(),member,"mcp",raw.take(8),tokens.hash(raw),Instant.now())
+        `when`(apiKeys.findBySecretHashAndRevokedAtIsNull(tokens.hash(raw))).thenReturn(key)
+        val response=mvc.perform(post("/internal/v1/auth/verify")
+            .header("X-Content-Service-Token",credential).header("Authorization","Bearer $raw"))
+            .andExpect(status().isOk()).andReturn().response
+        val body=JsonMapper.builder().build().readTree(response.contentAsString)
+        assertEquals(3,body.size())
+        assertEquals(member.toString(),body.path("memberId").asText())
+        assertEquals(false,body.path("operator").asBoolean())
+        assertEquals("api-key",body.path("credential").asText())
+
+        `when`(apiKeys.findBySecretHashAndRevokedAtIsNull(tokens.hash(raw))).thenReturn(null)
+        mvc.perform(post("/internal/v1/auth/verify")
+            .header("X-Content-Service-Token",credential).header("Authorization","Bearer $raw"))
+            .andExpect(status().isUnauthorized())
+    }
+
     @Test fun `internal allowlist is narrow and public mutation CSRF remains required`() {
-        for(request in listOf(get("/internal/v1/auth/verify"),post("/internal/v1/unknown"))) {
-            mvc.perform(request.header("X-Content-Service-Token",credential).header("Authorization",bearer()))
-                .andExpect(status().isForbidden())
-        }
+        // verify는 JWT·sfk_ 공용이라 Bearer를 해석하지 않으므로 GET은 익명 denyAll → 401이다.
+        mvc.perform(get("/internal/v1/auth/verify").header("X-Content-Service-Token",credential).header("Authorization",bearer()))
+            .andExpect(status().isUnauthorized())
+        mvc.perform(post("/internal/v1/unknown").header("X-Content-Service-Token",credential).header("Authorization",bearer()))
+            .andExpect(status().isForbidden())
         mvc.perform(post("/api/v1/auth/signup").header("Authorization",bearer()).contentType("application/json")
             .content("{}" )).andExpect(status().isForbidden())
         mvc.perform(get("/api/v1/works").header("Authorization",bearer())).andExpect(status().isForbidden())

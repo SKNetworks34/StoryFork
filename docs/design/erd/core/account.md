@@ -132,6 +132,7 @@ Core가 회원·인증·세션·탈퇴 요청/진행을 소유합니다. 작품 
 | 중심 후보 | [`ACCOUNT_CHALLENGE`](../tables.md#account-challenge) | MVP 이후 | Core |
 | 중심 후보 | [`ACCOUNT_WITHDRAWAL`](../tables.md#account-withdrawal) | MVP 이후 | Core |
 | 중심 후보 | [`ACCOUNT_WITHDRAWAL_ITEM`](../tables.md#account-withdrawal-item) | MVP 이후 | Core |
+| 물리(`auth`) | `api_key` | MVP (#11) | Core — MCP Bearer `sfk_…`. `prefix`(표시)·`secret_hash`(SHA-256 hex, UNIQUE)·`revoked_at`. 원문 미저장. 활성 키 회원당 5개 |
 | 다른 영역 참조 | [`WORLD`](../tables.md#world) | MVP | 콘텐츠 |
 | 다른 영역 참조 | [`WORK`](../tables.md#work) | MVP | 콘텐츠 |
 | 다른 영역 참조 | [`FORK`](../tables.md#fork) | MVP | 콘텐츠 |
