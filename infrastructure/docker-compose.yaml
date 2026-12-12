@@ -173,8 +173,6 @@ services:
       SERIAL_SUMMARY_CREDIT_LIMIT: ${SERIAL_SUMMARY_CREDIT_LIMIT:-5}
       SERIAL_EPISODE_CREDIT_LIMIT: ${SERIAL_EPISODE_CREDIT_LIMIT:-1000}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
-      # 원고 기반 최초 세계관 구축(app.manuscript-build.enabled, Spring 완화 바인딩 이름). 실모델 4화 실측 뒤 시연용으로 켠다.
-      APP_MANUSCRIPTBUILD_ENABLED: ${APP_MANUSCRIPTBUILD_ENABLED:-true}
       # 알림 사건 발행(outbox → storyfork.events). Core와 같은 rabbitmq 컨테이너·자격을 쓴다.
       CORE_RABBITMQ_HOST: ${CORE_RABBITMQ_HOST:-rabbitmq}
       CORE_RABBITMQ_PORT: ${CORE_RABBITMQ_PORT:-5672}
@@ -240,6 +238,8 @@ services:
       CORE_AUTH_READ_TIMEOUT: ${CORE_AUTH_READ_TIMEOUT:-3s}
       CONTENT_SERVICE_BASE_URL: http://content-service:8081
       AI_SERVICE_BASE_URL: http://ai-service:8000
+      # 원고 기반 최초 세계관 구축 — 원고 구축은 world-service 소유(app.manuscript-build.enabled, Spring 완화 바인딩 이름). 실모델 4화 실측 뒤 시연용으로 켠다.
+      APP_MANUSCRIPTBUILD_ENABLED: ${APP_MANUSCRIPTBUILD_ENABLED:-true}
       AI_SERVICE_CONNECT_TIMEOUT: ${AI_SERVICE_CONNECT_TIMEOUT:-1s}
       AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-12s}
       ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
