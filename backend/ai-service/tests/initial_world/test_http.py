@@ -18,7 +18,8 @@ def test_internal_extraction_returns_only_contract_output(monkeypatch, data):
     with TestClient(create_app()) as client:
         response = client.post(URL, headers=HEADERS, json=data['input'])
     assert response.status_code == 200
-    assert response.json() == data['output']
+    # 대역은 사용량을 보고하지 않으므로 서비스가 붙이는 credits는 None이다(#9).
+    assert response.json() == {**data['output'], 'credits': None}
 
 
 @pytest.mark.parametrize('token', [None, '', 'wrong', 'test-internal-token'])
