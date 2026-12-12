@@ -101,6 +101,7 @@ tasks.register('integrationTest', Test) {
     systemProperty 'junit.jupiter.execution.timeout.default', '90s'
     // outbox·원고 색인 스케줄이 브로커/AI 접속으로 테스트를 막지 않게 한다.
     systemProperty 'spring.task.scheduling.enabled', 'false'
+    systemProperty 'spring.main.allow-bean-definition-overriding', 'true'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     include integrationTestClasses

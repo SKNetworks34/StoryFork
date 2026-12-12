@@ -59,20 +59,20 @@ class ContentTestDriver(
 @TestConfiguration(proxyBeanMethods=false)
 class ContentTestConfig {
     /** CI Content 잡에 World 프로세스 없이 작품 생성·설정 조율이 되게 한다. */
-    @Bean
+    /** 운영 빈 이름과 같게 덮어쓴다(allow-bean-definition-overriding). */
+    @Bean(name = ["legacyWorldClient"])
     @org.springframework.context.annotation.Primary
     fun testLegacyWorldClient(): ai.storyfork.content.worldclient.LegacyWorldClient = FakeLegacyWorldClient()
 
-    /** HTTP 빈은 ConditionalOnMissingBean으로 건너뛴다. 개별 테스트의 @Primary·MockitoBean이 있으면 그쪽이 이긴다. */
-    @Bean
+    @Bean(name = ["worldStudioClient"])
     fun testWorldStudioClient(): ai.storyfork.content.worldclient.WorldStudioClient =
         org.mockito.Mockito.mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java)
 
-    @Bean
+    @Bean(name = ["publicWorldClient"])
     fun testPublicWorldClient(): ai.storyfork.content.worldclient.PublicWorldClient =
         org.mockito.Mockito.mock(ai.storyfork.content.worldclient.PublicWorldClient::class.java)
 
-    @Bean
+    @Bean(name = ["manuscriptBuildClient"])
     fun testManuscriptBuildClient(): ai.storyfork.content.worldclient.ManuscriptBuildClient =
         org.mockito.Mockito.mock(ai.storyfork.content.worldclient.ManuscriptBuildClient::class.java)
 
