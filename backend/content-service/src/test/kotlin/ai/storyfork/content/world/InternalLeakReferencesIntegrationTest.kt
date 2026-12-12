@@ -121,9 +121,10 @@ class InternalLeakReferencesIntegrationTest {
             val ok = internal("/internal/v1/works/$fork/leak-references")
             assertEquals(200, ok.statusCode())
             val body = json(ok)
+            fun titles(field: String) = buildList { body.path(field).forEach { add(it.asString()) } }
             assertEquals(origin, body.path("originWorkId").asString())
-            assertEquals(listOf("작가전용카드", "3화공개카드"), body.path("privateCardTitles").map { it.asString() })
-            assertEquals(emptyList<String>(), body.path("unpublishedEpisodeTitles").map { it.asString() })
+            assertEquals(listOf("작가전용카드", "3화공개카드"), titles("privateCardTitles"))
+            assertEquals(emptyList<String>(), titles("unpublishedEpisodeTitles"))
         }
     }
 }
