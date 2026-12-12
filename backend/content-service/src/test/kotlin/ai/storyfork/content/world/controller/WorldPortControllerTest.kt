@@ -7,6 +7,8 @@ import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.client.EventClient
 import ai.storyfork.content.world.client.WorkAccessClient
 import ai.storyfork.content.world.client.WorkLinkClient
+import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
+import ai.storyfork.content.preprocessing.service.PreprocessingService
 import ai.storyfork.content.world.client.dto.ContentEventRequest
 import ai.storyfork.content.world.client.dto.ContentEventResponse
 import java.util.UUID
@@ -23,7 +25,8 @@ class WorldPortControllerTest {
     private val links = mock(WorkLinkClient::class.java)
     private val access = mock(WorkAccessClient::class.java)
     private val events = mock(EventClient::class.java)
-    private val controller = WorldPortController(links, access, events)
+    private val preprocessing = mock(PreprocessingService::class.java)
+    private val controller = WorldPortController(links, access, events, preprocessing)
     private val workId = "work"
     private val world = UUID.randomUUID()
     private val owned = WorkAccessResult(workId, "owner", "제목", "", 1, "legacy", "public", false, false, null)
@@ -73,6 +76,12 @@ class WorldPortControllerTest {
     @Test fun `linkedWorkIds on WorkLinkClient delegates`() {
         `when`(links.linkedWorkIds(listOf(world))).thenReturn(mapOf(world to workId))
         assertEquals(mapOf(world to workId), controller.linkedWorkIds(listOf(world)))
+    }
+
+    @Test fun `continue update delegates to preprocessing`() {
+        val finished = ManuscriptBuildFinished(UUID.randomUUID(), 2, workId, world, UUID.randomUUID())
+        controller.continueManuscriptBuildUpdate(finished)
+        verify(preprocessing).continueUpdate(finished)
     }
 
     @Test fun `build snapshot ports and cover map delegate`() {

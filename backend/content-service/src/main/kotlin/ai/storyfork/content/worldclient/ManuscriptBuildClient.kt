@@ -1,6 +1,7 @@
 package ai.storyfork.content.worldclient
 
 import ai.storyfork.content.world.service.ManuscriptBuildInput
+import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
 import java.util.UUID
@@ -18,4 +19,30 @@ interface ManuscriptBuildClient {
     fun failQueued(id: UUID, owner: UUID, code: String)
     fun prepare(id: UUID, workId: String, owner: UUID, request: ManuscriptBuildRequest, sources: ManuscriptBuildInput)
     fun prepareUpdate(id: UUID, workId: String, owner: UUID, request: ManuscriptBuildRequest, sources: ManuscriptBuildInput)
+
+    /** 작품·세계관 구축 상태 묶음(open·반영·실패 업데이트). */
+    fun worldPrep(work: String, world: UUID): WorldPrepStatus
+    fun frozenVersions(id: String, work: String, owner: String): List<ManuscriptBuildVersion>
+    fun hasExpiredLease(id: String, work: String, owner: String): Boolean
+    fun requeueSnapshot(id: String): Boolean
+    fun requestKeyExists(work: String, key: String): Boolean
+    fun prepJobIds(statuses: Collection<String>?, page: Int, size: Int): PrepJobPage
+    fun requiresLoadReview(workWorldStudioId: UUID?, failed: List<FailedPrepJob>): Boolean
 }
+
+data class WorldPrepStatus(
+    val open: Boolean,
+    val reflectedVersions: Set<ManuscriptBuildVersion>,
+    val failedUpdateVersions: Set<ManuscriptBuildVersion>,
+)
+
+data class PrepJobPage(val ids: List<String>, val total: Long)
+
+data class FailedPrepJob(
+    val id: String,
+    val worldId: UUID?,
+    val failedReason: String?,
+    val done: Int,
+    val total: Int,
+    val failedEpisodes: List<Int>,
+)

@@ -16,13 +16,20 @@ import tools.jackson.databind.json.JsonMapper
 
 const val OPERATOR_AUTHORITY = "ROLE_OPERATOR"
 
+/** Content→World content-port가 운영자 GET 열람임을 알릴 때 쓰는 헤더. 서비스 토큰 체인에서만 신뢰한다. */
+const val OPERATOR_READING_HEADER = "X-Operator-Reading"
+
 /**
  * 처리 중 요청이 운영자의 조회(GET·HEAD)면 true다. 운영자는 소유권 없이 열람만 하고 쓰기는 소유자만 한다.
+ * 공개 API는 Bearer의 ROLE_OPERATOR, Content→World 포트는 검증된 `X-Operator-Reading`으로 전달한다.
  */
 fun operatorReading(): Boolean {
-    val method = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.method
-    return (method == "GET" || method == "HEAD") &&
-        SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true
+    val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request ?: return false
+    val method = request.method
+    if (method != "GET" && method != "HEAD") return false
+    if (SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true) return true
+    val path = request.requestURI?.removePrefix(request.contextPath.orEmpty()) ?: return false
+    return path.startsWith("/internal/v1/content-port/") && request.getHeader(OPERATOR_READING_HEADER) == "true"
 }
 
 /** 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다. Bearer 없으면 익명으로 통과(인가에서 401). */

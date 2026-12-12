@@ -23,7 +23,9 @@ services:
   ai-worker:
     image: ghcr.io/sknetworks-family-aicamp/storyfork-ai-service:main
     platform: linux/amd64
-    environment: *ai-environment
+    environment:
+      <<: *ai-environment
+      CONTENT_SERVICE_BASE_URL: http://world-service:8083
 
   # 작업 Celery 워커(회귀 평가·운영 정기 작업, ai-service와 같은 이미지·환경). 브로커는 CORE_RABBITMQ_*가 가리키는 RabbitMQ다.
   ai-jobs-worker:
@@ -74,6 +76,8 @@ services:
       CONTENT_CORE_AUTH_TOKEN: ${CONTENT_CORE_AUTH_TOKEN:?Set CONTENT_CORE_AUTH_TOKEN}
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:?Set OPERATIONS_SERVICE_TOKEN}
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
+      CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:?Set CONTENT_WORLD_SERVICE_TOKEN}
+      WORLD_SERVICE_BASE_URL: http://world-service:8083
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN}
       # 이미지 worker가 올린 결과를 Content가 읽도록 같은 저장소를 쓴다. 값은 base의 image-worker와 같은 보간이다.
       ATTACHMENT_S3_BUCKET: ${ATTACHMENT_S3_BUCKET:-storyfork-setting-attachments}
@@ -100,6 +104,12 @@ services:
     depends_on:
       content-service:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /api/v1/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r protocol status rest <&3 && test \"$$status\" = 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 45s
     environment:
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:?Set WORLD_SERVICE_TOKEN}
       CONTENT_WORLD_SERVICE_TOKEN: ${CONTENT_WORLD_SERVICE_TOKEN:?Set CONTENT_WORLD_SERVICE_TOKEN}

@@ -14,7 +14,6 @@ import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.forkWorldCopy
 import ai.storyfork.content.world.domain.legacyWorldCopy
 import ai.storyfork.content.world.domain.readerUpto
-import ai.storyfork.content.world.service.SampleWorldLinker
 import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content.world.service.dto.CreateWorldRequest
 import ai.storyfork.content.world.service.dto.InheritedWorldResponse
@@ -42,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate
 class WorkWorldService(
     private val access: WorkAccessService, private val works: WorkRepository, private val publication: PublicationService,
     private val studios: WorldStudioClient, private val publicWorlds: PublicWorldClient, private val references: ForkWorldReferenceRepository,
-    private val legacyWorlds: WorldService, private val sampleLinker: SampleWorldLinker,
+    private val legacyWorlds: WorldService,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
@@ -64,12 +63,19 @@ class WorkWorldService(
 
     private fun updateLink(workId: String, owner: String, worldId: UUID?, onlyIfUnlinked: Boolean): Boolean {
         if (worldId != null && studios.ownerSubject(worldId)?.toString() != owner) throw ContentFailure(404, "세계관을 찾을 수 없어요.")
+        val (prior, proceed) = checkNotNull(transaction.execute {
+            access.own(workId, owner)
+            val row = works.findById(workId).orElseThrow()
+            if (onlyIfUnlinked && row.worldStudioId != null) return@execute (row.worldStudioId to false)
+            row.worldStudioId to true
+        })
+        if (!proceed) return false
+        listOfNotNull(prior, worldId).distinct().sorted().forEach(studios::rememberSampleManualChoice)
         try {
             return checkNotNull(transaction.execute {
                 access.own(workId, owner)
                 val row = works.findById(workId).orElseThrow()
                 if (onlyIfUnlinked && row.worldStudioId != null) return@execute false
-                listOfNotNull(row.worldStudioId, worldId).distinct().sorted().forEach(sampleLinker::rememberManualChoice)
                 row.worldStudioId = worldId
                 works.saveAndFlush(row)
                 true
@@ -201,6 +207,9 @@ class WorkWorldService(
      */
     private fun <T> studioCall(call: () -> T): T = try {
         call()
+    } catch (error: ContentFailure) {
+        // Http 포트가 이미 상태·code·detail을 맞춘다.
+        throw error
     } catch (error: RuntimeException) {
         val answer = when (error) {
             is WorldStudioFailure -> studioErrors.failure(error)
@@ -218,6 +227,8 @@ class WorkWorldService(
     private fun discard(world: UUID, subject: UUID) {
         try {
             studios.delete(world, subject, false)
+        } catch (error: ContentFailure) {
+            if (error.status != 404) log.warn("Fork 독립에 실패한 세계관 {}을 지우지 못했어요: {}", world, error.status)
         } catch (_: WorldNotFound) {
             // 세계관을 만들기 전에 실패했다.
         } catch (error: RuntimeException) {

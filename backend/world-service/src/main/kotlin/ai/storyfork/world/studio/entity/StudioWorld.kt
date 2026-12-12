@@ -26,4 +26,9 @@ class StudioWorld(
     @Column(name="deleted_at") var deletedAt: Instant? = null,
     /** 운영자가 공개 세계관 경로에서 숨긴 세계관이다(V17). 소유자 조회·연결된 소설 위키·Fork 이어받기에는 영향이 없다. */
     @Column(nullable=false) var restricted: Boolean = false,
+    /** 마지막 제한 변경 시도 식별자(D7 CAS). 늦은 4xx 되돌림은 이 값이 같을 때만 한다. */
+    @Column(name="restriction_change_id") var restrictionChangeId: UUID? = null,
+    @Column(name="restriction_changed_at") var restrictionChangedAt: Instant? = null,
+    /** Content outbox 미저장 시 idempotency 키. 저장 성공 시 null. */
+    @Column(name="restriction_notify_key", columnDefinition="text") var restrictionNotifyKey: String? = null,
 )

@@ -269,7 +269,7 @@ jobs:
         options: --health-cmd "pg_isready -U content_test -d storyfork_test" --health-interval 3s --health-timeout 3s --health-retries 20
       postgres-password:
         # WorldStudio migration 테스트만 비밀번호 인증에서도 재실행한다. 기존 trust DB는 유지한다.
-        image: ${{ matrix.service == 'content' && 'postgres:17-alpine' || '' }}
+        image: ${{ (matrix.service == 'content' || matrix.service == 'world') && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_DB: worldstudio_password_test
           POSTGRES_USER: worldstudio_test
@@ -489,14 +489,14 @@ jobs:
         working-directory: backend/operations-service
         run: ./gradlew integrationTest --no-daemon
       - name: WorldStudio migration with PostgreSQL password authentication
-        if: ${{ matrix.service == 'content' }}
-        working-directory: backend/content-service
+        if: ${{ matrix.service == 'world' }}
+        working-directory: backend/world-service
         env:
           TEST_WORLDSTUDIO_DATABASE_URL: jdbc:postgresql://127.0.0.1:5433/worldstudio_password_test
           TEST_WORLDSTUDIO_DATABASE_USER: worldstudio_test
           TEST_WORLDSTUDIO_DATABASE_PASSWORD: worldstudio-ci-password
           TEST_WORLDSTUDIO_PASSWORD_AUTH: "true"
-        run: ./gradlew integrationTest --tests ai.storyfork.content.world.WorldStudioMigrationPostgresTest --no-daemon --rerun
+        run: ./gradlew integrationTest --tests ai.storyfork.world.WorldStudioFlywayPostgresTest --no-daemon --rerun
       - name: pytest FastAPI HTTP integration tests
         if: ${{ matrix.service == 'ai' }}
         working-directory: backend/ai-service

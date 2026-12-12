@@ -8,11 +8,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named="TEST_WORLDSTUDIO_DATABASE_URL", matches=".+")
 class InitialWorldStoragePostgresTest {
-    @Test void sequentialV1ThroughV12ThenV14ToV19PreservesExistingWorldCardAndAnalysis() throws Exception {
+    @Test void sequentialV1ThroughV12ThenV14ToV20PreservesExistingWorldCardAndAnalysis() throws Exception {
         try(var db=new WorldStudioPostgresFixture("independent")) {
             String world=id(), card=id(), analysis=id(), candidate=id(), decision=id();
-            // V13은 결번이며 V19는 샘플 자동 연결 완료 표식만 추가한다.
-            for(int version : new int[]{1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19}) {
+            // V13은 결번이며 V19는 샘플 자동 연결 완료 표식, V20은 제한 변경 이력을 추가한다.
+            for(int version : new int[]{1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20}) {
                 var flyway=org.flywaydb.core.Flyway.configure().configuration(db.studio().getConfiguration())
                     .target(Integer.toString(version)).load();
                 assertEquals(1,flyway.migrate().migrationsExecuted);
@@ -128,7 +128,7 @@ class InitialWorldStoragePostgresTest {
                 sql(c,"INSERT INTO worldstudio.world(id,owner_subject) VALUES ('"+w+"','"+id()+"'),('"+other+"','"+id()+"')");
                 sql(c,"INSERT INTO worldstudio.world_draft(world_id,name,description) VALUES ('"+w+"','홍길동전','원문 보존')");
             }
-            assertEquals(16,db.studio().migrate().migrationsExecuted);
+            assertEquals(17,db.studio().migrate().migrationsExecuted);
             db.studio().validate();
             assertEquals(0,db.studio().migrate().migrationsExecuted);
             try(var c=db.connect()) {
@@ -190,7 +190,7 @@ class InitialWorldStoragePostgresTest {
                 sql(c,"INSERT INTO worldstudio.initial_candidate(id,world_id,analysis_id,local_ref,content) VALUES ('"+candidate+"','"+w+"','"+a+"','old','"+content+"')");
                 sql(c,"INSERT INTO worldstudio.initial_decision(id,world_id,analysis_id,candidate_id,sequence,action,state,actor_id,content) VALUES ('"+decision+"','"+w+"','"+a+"','"+candidate+"',1,'approve','approved','"+id()+"','"+content+"')");
             }
-            assertEquals(14,db.studio().migrate().migrationsExecuted);
+            assertEquals(15,db.studio().migrate().migrationsExecuted);
             db.studio().validate();
             try(var c=db.connect()) {
                 assertEquals(List.of(decision),rows(c,"SELECT id FROM worldstudio.initial_decision WHERE request_key IS NULL AND request_hash IS NULL AND comment IS NULL AND sequence=1 AND state='approved'"));
@@ -211,7 +211,7 @@ class InitialWorldStoragePostgresTest {
                     sql(c,"INSERT INTO worldstudio.world(id,owner_subject,genre) VALUES ('"+id()+"','"+id()+"','"+legacy+"')");
                 sql(c,"INSERT INTO worldstudio.world(id,owner_subject) VALUES ('"+none+"','"+id()+"')");
             }
-            assertEquals(6,db.studio().migrate().migrationsExecuted); // V14와 그 뒤의 V15~V19
+            assertEquals(7,db.studio().migrate().migrationsExecuted); // V14와 그 뒤의 V15~V20
             db.studio().validate();
             assertEquals(0,db.studio().migrate().migrationsExecuted);
             try(var c=db.connect()) {

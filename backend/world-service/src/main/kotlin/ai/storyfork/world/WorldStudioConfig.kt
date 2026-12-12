@@ -3,6 +3,7 @@ package ai.storyfork.world
 import ai.storyfork.world.studio.entity.StudioWorld
 import jakarta.persistence.EntityManagerFactory
 import javax.sql.DataSource
+import org.flywaydb.core.Flyway
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -17,11 +18,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter
 import org.springframework.transaction.annotation.EnableTransactionManagement
 import org.springframework.transaction.support.TransactionTemplate
 
-/**
- * WorldStudio JPA(validate).
- * P3-2a: Flyway는 끈다(`spring.flyway.enabled=false`). Content가 아직 `world_studio_schema_history`를 migrate한다.
- * P3-2b에서 world-service가 migrate를 가져간다.
- */
+/** WorldStudio schema는 기동 시 프로그램 Flyway로 migrate한 뒤 JPA validate한다(`spring.flyway.enabled=false`). */
 @Configuration(proxyBeanMethods = false)
 @EnableTransactionManagement
 @EnableJpaRepositories(
@@ -44,8 +41,20 @@ class WorldStudioConfig {
 
     @Bean
     @Primary
-    fun worldStudioEntityManagerFactory(source: DataSource): LocalContainerEntityManagerFactoryBean =
-        LocalContainerEntityManagerFactoryBean().apply {
+    fun worldStudioEntityManagerFactory(source: DataSource): LocalContainerEntityManagerFactoryBean {
+        Flyway.configure()
+            .dataSource(source)
+            .locations("classpath:db/migration/worldstudio")
+            .schemas("worldstudio")
+            .defaultSchema("worldstudio")
+            .table("world_studio_schema_history")
+            .cleanDisabled(true)
+            .baselineOnMigrate(false)
+            .baselineVersion("0")
+            .validateOnMigrate(true)
+            .load()
+            .migrate()
+        return LocalContainerEntityManagerFactoryBean().apply {
             dataSource = source
             persistenceUnitName = "worldstudio"
             setPackagesToScan(StudioWorld::class.java.packageName)
@@ -58,6 +67,7 @@ class WorldStudioConfig {
                 ),
             )
         }
+    }
 
     @Bean
     @Primary

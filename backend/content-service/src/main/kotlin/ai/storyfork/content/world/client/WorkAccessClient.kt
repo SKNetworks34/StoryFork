@@ -4,6 +4,7 @@ import ai.storyfork.content.episode.service.dto.EpisodeListResponse
 import ai.storyfork.content.publication.service.dto.PublishedEpisodeListResponse
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
+import ai.storyfork.content.world.client.dto.SampleWorldReservation
 import java.util.UUID
 
 /**
@@ -16,6 +17,8 @@ interface WorkAccessClient {
     fun worldStudioId(workId: String): UUID?
     /** 샘플 시더가 확인한 세계관을 작품에 연결한다(world_studio_id 기록). */
     fun recordSampleWorldLink(workId: String, worldId: UUID)
+    /** V16이 예약한 샘플 세계관(작품·세계관 id 짝). worldstudio 행은 World 시더가 만든다. */
+    fun sampleWorldReservations(): List<SampleWorldReservation>
     fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int>
     fun publishedEpisodes(id: String): PublishedEpisodeListResponse
     fun list(id: String, owner: String, summary: Boolean = false): EpisodeListResponse

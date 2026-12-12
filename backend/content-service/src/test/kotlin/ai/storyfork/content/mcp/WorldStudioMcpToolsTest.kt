@@ -9,13 +9,9 @@ import ai.storyfork.content.world.domain.WorldMetadataInvalid
 import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.WorldStudioFailure.Reason
-import ai.storyfork.content.world.service.AnalysisStorageUnconfirmed
-import ai.storyfork.content.world.service.InitialWorldAnalysisRead
-import ai.storyfork.content.world.service.InitialWorldAnalysisService
-import ai.storyfork.content.world.service.InitialWorldApplicationService
-import ai.storyfork.content.world.service.InitialWorldBasis
-import ai.storyfork.content.world.service.InitialWorldReviewConflict
+import ai.storyfork.content.world.service.dto.InitialWorldBasis
 import ai.storyfork.content.world.service.dto.*
+import ai.storyfork.content.worldclient.InitialWorldAnalysisRead
 import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.worldclient.WorldStudioClient
 import io.modelcontextprotocol.common.McpTransportContext
@@ -40,9 +36,7 @@ class WorldStudioMcpToolsTest {
     private val studio = mock(WorldStudioClient::class.java)
     private val links = mock(WorkWorldService::class.java)
     private val publicWorlds = mock(PublicWorldClient::class.java)
-    private val analyses = mock(InitialWorldAnalysisService::class.java)
-    private val applications = mock(InitialWorldApplicationService::class.java)
-    private val specs = toolsOver(studio, links, publicWorlds, analyses, applications)
+    private val specs = toolsOver(studio, links, publicWorlds)
 
     private val member = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val worldId = UUID.fromString("22222222-2222-2222-2222-222222222222")
@@ -53,8 +47,8 @@ class WorldStudioMcpToolsTest {
 
     @AfterEach fun clear() = SecurityContextHolder.clearContext()
 
-    private fun toolsOver(a: WorldStudioClient, b: WorkWorldService, c: PublicWorldClient, d: InitialWorldAnalysisService, e: InitialWorldApplicationService) =
-        SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(WorldStudioMcpTools(a, b, c, d, e, mock(McpChangeNotice::class.java))))
+    private fun toolsOver(a: WorldStudioClient, b: WorkWorldService, c: PublicWorldClient) =
+        SyncMcpAnnotationProviders.statelessToolSpecifications(listOf<Any>(WorldStudioMcpTools(a, b, c, mock(McpChangeNotice::class.java))))
 
     private fun signedIn(): McpTransportContext {
         SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken.authenticated("$member", null, emptyList())
@@ -92,7 +86,6 @@ class WorldStudioMcpToolsTest {
         "world_analysis_application_read" to mapOf("worldId" to "$worldId", "analysisId" to "$analysisId", "applicationId" to "$applicationId"),
     )
 
-    // InitialWorldAnalysisController가 맡은 도구다. 나머지 도구는 WorldStudioController·InitialWorldApplicationController이며 WorldStudioExceptionHandler만 따른다.
     private val analysisTools = setOf("world_analysis_create", "world_analysis_list", "world_analysis_read", "world_analysis_candidates", "world_analysis_decide")
 
     @Test fun `this class registers the world studio public analysis and application tools and only the lookups are read-only`() {
@@ -137,7 +130,7 @@ class WorldStudioMcpToolsTest {
     @Test fun `world_studio_create may omit the id and the request DTO then supplies a fresh one`() {
         val answering = mock(WorldStudioClient::class.java, Answer<Any> { draft() })
 
-        val result = call("world_studio_create", mapOf("request" to mapOf("name" to "달빛 세계")), signedIn(), toolsOver(answering, links, publicWorlds, analyses, applications))
+        val result = call("world_studio_create", mapOf("request" to mapOf("name" to "달빛 세계")), signedIn(), toolsOver(answering, links, publicWorlds))
 
         assertNotEquals(true, result.isError(), result.text())
         val sent = mockingDetails(answering).invocations.single { it.method.name == "create" }.arguments[1] as CreateWorldRequest
@@ -388,7 +381,7 @@ class WorldStudioMcpToolsTest {
     @Test fun `world_analysis_create returns the analysis while it runs or completes`() {
         val request = InitialWorldAnalysisRequest("analyze-1", 1)
         for (status in listOf("completed", "running")) {
-            `when`(analyses.analyze(worldId, member, request)).thenReturn(InitialWorldAnalysisRead(analysis(status), null))
+            `when`(studio.analyzeInitialWorld(worldId, member, request)).thenReturn(InitialWorldAnalysisRead(analysis(status), null))
 
             val result = call("world_analysis_create", userTools.getValue("world_analysis_create"), signedIn())
 
@@ -396,13 +389,13 @@ class WorldStudioMcpToolsTest {
             assertTrue(result.text().contains("\"executionStatus\":\"$status\""), result.text())
             assertTrue(result.text().contains("\"analysisId\":\"$analysisId\""), result.text())
         }
-        verify(analyses, times(2)).analyze(worldId, member, request)
+        verify(studio, times(2)).analyzeInitialWorld(worldId, member, request)
     }
 
     @Test fun `world_analysis_create reports failed as 502 and unknown as 503 with the stored failure code like the controller`() {
         val request = InitialWorldAnalysisRequest("analyze-1", 1)
         for ((status, http) in mapOf("failed" to 502, "unknown" to 503)) {
-            `when`(analyses.analyze(worldId, member, request)).thenReturn(InitialWorldAnalysisRead(analysis(status), "AI_OUTPUT_INVALID"))
+            `when`(studio.analyzeInitialWorld(worldId, member, request)).thenReturn(InitialWorldAnalysisRead(analysis(status), "AI_OUTPUT_INVALID"))
 
             val result = call("world_analysis_create", userTools.getValue("world_analysis_create"), signedIn())
 
@@ -410,13 +403,24 @@ class WorldStudioMcpToolsTest {
             val lines = result.text().lines()
             assertEquals("HTTP $http AI_OUTPUT_INVALID", lines.first(), status)
             // 본문 DTO 대신 판단에 필요한 사실(상태·분석 ID)을 알려 모델이 world_analysis_read로 이어 갈 수 있게 한다.
-            assertTrue(lines.drop(1).joinToString(" ").let { status in it && "$analysisId" in it }, result.text())
+            assertTrue(lines.drop(1).joinToString(" ").let { status in it && "$analysisId" in it && "world_analysis_read" in it }, result.text())
         }
+    }
+
+    @Test fun `world_analysis_create maps a port ContentFailure without inventing analysis recovery text`() {
+        // content-port는 failed·unknown을 200+본문으로 주므로 위 테스트가 복구 안내를 고정한다. HTTP 503(저장 미확인)은 원래 컨트롤러와 같이 본문 없이 코드만 남긴다.
+        val request = InitialWorldAnalysisRequest("analyze-1", 1)
+        `when`(studio.analyzeInitialWorld(worldId, member, request))
+            .thenThrow(ContentFailure(503, "분석 저장을 확인하지 못했어요.", "ANALYSIS_STORAGE_UNCONFIRMED"))
+        val result = call("world_analysis_create", userTools.getValue("world_analysis_create"), signedIn())
+        assertEquals(true, result.isError())
+        assertEquals("HTTP 503 ANALYSIS_STORAGE_UNCONFIRMED", result.text().lines().first())
+        assertFalse(result.text().contains("world_analysis_read"))
     }
 
     @Test fun `world_analysis_read returns failed and unknown analyses as plain bodies because the controller answers 200`() {
         for (status in listOf("failed", "unknown", "running")) {
-            `when`(analyses.get(worldId, member, analysisId)).thenReturn(InitialWorldAnalysisRead(analysis(status), "AI_TIMEOUT"))
+            `when`(studio.getInitialWorldAnalysis(worldId, member, analysisId)).thenReturn(InitialWorldAnalysisRead(analysis(status), "AI_TIMEOUT"))
 
             val result = call("world_analysis_read", userTools.getValue("world_analysis_read"), signedIn())
 
@@ -426,8 +430,8 @@ class WorldStudioMcpToolsTest {
     }
 
     @Test fun `world_analysis_list and world_analysis_candidates forward the ids and the caller`() {
-        `when`(analyses.list(worldId, member)).thenReturn(listOf(analysis("completed")))
-        `when`(analyses.candidates(worldId, member, analysisId)).thenReturn(emptyList())
+        `when`(studio.listInitialWorldAnalyses(worldId, member)).thenReturn(listOf(analysis("completed")))
+        `when`(studio.initialWorldAnalysisCandidates(worldId, member, analysisId)).thenReturn(emptyList())
 
         val list = call("world_analysis_list", userTools.getValue("world_analysis_list"), signedIn())
         val candidates = call("world_analysis_candidates", userTools.getValue("world_analysis_candidates"), signedIn())
@@ -436,15 +440,15 @@ class WorldStudioMcpToolsTest {
         assertTrue(list.text().contains("\"analysisId\":\"$analysisId\""), list.text())
         assertNotEquals(true, candidates.isError())
         assertEquals("[]", candidates.text())
-        verify(analyses).list(worldId, member)
-        verify(analyses).candidates(worldId, member, analysisId)
+        verify(studio).listInitialWorldAnalyses(worldId, member)
+        verify(studio).initialWorldAnalysisCandidates(worldId, member, analysisId)
     }
 
     @Test fun `world_analysis_decide binds an edited candidate and forwards the ids the caller and the same request DTO`() {
         val edited = InitialWorldCandidateOutput("c1", "card", "리라", "마법사", null, emptyList(), "source", emptyList(), null, "", "", "neutral")
         val request = InitialWorldDecisionRequest("decide-1", 0, "edit", edited, "문장을 다듬었어요")
         val record = InitialWorldDecisionRecord(candidateId, "c1", 1, "approved", edited)
-        `when`(analyses.decide(worldId, member, analysisId, candidateId, request)).thenReturn(record)
+        `when`(studio.decideInitialWorldCandidate(worldId, member, analysisId, candidateId, request)).thenReturn(record)
 
         val result = call("world_analysis_decide", mapOf("worldId" to "$worldId", "analysisId" to "$analysisId", "candidateId" to "$candidateId",
             "request" to mapOf("key" to "decide-1", "expectedDecisionSequence" to 0, "action" to "edit", "comment" to "문장을 다듬었어요", "editedCandidate" to mapOf(
@@ -453,25 +457,25 @@ class WorldStudioMcpToolsTest {
 
         assertNotEquals(true, result.isError(), result.text())
         assertTrue(result.text().contains("\"state\":\"approved\""), result.text())
-        verify(analyses).decide(worldId, member, analysisId, candidateId, request)
+        verify(studio).decideInitialWorldCandidate(worldId, member, analysisId, candidateId, request)
     }
 
     @Test fun `world_analysis_decide accepts a null edited candidate`() {
         val request = InitialWorldDecisionRequest("decide-1", 0, "approve", null, "")
         val record = InitialWorldDecisionRecord(candidateId, "c1", 1, "approved",
             InitialWorldCandidateOutput("c1", "card", "리라", "마법사", null, emptyList(), "source", emptyList(), null, "", "", "neutral"))
-        `when`(analyses.decide(worldId, member, analysisId, candidateId, request)).thenReturn(record)
+        `when`(studio.decideInitialWorldCandidate(worldId, member, analysisId, candidateId, request)).thenReturn(record)
 
         val result = call("world_analysis_decide", userTools.getValue("world_analysis_decide"), signedIn())
 
         assertNotEquals(true, result.isError(), result.text())
-        verify(analyses).decide(worldId, member, analysisId, candidateId, request)
+        verify(studio).decideInitialWorldCandidate(worldId, member, analysisId, candidateId, request)
     }
 
     @Test fun `world_analysis_apply returns the receipt while applying or applied and reports other states as 503 like the controller`() {
         val request = InitialWorldApplicationRequest("apply-1", 1, listOf(InitialWorldSelection(candidateId, 1)))
         for (status in listOf("applied", "applying")) {
-            `when`(applications.apply(worldId, member, analysisId, request)).thenReturn(receipt(status))
+            `when`(studio.applyInitialWorldAnalysis(worldId, member, analysisId, request)).thenReturn(receipt(status))
 
             val result = call("world_analysis_apply", userTools.getValue("world_analysis_apply"), signedIn())
 
@@ -479,7 +483,7 @@ class WorldStudioMcpToolsTest {
             assertTrue(result.text().contains("\"status\":\"$status\""), result.text())
         }
         for (status in listOf("failed", "unknown")) {
-            `when`(applications.apply(worldId, member, analysisId, request)).thenReturn(receipt(status))
+            `when`(studio.applyInitialWorldAnalysis(worldId, member, analysisId, request)).thenReturn(receipt(status))
 
             val result = call("world_analysis_apply", userTools.getValue("world_analysis_apply"), signedIn())
 
@@ -492,7 +496,7 @@ class WorldStudioMcpToolsTest {
 
     @Test fun `world_analysis_application_read returns the receipt whatever its state because the controller answers 200`() {
         for (status in listOf("applied", "applying", "failed", "unknown")) {
-            `when`(applications.get(worldId, member, analysisId, applicationId)).thenReturn(receipt(status))
+            `when`(studio.getInitialWorldApplication(worldId, member, analysisId, applicationId)).thenReturn(receipt(status))
 
             val result = call("world_analysis_application_read", userTools.getValue("world_analysis_application_read"), signedIn())
 
@@ -508,7 +512,7 @@ class WorldStudioMcpToolsTest {
             assertEquals(true, result.isError(), tool)
             assertEquals("HTTP 401 AUTHENTICATION_REQUIRED", result.text().lines().first(), tool)
         }
-        verifyNoInteractions(studio, links, publicWorlds, analyses, applications)
+        verifyNoInteractions(studio, links, publicWorlds)
     }
 
     @Test fun `a malformed UUID argument is a 400 like the controller's path binding and never reaches a service`() {
@@ -524,7 +528,7 @@ class WorldStudioMcpToolsTest {
             assertEquals(true, result.isError(), tool)
             assertEquals(listOf("HTTP 400", "요청 형식과 필수 항목을 확인해 주세요."), result.text().lines(), tool)
         }
-        verifyNoInteractions(studio, links, publicWorlds, analyses, applications)
+        verifyNoInteractions(studio, links, publicWorlds)
     }
 
     // WorldStudioExceptionHandler가 모든 WorldStudio 계열 Controller에 적용하는 매핑이다(상태·code·detail 모두 같아야 한다).
@@ -546,8 +550,7 @@ class WorldStudioMcpToolsTest {
     // 모든 Service 호출이 같은 예외를 던지게 해 도구마다 예외 → 도구 오류 변환이 적용되는지 본다.
     private fun everyToolFailsWith(error: Throwable): Map<String, List<String>> {
         val boom = Answer<Any> { throw error }
-        val failing = toolsOver(mock(WorldStudioClient::class.java, boom), mock(WorkWorldService::class.java, boom), mock(PublicWorldClient::class.java, boom),
-            mock(InitialWorldAnalysisService::class.java, boom), mock(InitialWorldApplicationService::class.java, boom))
+        val failing = toolsOver(mock(WorldStudioClient::class.java, boom), mock(WorkWorldService::class.java, boom), mock(PublicWorldClient::class.java, boom))
         return userTools.mapValues { (tool, args) -> call(tool, args, signedIn(), failing).also { assertEquals(true, it.isError(), tool) }.text().lines() }
     }
 
@@ -557,24 +560,12 @@ class WorldStudioMcpToolsTest {
         }
     }
 
-    @Test fun `review conflicts read as the controller words them`() {
-        val stale = listOf("HTTP 409 ANALYSIS_STALE", "원본이 변경되었습니다. 재분석 후 검토하세요.")
-        val notCompleted = InitialWorldReviewConflict("ANALYSIS_NOT_COMPLETED")
-        for ((tool, actual) in everyToolFailsWith(InitialWorldReviewConflict("ANALYSIS_STALE"))) assertEquals(stale, actual, tool)
-        for ((tool, actual) in everyToolFailsWith(notCompleted)) {
-            // 분석 Controller는 자기 핸들러로 '검토'라 하고, 그 밖의 Controller는 공통 핸들러의 '처리'를 쓴다.
-            val verb = if (tool in analysisTools) "검토" else "처리"
-            assertEquals(listOf("HTTP 409 ANALYSIS_NOT_COMPLETED", "완료된 분석 후보만 ${verb}할 수 있습니다."), actual, tool)
-        }
-    }
-
     @Test fun `analysis tools report unconfirmed analysis storage as 503 and other tools do not know that failure`() {
-        val unconfirmed = AnalysisStorageUnconfirmed(worldId, analysisId)
+        val unconfirmed = ContentFailure(503, "저장 결과를 확인하지 못했습니다. 동일 키로 조회하고 새 키로 자동 실행하지 마세요.", "ANALYSIS_STORAGE_UNCONFIRMED")
 
+        val unconfirmedLines = listOf("HTTP 503 ANALYSIS_STORAGE_UNCONFIRMED", "저장 결과를 확인하지 못했습니다. 동일 키로 조회하고 새 키로 자동 실행하지 마세요.")
         for ((tool, actual) in everyToolFailsWith(unconfirmed)) {
-            val expected = if (tool in analysisTools) listOf("HTTP 503 ANALYSIS_STORAGE_UNCONFIRMED", "저장 결과를 확인하지 못했습니다. 동일 키로 조회하고 새 키로 자동 실행하지 마세요.")
-            else listOf("HTTP 500", "요청을 처리하지 못했어요.")
-            assertEquals(expected, actual, tool)
+            assertEquals(unconfirmedLines, actual, tool)
         }
     }
 }

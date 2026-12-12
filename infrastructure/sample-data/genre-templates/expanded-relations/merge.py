@@ -8,8 +8,8 @@ from uuid import UUID, uuid5
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-TEMPLATES = ROOT / 'backend/content-service/src/main/resources/genre-templates.json'
-MANIFEST = ROOT / 'backend/content-service/src/main/resources/sample-worlds-expanded/manifest.json'
+TEMPLATES = ROOT / 'backend/world-service/src/main/resources/genre-templates.json'
+MANIFEST = ROOT / 'backend/world-service/src/main/resources/sample-worlds-expanded/manifest.json'
 REVIEW = HERE.parent / 'review'
 FIELDS = {'id', 'sourceCardId', 'targetCardId', 'category', 'body', 'label', 'direction', 'polarity'}
 

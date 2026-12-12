@@ -1,8 +1,10 @@
 package ai.storyfork.world.client
 
 import ai.storyfork.world.client.dto.EpisodeListResponse
+import ai.storyfork.world.client.dto.ManuscriptBuildContinueUpdateRequest
 import ai.storyfork.world.client.dto.PublishedBuildEpisode
 import ai.storyfork.world.client.dto.PublishedEpisodeListResponse
+import ai.storyfork.world.client.dto.SampleWorldReservation
 import ai.storyfork.world.client.dto.WorkAccessResult
 import java.util.UUID
 import org.springframework.core.ParameterizedTypeReference
@@ -31,6 +33,11 @@ class HttpWorkAccessClient(private val client: RestClient) : WorkAccessClient {
             client.post().uri("/internal/v1/world-port/works/{workId}/sample-world-link", workId)
                 .body(mapOf("worldId" to worldId)).retrieve().toBodilessEntity()
         }
+    }
+
+    override fun sampleWorldReservations(): List<SampleWorldReservation> = call {
+        client.get().uri("/internal/v1/world-port/sample-world-reservations")
+            .retrieve().body(object : ParameterizedTypeReference<List<SampleWorldReservation>>() {})!!
     }
 
     override fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int> {
@@ -93,6 +100,13 @@ class HttpWorkAccessClient(private val client: RestClient) : WorkAccessClient {
     override fun legacySettingRevision(workId: String, owner: String): Int = call {
         client.get().uri("/internal/v1/world-port/works/{workId}/legacy-setting-revision?owner={owner}", workId, owner)
             .retrieve().body(RevisionBody::class.java)!!.revision
+    }
+
+    override fun continueManuscriptBuildUpdate(request: ManuscriptBuildContinueUpdateRequest) {
+        call {
+            client.post().uri("/internal/v1/world-port/manuscript-build/continue-update")
+                .body(request).retrieve().toBodilessEntity()
+        }
     }
 
     private data class WorldIdBody(val worldId: UUID?)

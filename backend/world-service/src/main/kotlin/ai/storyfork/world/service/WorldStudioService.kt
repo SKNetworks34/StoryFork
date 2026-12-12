@@ -25,6 +25,7 @@ import java.time.Instant
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -90,6 +91,22 @@ class WorldStudioService(
 
     internal fun createTemplate(request:CreateWorldRequest,genre:String?=null):WorldDraftResponse =
         create(GenreTemplateSeeder.TEMPLATE_OWNER,request,true,genre)
+
+    /** Content 예약에 맞춰 worldstudio 행이 없으면 같은 id로 만든다(멱등). 동시 생성의 중복 키는 기존 행으로 수렴한다. */
+    internal fun ensureSampleReservation(sample:SampleWorld,inputHash:String) {
+        val owner=UUID.fromString(sample.ownerId);val marker=sampleCreationHash(inputHash)
+        try {
+            tx<Unit> {
+                if(worlds.findById(sample.worldId).isPresent) return@tx
+                worlds.saveAndFlush(StudioWorld(id=sample.worldId,ownerSubject=owner))
+                drafts.saveAndFlush(WorldDraft(worldId=sample.worldId,name=sample.name,description=sample.description))
+                states.saveAndFlush(WorldRelationshipState(sample.worldId,creationHash=marker,requestKey=sampleCreateKey(sample.worldId),requestHash=marker))
+            }
+        } catch (_: DataIntegrityViolationException) {
+            // 다른 호출이 같은 예약을 먼저 넣었다. 기존 행만 확인하고 끝낸다.
+            if (!worlds.findById(sample.worldId).isPresent) throw DataIntegrityViolationException("sample reservation missing after conflict")
+        }
+    }
 
     /** V16이 예약한 세계관만 동일 입력·영수증으로 재개한다. */
     internal fun resumeSample(sample:SampleWorld,inputHash:String):SampleSeedPosition? {

@@ -23,16 +23,7 @@ class WorldPortBoundaryTest {
     /** 규칙 A 허용: 파일 경로(src/main/kotlin 기준) + import FQN. */
     private val allowA =
         setOf(
-            // Local 어댑터 — 현 서비스 위임(프로세스 분리 전)
-            "ai/storyfork/content/worldclient/LocalManuscriptBuildClient.kt" to
-                "ai.storyfork.content.world.service.ManuscriptBuildService",
-            "ai/storyfork/content/worldclient/LocalPublicWorldClient.kt" to
-                "ai.storyfork.content.world.service.PublicWorldService",
-            "ai/storyfork/content/worldclient/LocalWorldStudioClient.kt" to
-                "ai.storyfork.content.world.service.WorldCoverService",
-            "ai/storyfork/content/worldclient/LocalWorldStudioClient.kt" to
-                "ai.storyfork.content.world.service.WorldStudioService",
-            // 용량 집계가 옛 설정 문서를 아직 직접 읽음(이관 시 World usage API)
+            // 용량 집계가 옛 설정 문서를 아직 직접 읽음(옛 설정집 P3-3)
             "ai/storyfork/content/storage/service/StorageUsageService.kt" to
                 "ai.storyfork.content.world.repository.SettingDocumentRepository",
             // 작품 서비스가 옛 world.repository를 아직 직접 씀

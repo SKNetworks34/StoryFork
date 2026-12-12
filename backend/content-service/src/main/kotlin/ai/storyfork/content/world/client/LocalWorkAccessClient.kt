@@ -13,8 +13,11 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.client.dto.PublishedBuildEpisode
+import ai.storyfork.content.world.client.dto.SampleWorldReservation
 import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content._common.exception.ContentFailure
+import jakarta.persistence.EntityManager
+import jakarta.persistence.PersistenceContext
 import java.util.UUID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -32,6 +35,9 @@ class LocalWorkAccessClient(
     private val images: ContentImageRepository,
     private val legacyWorlds: WorldService,
 ) : WorkAccessClient {
+    @PersistenceContext(unitName = "content")
+    private lateinit var em: EntityManager
+
     override fun get(id: String): WorkAccessResult = access.get(id)
     override fun own(id: String, owner: String): WorkAccessResult = access.own(id, owner)
     override fun worldStudioId(workId: String): UUID? = works.findById(workId).orElse(null)?.worldStudioId
@@ -40,6 +46,13 @@ class LocalWorkAccessClient(
         row.worldStudioId = worldId
         works.saveAndFlush(row)
     }
+    @Suppress("UNCHECKED_CAST")
+    override fun sampleWorldReservations(): List<SampleWorldReservation> =
+        em.createNativeQuery("SELECT world_id, work_id, owner_id FROM sample_world_reservation")
+            .resultList.map { row ->
+                val cols = row as Array<*>
+                SampleWorldReservation(cols[0] as UUID, cols[1] as String, cols[2] as String)
+            }
     override fun lastPublishedOfPublicWorks(ids: Collection<String>): Map<String, Int> =
         if (ids.isEmpty()) emptyMap()
         else works.lastPublishedOfPublicWorks(ids).associate { it[0] as String to (it[1] as Number).toInt() }

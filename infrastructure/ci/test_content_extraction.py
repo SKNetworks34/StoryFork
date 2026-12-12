@@ -34,10 +34,11 @@ class ContentExtractionTest(unittest.TestCase):
             for feature in FEATURES:
                 old = ROOT / f"backend/core-service/src/test/{language}/ai/storyfork/core/{feature}"
                 self.assertEqual([], list(old.rglob("*" + suffix)), str(old))
-        java = ROOT / "backend/content-service/src/test/java/ai/storyfork/content/world"
-        for name in ("WorldStudioPostgresFixture", "WorldStudioFlywayPostgresTest", "WorldStudioHistoryPostgresTest",
-                     "WorldStudioMigrationIdentityTest", "WorldStudioMigrationPostgresTest"):
+        # WorldStudio Postgres fixtures live in world-service after P3-2b cutover.
+        java = ROOT / "backend/world-service/src/test/java/ai/storyfork/world"
+        for name in ("WorldStudioPostgresFixture", "WorldStudioFlywayPostgresTest", "WorldStudioHistoryPostgresTest"):
             self.assertTrue((java / f"{name}.java").is_file())
+        self.assertFalse((ROOT / "backend/content-service/src/main/resources/db/migration/worldstudio").exists())
         self.assertFalse((ROOT / "backend/content-service/src/main/resources/db/migration/auth").exists())
 
     def test_unaffected_sql_bytes_and_fresh_content_locations(self):
@@ -63,11 +64,15 @@ class ContentExtractionTest(unittest.TestCase):
         self.assertNotIn('content_work',created)
         for relative, digest in BASELINE["sql_sha256"].items():
             if relative.startswith('db/migration/content/'): continue
-            target = ROOT / "backend/content-service/src/main/resources" / relative
+            # worldstudio SQL은 P3-2b부터 world-service가 소유한다(Content 경로에는 없다).
+            owner = "world-service" if relative.startswith("db/migration/worldstudio/") else "content-service"
+            target = ROOT / f"backend/{owner}/src/main/resources" / relative
             with self.subTest(migration=relative):
                 self.assertTrue(target.exists())
                 self.assertEqual(digest, hashlib.sha256(target.read_bytes()).hexdigest())
                 self.assertFalse((ROOT / "backend/core-service/src/main/resources" / relative).exists())
+                if owner == "world-service":
+                    self.assertFalse((ROOT / "backend/content-service/src/main/resources" / relative).exists())
         persistence=(ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/_common/config/ContentPersistenceConfig.kt').read_text()
         self.assertNotIn('javaMigrations',persistence)
         self.assertIn('content_schema_history',persistence)
@@ -129,13 +134,15 @@ class ContentExtractionTest(unittest.TestCase):
         self.assertIn("content", {r["service"] for r in ci.select(["backend/core-service/src/main/kotlin/ai/storyfork/core/auth/config/AuthSecurityConfig.kt"])["integration"]})
 
     def test_worldstudio_has_no_auth_scan_and_migrates_its_own_schema_on_startup(self):
-        source = (ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/world/WorldStudioConfig.kt').read_text()
+        # P3-2b: world-service가 같은 world_studio_schema_history로 migrate한다.
+        source = (ROOT / 'backend/world-service/src/main/kotlin/ai/storyfork/world/WorldStudioConfig.kt').read_text()
         self.assertIn('worldStudioEntityManagerFactory', source)
         self.assertIn('worldStudioTransactionManager', source)
         self.assertNotIn('auth.entity', source)
         self.assertIn('.table("world_studio_schema_history")', source)
         self.assertIn('.baselineOnMigrate(false)', source)
         self.assertIn('"validate"', source)
+        self.assertFalse((ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/world/WorldStudioConfig.kt').exists())
 
     def test_content_image_and_runtime_are_connected(self):
         for relative in ('infrastructure/docker-compose.yaml', 'infrastructure/docker-compose.local.yaml', 'infrastructure/docker-compose.prod.yaml', 'infrastructure/docker-compose.dev.yaml', 'infrastructure/ci/compose.test.yaml'):

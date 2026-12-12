@@ -11,7 +11,6 @@ import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
@@ -21,7 +20,6 @@ import tools.jackson.databind.json.JsonMapper
  * 옛 설정집 revision은 Content world-port `legacySettingRevision`으로 확인한다.
  */
 @Service
-@ConditionalOnProperty(name = ["app.worldstudio.sample-world-link-enabled"], havingValue = "true")
 class SampleWorldLinker(
     private val access: WorkAccessClient,
     @Qualifier("worldStudioEntityManager") private val em: EntityManager,
@@ -49,7 +47,7 @@ class SampleWorldLinker(
         true
     })
 
-    internal fun rememberManualChoice(id: UUID) {
+    fun rememberManualChoice(id: UUID) {
         transaction.execute {
             val state = em.find(WorldRelationshipState::class.java, id) ?: return@execute
             if (!state.creationHash.startsWith("sample-seed-v1:")) return@execute

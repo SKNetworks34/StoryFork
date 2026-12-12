@@ -83,6 +83,26 @@ class WorldStudioServiceTest {
         val error=assertThrows(IllegalStateException::class.java) { service.editSample(sample,input,0) }
         assertEquals("graph reached",error.message)
     }
+    @Test fun `ensureSampleReservation creates missing studio rows once`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64);val marker=sampleCreationHash(input)
+        `when`(worlds.findById(world)).thenReturn(Optional.empty(),Optional.of(StudioWorld(world,actor)))
+        service.ensureSampleReservation(sample,input)
+        service.ensureSampleReservation(sample,input)
+        verify(worlds,times(1)).saveAndFlush(any())
+        verify(drafts,times(1)).saveAndFlush(any())
+        verify(states,times(1)).saveAndFlush(argThat { it.worldId==world && it.creationHash==marker })
+    }
+    @Test fun `ensureSampleReservation converges when a concurrent insert collides`() {
+        val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
+        val input="a".repeat(64)
+        `when`(worlds.findById(world)).thenReturn(Optional.empty(),Optional.of(StudioWorld(world,actor)))
+        `when`(worlds.saveAndFlush(any())).thenThrow(org.springframework.dao.DataIntegrityViolationException("duplicate"))
+        service.ensureSampleReservation(sample,input)
+        verify(drafts,never()).saveAndFlush(any())
+        verify(states,never()).saveAndFlush(any())
+    }
+
     @Test fun `manual sample takeover prevents another automatic edit`() {
         val sample=SampleWorld("sample",UUID.randomUUID().toString(),actor.toString(),world,"세계관","설명",listOf(SampleWorldStep(1,emptyList(),emptyList())))
         val input="a".repeat(64);val marker=sampleCreationHash(input);val key=sampleCreateKey(world)
