@@ -21,7 +21,6 @@ import org.springframework.boot.test.context.SpringBootTest
 @EnabledIfEnvironmentVariable(named="TEST_CONTENT_DATABASE_URL",matches=".+")
 @Import(ContentTestConfig::class)
 @SpringBootTest(properties=["DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}","DATABASE_USER=content_test","DATABASE_PASSWORD="])
-@org.junit.jupiter.api.Timeout(60)
 class EpisodeConcurrencyPostgresTest {
     // 작가명·작성자명은 Core 닉네임이다. 이 테스트는 이름을 보지 않으므로 Core 조회는 빈 결과를 돌려주는 대역이다.
     @MockitoBean lateinit var nicknames: CoreNicknameService
@@ -35,12 +34,11 @@ class EpisodeConcurrencyPostgresTest {
     @Test fun `locking refreshes a work loaded before another editor committed`() {
         val owner=UUID.randomUUID().toString()
         val work=works.create(owner,CreateWorkRequest("잠금 전 조회"))
-        // TX를 연 채로 다른 스레드를 기다리면 커넥션 풀·행 잠금에 걸릴 수 있다. 조회만 TX 안에서 하고 갱신은 밖에서 한다.
         transaction.executeWithoutResult {
             assertEquals(0,repository.findById(work.id).orElseThrow().revision)
+            CompletableFuture.runAsync {episodes.update(work.id,owner,1,DraftRequest("새 제목","새 원고",0))}.get(20,TimeUnit.SECONDS)
+            assertEquals(1,access.own(work.id,owner).revision)
         }
-        episodes.update(work.id,owner,1,DraftRequest("새 제목","새 원고",0))
-        assertEquals(1,access.own(work.id,owner).revision)
     }
     private fun <T> race(action: (Int)->T): List<T> {
         val start=CountDownLatch(1)

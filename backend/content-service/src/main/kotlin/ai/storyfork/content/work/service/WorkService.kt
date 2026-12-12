@@ -170,7 +170,10 @@ class WorkService(
                 read(id,owner)
             }!!
         } catch (error: RuntimeException) {
-            runCatching { legacyWorlds.deleteOrphanWorld(id) }
+            try { legacyWorlds.deleteOrphanWorld(id) } catch (cleanup: RuntimeException) {
+                error.addSuppressed(cleanup)
+                org.slf4j.LoggerFactory.getLogger(WorkService::class.java).warn("작품 생성 실패 뒤 옛 설정집 보상 삭제 실패 work={}", id, cleanup)
+            }
             throw error
         }
     }

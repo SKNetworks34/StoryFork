@@ -181,6 +181,14 @@ class AttachmentServiceTest {
         verifyNoInteractions(images, storage)
     }
 
+    /** CodeRabbit: World 확인 전 작품 사전 조회의 DB 오류는 503 ATTACHMENT_DATABASE_FAILURE이고 World를 부르지 않는다. */
+    @Test fun `a database failure while pre-checking the work is a 503 before World is asked`() {
+        `when`(works.findById("work")).thenThrow(DataAccessResourceFailureException("private SQL"))
+        val failure = assertThrows(AttachmentFailure::class.java) { service.listSettingAttachments("work", "setting", "owner") }
+        assertEquals(503 to "ATTACHMENT_DATABASE_FAILURE", failure.status to failure.code)
+        verify(legacyWorlds, never()).hasDocument("work", "setting")
+    }
+
     @Test fun `unified service preserves distinct authentication ownership and database errors`() {
         fun failure(code: String, action: () -> Any?) {
             assertEquals(code, assertThrows(AttachmentFailure::class.java) { action() }.code)

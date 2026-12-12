@@ -58,29 +58,13 @@ class ContentTestDriver(
 
 @TestConfiguration(proxyBeanMethods=false)
 class ContentTestConfig {
-    /** CI Content 잡에 World 프로세스 없이 작품 생성·설정 조율이 되게 한다. */
-    /** 운영 빈 이름과 같게 덮어쓴다(allow-bean-definition-overriding). */
-    @Bean(name = ["legacyWorldClient"])
+    /**
+     * CI Content 잡에 World 프로세스 없이 작품 생성·설정 조율이 되게 한다(작품 생성이 World ensure를 부른다).
+     * 운영 빈과 이름이 달라 덮어쓰기 없이 @Primary로 주입된다. 다른 World 포트는 develop처럼 운영 빈 그대로다(쓰는 테스트가 @MockitoBean).
+     */
+    @Bean
     @org.springframework.context.annotation.Primary
     fun testLegacyWorldClient(): ai.storyfork.content.worldclient.LegacyWorldClient = FakeLegacyWorldClient()
-
-    @Bean(name = ["worldStudioClient"])
-    fun testWorldStudioClient(): ai.storyfork.content.worldclient.WorldStudioClient =
-        org.mockito.Mockito.mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java)
-
-    @Bean(name = ["publicWorldClient"])
-    fun testPublicWorldClient(): ai.storyfork.content.worldclient.PublicWorldClient =
-        org.mockito.Mockito.mock(ai.storyfork.content.worldclient.PublicWorldClient::class.java)
-
-    @Bean(name = ["manuscriptBuildClient"])
-    fun testManuscriptBuildClient(): ai.storyfork.content.worldclient.ManuscriptBuildClient =
-        org.mockito.Mockito.mock(ai.storyfork.content.worldclient.ManuscriptBuildClient::class.java)
-
-    /** 브로커 없는 CI에서 outbox 스케줄이 AMQP 접속으로 막히지 않게 한다. */
-    @Bean(name = ["rabbitTemplate", "amqpTemplate"])
-    @org.springframework.context.annotation.Primary
-    fun testAmqpTemplate(): org.springframework.amqp.core.AmqpTemplate =
-        org.mockito.Mockito.mock(org.springframework.amqp.core.AmqpTemplate::class.java)
 
     @Bean fun testDriver(works: ai.storyfork.content.work.service.WorkService,episodes: ai.storyfork.content.episode.service.EpisodeService,
         versions: ai.storyfork.content.episode_version.service.EpisodeVersionService,publication: ai.storyfork.content.publication.service.PublicationService,

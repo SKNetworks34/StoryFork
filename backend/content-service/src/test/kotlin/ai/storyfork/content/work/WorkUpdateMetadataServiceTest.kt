@@ -264,4 +264,23 @@ class WorkUpdateMetadataServiceTest {
         verify(genreRows,never()).findActive()
         assertTrue(written(workGenres,"saveAll").isEmpty())
     }
+
+    /** World ensure 뒤 Content 커밋이 실패하면 World 고아 세계관을 지우고 원래 오류를 던진다(CodeRabbit 작품 생성 보상). */
+    @Test fun `a failed Content commit after World ensure removes the orphan world`() {
+        val failure=IllegalStateException("content db down")
+        doThrow(failure).`when`(works).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        assertSame(failure,assertThrows(IllegalStateException::class.java) {service.create("owner",CreateWorkRequest("새 작품","소개"))})
+        val ensured=written(legacyWorlds,"ensureForWork").single().getArgument<String>(0)
+        verify(legacyWorlds).deleteOrphanWorld(ensured)
+    }
+
+    /** 보상까지 실패하면 원래 오류를 던지고 보상 실패는 suppressed로 남긴다(로그 없이 삼키지 않는다, L-f). */
+    @Test fun `a failed compensation keeps the original error and records the cleanup failure`() {
+        val failure=IllegalStateException("content db down")
+        doThrow(failure).`when`(works).saveAndFlush(org.mockito.ArgumentMatchers.any())
+        doThrow(IllegalStateException("world down")).`when`(legacyWorlds).deleteOrphanWorld(anyString())
+        val thrown=assertThrows(IllegalStateException::class.java) {service.create("owner",CreateWorkRequest("새 작품","소개"))}
+        assertSame(failure,thrown)
+        assertEquals(listOf("world down"),thrown.suppressed.map {it.message})
+    }
 }

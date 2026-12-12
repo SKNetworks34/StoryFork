@@ -61,7 +61,8 @@ class AttachmentService(
         if (card) return settingId
         val acting = actingOwner(workId, owner)
         works.lockOwned(workId, acting)?.takeIf { it.deletedAt == null } ?: missingSettingAttachment()
-        return verifiedDocument ?: verifyLegacySetting(workId, settingId, owner)
+        // 잠금 TX 안이라 World 확인(HTTP)을 여기서 하지 않는다. 호출부가 TX 밖에서 [verifyLegacySetting]으로 확인한 id만 받는다(N1).
+        return requireNotNull(verifiedDocument) { "옛 설정 첨부는 잠금 전에 확인한 설정 문서 id가 필요해요." }
     }
     private fun find(id: String, documentId: String, card: Boolean) =
         (if (card) attachments.findByIdAndWorldCardId(id, documentId) else attachments.findByIdAndSettingDocumentId(id, documentId)) ?: missingSettingAttachment()
