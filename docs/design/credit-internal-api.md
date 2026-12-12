@@ -28,7 +28,7 @@ Content가 AI 작업에 크레딧을 쓸 때 부르는 Core 내부 API다. 예�
 | 항목 | 내용 |
 |---|---|
 | 목적 | 크레딧 예약·정산·해제와 AI 요청 속도 제한(F-CRD-01·03·05) |
-| 소유 서비스 | Core(`InternalCreditController.kt`), 호출자는 Content |
+| 소유 서비스 | Core(`InternalCreditController.kt`), 호출자는 Content·World(예약·정산·해제만) |
 | 주요 API·큐 | `POST /internal/v1/ai-rate-limit/acquire`, `POST /internal/v1/credits/reservations`, `…/reservations/settle`, `…/reservations/release` |
 | 핵심 규칙 | `X-Content-Service-Token`(또는 운영 서비스 토큰)만, 정확한 경로만 허용. 잔액 부족 409 `INSUFFICIENT_CREDIT`, 닫힌 예약 409 `RESERVATION_CLOSED`. AI 자율 연재는 1 크레딧 = 1,000 토큰 |
 | 관련 DEC | DEC-22 |
@@ -51,7 +51,7 @@ sequenceDiagram
 
 ## 인증
 
-- `X-Content-Service-Token`(또는 운영 서비스 토큰)만 받는다. 사용자 Bearer는 받지 않으며 대신하지도 않는다.
+- `X-Content-Service-Token`(또는 운영 서비스 토큰)만 받는다. 예외로 World(`X-World-Service-Token`)는 설정집 AI(검토·초기 분석·문서 채우기)용 예약·정산·해제 3개 경로만 받는다(`ai-rate-limit` 제외). 사용자 Bearer는 받지 않으며 대신하지도 않는다.
 - 아래 정확한 경로만 Content 토큰을 허용한다. 끝 슬래시 같은 변형은 403이다.
 - 회원 확인(로그인한 작가 본인인지)과 크레딧 환산은 호출한 쪽이 끝낸 값을 보낸다.
 
