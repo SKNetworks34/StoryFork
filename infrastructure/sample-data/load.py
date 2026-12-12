@@ -145,15 +145,7 @@ def render_sql(service, root=None):
             continue
         values = ',\n'.join('(' + ', '.join(sql_literal(row[c]) for c in columns) + ')' for row in rows[table])
         keys = ', '.join(KEYS.get(table, ['id']))
-        if service == 'world':
-            cols = ', '.join(columns)
-            inserts.append(
-                f'INSERT INTO {table} ({cols})\n'
-                f'SELECT * FROM (VALUES\n{values}\n) AS sample({cols})\n'
-                f'ON CONFLICT ({keys}) DO NOTHING;'
-            )
-        else:
-            inserts.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
+        inserts.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
     if service == 'world':
         # SQL AND는 public.work를 단락하지 않으므로 PL/pgSQL에서만 Content 표를 본다(World IT).
         body = '\n\n'.join(inserts)

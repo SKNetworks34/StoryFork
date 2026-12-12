@@ -192,6 +192,8 @@ class SampleImportTest(unittest.TestCase):
         self.assertIn("ON CONFLICT (work_id, genre_id) DO NOTHING;", loader.render_sql('content'))
         self.assertIn("INSERT INTO world (", loader.render_sql('world'))
         self.assertNotIn('INSERT INTO world (', loader.render_sql('content'))
+        # SELECT * FROM (VALUES …)는 리터럴을 text로 굳혀 timestamptz 열에 넣지 못한다(CI 시스템 스택 world-service 기동 실패).
+        self.assertNotIn('SELECT * FROM (VALUES', loader.render_sql('world'))
         self.assertNotIn('psql', (HERE / 'load.py').read_text())
 
     def test_invalid_csv_fails_before_rendering(self):

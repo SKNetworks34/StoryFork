@@ -11,12 +11,23 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 /** 옛 설정집 이력 불변 트리거가 worldlegacy로 옮겨진 뒤에도 동작하는지(이관 전 Content 마이그레이션 테스트의 단언). */
 @EnabledIfEnvironmentVariable(named = "TEST_WORLDSTUDIO_DATABASE_URL", matches = ".+")
 class LegacyWorldFlywayPostgresTest {
+    private fun flyway(db: WorldStudioPostgresFixture) =
+        Flyway.configure().dataSource(db.url, System.getenv("TEST_WORLDSTUDIO_DATABASE_USER"), System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD"))
+            .locations("classpath:db/migration/world").schemas("worldlegacy").defaultSchema("worldlegacy")
+            .table("world_legacy_schema_history").load()
+
+    /** 시스템 스택처럼 Content 작품이 있는 DB에서는 V4 샘플이 실제로 들어간다(V4 리터럴 타입 회귀). */
+    @Test fun `the legacy sample seed applies when Content works exist`() {
+        WorldStudioPostgresFixture("legacy").use { db ->
+            db.connect().use { c -> sql(c, "CREATE TABLE public.work(id varchar(36) PRIMARY KEY); INSERT INTO public.work VALUES ('w')") }
+            assertEquals(4, flyway(db).migrate().migrationsExecuted)
+            db.connect().use { c -> assertEquals(listOf("11"), rows(c, "SELECT count(*) FROM worldlegacy.world")) }
+        }
+    }
+
     @Test fun `legacy setting versions and wiki details stay immutable in the worldlegacy schema`() {
         WorldStudioPostgresFixture("legacy").use { db ->
-            val flyway = Flyway.configure().dataSource(db.url, System.getenv("TEST_WORLDSTUDIO_DATABASE_USER"), System.getenv("TEST_WORLDSTUDIO_DATABASE_PASSWORD"))
-                .locations("classpath:db/migration/world").schemas("worldlegacy").defaultSchema("worldlegacy")
-                .table("world_legacy_schema_history").load()
-            assertEquals(4, flyway.migrate().migrationsExecuted)
+            assertEquals(4, flyway(db).migrate().migrationsExecuted)
             db.connect().use { c ->
                 assertEquals(listOf("0"), rows(c, "SELECT count(*) FROM pg_tables WHERE schemaname='public'"))
                 c.autoCommit = false
