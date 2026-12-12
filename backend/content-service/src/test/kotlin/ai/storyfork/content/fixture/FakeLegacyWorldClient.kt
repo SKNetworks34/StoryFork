@@ -57,7 +57,7 @@ class FakeLegacyWorldClient : LegacyWorldClient {
         ctx.episodeIds[data.setting.fromEpisode]?.let { episodeRefs.add(it) }
         data.setting.toEpisode?.let { n -> ctx.episodeIds[n]?.let { episodeRefs.add(it) } }
         return LegacyWorldWriteResult(
-            emptyWorld(ctx, list),
+            emptyWorld(ctx, list).copy(draft = setting, drafts = listOf(setting)),
             LegacyWorldContentEffects(workWorldId = ctx.worldId, forkRevision = (ctx.forkRevision ?: 0) + 1),
         )
     }
@@ -92,7 +92,7 @@ class FakeLegacyWorldClient : LegacyWorldClient {
         WorldCheckpointResponse(id, java.time.Instant.EPOCH.toString(), emptyList())
 
     override fun hasDocument(worldId: String, logicalId: String): Boolean =
-        settings[worldId].orEmpty().any { it.id == logicalId } || worlds.containsKey(worldId)
+        settings[worldId].orEmpty().any { it.id == logicalId }
 
     override fun hasSettings(worldId: String): Boolean = settings[worldId].orEmpty().isNotEmpty()
 
