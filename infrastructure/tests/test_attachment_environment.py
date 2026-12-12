@@ -34,6 +34,7 @@ class AttachmentEnvironmentTest(unittest.TestCase):
                    CORE_RABBITMQ_PASSWORD="synthetic-broker", CONTENT_CORE_AUTH_TOKEN="synthetic-content-core",
                    OPERATIONS_SERVICE_TOKEN="synthetic-operations",
                    WORLD_SERVICE_TOKEN="synthetic-world",
+                   CONTENT_WORLD_SERVICE_TOKEN="synthetic-content-world",
                    AWS_ACCESS_KEY_ID="synthetic-s3-id", AWS_SECRET_ACCESS_KEY="synthetic-s3-secret",
                    PUSH_SNS_ACCESS_KEY_ID="synthetic-sns-id", PUSH_SNS_SECRET_ACCESS_KEY="synthetic-sns-secret")
         command = ["docker", "compose", "--env-file", str(ROOT / ".env.example"), "-f", str(ROOT / "infrastructure/docker-compose.yaml"),
@@ -43,10 +44,11 @@ class AttachmentEnvironmentTest(unittest.TestCase):
                    "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
         content = services["content-service"]["environment"]
         image_worker = services["image-worker"]["environment"]
+        world = services["world-service"]["environment"]
         for name, service in services.items():
             settings = service.get("environment", {})
             for key in s3_keys:
-                self.assertEqual(name in ("content-service", "image-worker"), key in settings)
+                self.assertEqual(name in ("content-service", "image-worker", "world-service"), key in settings)
                 self.assertNotIn(key, service.get("build", {}).get("args", {}))
             self.assertEqual(name == "core-service", any(key.startswith("PUSH_SNS_") for key in settings))
             self.assertEqual(name in ("ai-service", "ai-worker", "ai-jobs-worker", "image-worker"), "OPENAI_API_KEY" in settings)
@@ -58,6 +60,7 @@ class AttachmentEnvironmentTest(unittest.TestCase):
         self.assertEqual("synthetic-s3-secret", services["minio"]["environment"]["MINIO_ROOT_PASSWORD"])
         for key in s3_keys:
             self.assertEqual(content[key], image_worker[key], key)
+            self.assertEqual(content[key], world[key], key)
         self.assertEqual("http://minio:9000", content["ATTACHMENT_S3_ENDPOINT"])
         self.assertEqual("storyfork-setting-attachments", content["ATTACHMENT_S3_BUCKET"])
         self.assertEqual("us-east-1", content["ATTACHMENT_S3_REGION"])
