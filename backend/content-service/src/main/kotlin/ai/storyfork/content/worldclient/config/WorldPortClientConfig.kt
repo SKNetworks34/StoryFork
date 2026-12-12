@@ -13,6 +13,7 @@ import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.worldclient.WorldStudioClient
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -53,6 +54,7 @@ class WorldPortClientConfig {
     ): RestClient = worldClient(builder, properties, token, properties.manuscriptReadTimeout)
 
     @Bean
+    @ConditionalOnMissingBean(WorldStudioClient::class)
     fun worldStudioClient(
         worldPortRestClient: RestClient,
         worldPortLongRestClient: RestClient,
@@ -60,16 +62,19 @@ class WorldPortClientConfig {
     ): WorldStudioClient = HttpWorldStudioClient(worldPortRestClient, worldPortLongRestClient, worldPortAnalyzeRestClient)
 
     @Bean
+    @ConditionalOnMissingBean(PublicWorldClient::class)
     fun publicWorldClient(
         worldPortRestClient: RestClient,
         worldPortLongRestClient: RestClient,
     ): PublicWorldClient = HttpPublicWorldClient(worldPortRestClient, worldPortLongRestClient)
 
     @Bean
+    @ConditionalOnMissingBean(ManuscriptBuildClient::class)
     fun manuscriptBuildClient(worldPortManuscriptRestClient: RestClient): ManuscriptBuildClient =
         HttpManuscriptBuildClient(worldPortManuscriptRestClient)
 
     @Bean
+    @ConditionalOnMissingBean(LegacyWorldClient::class)
     fun legacyWorldClient(worldPortRestClient: RestClient): LegacyWorldClient =
         HttpLegacyWorldClient(worldPortRestClient)
 

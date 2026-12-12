@@ -98,7 +98,9 @@ tasks.register('integrationTest', Test) {
     systemProperty 'app.worldstudio.expanded-seed-enabled', 'false'
     systemProperty 'app.worldstudio.sample-world-link-enabled', 'false'
     // CI 45분 타임아웃 전에 걸린 테스트를 드러낸다(기본은 무제한).
-    systemProperty 'junit.jupiter.execution.timeout.default', '180s'
+    systemProperty 'junit.jupiter.execution.timeout.default', '90s'
+    // outbox·원고 색인 스케줄이 브로커/AI 접속으로 테스트를 막지 않게 한다.
+    systemProperty 'spring.task.scheduling.enabled', 'false'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     include integrationTestClasses

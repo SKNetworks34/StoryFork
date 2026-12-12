@@ -63,6 +63,25 @@ class ContentTestConfig {
     @org.springframework.context.annotation.Primary
     fun testLegacyWorldClient(): ai.storyfork.content.worldclient.LegacyWorldClient = FakeLegacyWorldClient()
 
+    /** HTTP 빈은 ConditionalOnMissingBean으로 건너뛴다. 개별 테스트의 @Primary·MockitoBean이 있으면 그쪽이 이긴다. */
+    @Bean
+    fun testWorldStudioClient(): ai.storyfork.content.worldclient.WorldStudioClient =
+        org.mockito.Mockito.mock(ai.storyfork.content.worldclient.WorldStudioClient::class.java)
+
+    @Bean
+    fun testPublicWorldClient(): ai.storyfork.content.worldclient.PublicWorldClient =
+        org.mockito.Mockito.mock(ai.storyfork.content.worldclient.PublicWorldClient::class.java)
+
+    @Bean
+    fun testManuscriptBuildClient(): ai.storyfork.content.worldclient.ManuscriptBuildClient =
+        org.mockito.Mockito.mock(ai.storyfork.content.worldclient.ManuscriptBuildClient::class.java)
+
+    /** 브로커 없는 CI에서 outbox 스케줄이 AMQP 접속으로 막히지 않게 한다. */
+    @Bean
+    @org.springframework.context.annotation.Primary
+    fun testAmqpTemplate(): org.springframework.amqp.core.AmqpTemplate =
+        org.mockito.Mockito.mock(org.springframework.amqp.core.AmqpTemplate::class.java)
+
     @Bean fun testDriver(works: ai.storyfork.content.work.service.WorkService,episodes: ai.storyfork.content.episode.service.EpisodeService,
         versions: ai.storyfork.content.episode_version.service.EpisodeVersionService,publication: ai.storyfork.content.publication.service.PublicationService,
         world: ai.storyfork.content.world.service.WorldService,forks: ai.storyfork.content.fork.service.ForkService,

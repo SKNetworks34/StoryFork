@@ -6,6 +6,7 @@ import ai.storyfork.content.storage.service.dto.StorageItem
 import ai.storyfork.content.world.service.dto.LegacyWorldContext
 import ai.storyfork.content.world.service.dto.LegacyWorldContentEffects
 import ai.storyfork.content.world.service.dto.LegacyWorldWriteResult
+import ai.storyfork.content.world.domain.selectSettings
 import ai.storyfork.content.world.service.dto.ReadingDocumentResponse
 import ai.storyfork.content.world.service.dto.ReadingWorldResponse
 import ai.storyfork.content.world.service.dto.SettingListResponse
@@ -16,6 +17,7 @@ import ai.storyfork.content.world.service.dto.WorldCheckpointResponse
 import ai.storyfork.content.world.service.dto.WorldCheckpointSummary
 import ai.storyfork.content.world.service.dto.WorldResponse
 import ai.storyfork.content.world.service.dto.WorldSnapshotResult
+import ai.storyfork.content.world.service.dto.toDomain
 import ai.storyfork.content.worldclient.LegacyWorldClient
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,15 +39,31 @@ class FakeLegacyWorldClient : LegacyWorldClient {
 
     override fun read(ctx: LegacyWorldContext): WorldResponse = emptyWorld(ctx)
 
-    override fun publicRead(ctx: LegacyWorldContext, episode: Int): ReadingWorldResponse =
-        ReadingWorldResponse(ctx.workId, episode, emptyList())
+    override fun publicRead(ctx: LegacyWorldContext, episode: Int): ReadingWorldResponse {
+        val docs = selectSettings(settings[ctx.workId].orEmpty().map { it.toDomain() }, episode, public = true).map { s ->
+            ReadingDocumentResponse(
+                s.id, s.versionId, s.category, s.name, s.content,
+                emptyList(), s.tags, emptyList(), "#7C8A9E", null, episode, null,
+                emptyList(), emptyList(), emptyList(),
+            )
+        }
+        return ReadingWorldResponse(ctx.workId, episode, docs)
+    }
 
     override fun history(ctx: LegacyWorldContext): SettingListResponse =
         if (ctx.mode == "following" && ctx.sourceDeleted) SettingListResponse(emptyList())
         else SettingListResponse(settings[ctx.workId].orEmpty())
 
-    override fun followingSettings(ctx: LegacyWorldContext): List<Pair<SettingPayload, ReadingDocumentResponse>> =
-        if (ctx.sourceDeleted) emptyList() else emptyList()
+    override fun followingSettings(ctx: LegacyWorldContext): List<Pair<SettingPayload, ReadingDocumentResponse>> {
+        if (ctx.sourceDeleted || ctx.mode != "following") return emptyList()
+        return settings[ctx.workId].orEmpty().filter { it.visibility == "public" }.map { setting ->
+            setting to ReadingDocumentResponse(
+                setting.id, setting.versionId, setting.category, setting.name, setting.content,
+                emptyList(), setting.tags, emptyList(), "#7C8A9E", null, ctx.sourceEpisode, null,
+                emptyList(), emptyList(), emptyList(),
+            )
+        }
+    }
 
     override fun isFollowing(ctx: LegacyWorldContext): Boolean = ctx.mode == "following"
 
