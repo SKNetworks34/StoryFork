@@ -22,11 +22,11 @@ import ai.storyfork.content.attachment.client.AttachmentStorageClient
 import ai.storyfork.content.attachment.client.dto.AttachmentObjectPayload
 import ai.storyfork.content.attachment.client.dto.AttachmentObjectResult
 import ai.storyfork.content.attachment.domain.AttachmentFailure
-import ai.storyfork.content.attachment.entity.AttachmentSetting
 import ai.storyfork.content.attachment.entity.SettingAttachment
-import ai.storyfork.content.attachment.repository.AttachmentSettingRepository
+import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content.attachment.repository.SettingAttachmentRepository
 import ai.storyfork.content.attachment.helper.AttachmentUploadHelper
+import ai.storyfork.content._common.helper.settingDocumentId
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.util.Optional
@@ -46,7 +46,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
 class AttachmentServiceTest {
-    private val settings = mock(AttachmentSettingRepository::class.java)
+    private val legacyWorlds = mock(WorldService::class.java)
     private val attachments = mock(SettingAttachmentRepository::class.java)
     private val images = mock(ContentImageRepository::class.java)
     private val works = mock(ImageWorkRepository::class.java)
@@ -56,7 +56,8 @@ class AttachmentServiceTest {
     private val manager = mock(PlatformTransactionManager::class.java)
     private val imageEpisodes=mock(ai.storyfork.content.attachment.repository.ImageEpisodeRepository::class.java)
     private val moderation = mock(CoverModerationClient::class.java)
-    private val service = AttachmentService(settings, attachments, images, works, content, episodeService, storage, TransactionTemplate(manager), imageEpisodes, moderation)
+    private val service = AttachmentService(attachments, images, works, content, episodeService, storage, TransactionTemplate(manager), imageEpisodes, moderation, legacyWorlds)
+    private val document = settingDocumentId("work", "setting")
     private val png = ByteArrayOutputStream().also {
         ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", it)
     }.toByteArray()
@@ -65,7 +66,8 @@ class AttachmentServiceTest {
 
     @BeforeEach fun repositories() {
         `when`(manager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
-        `when`(settings.lockOwnedLocal("work", "setting", "owner")).thenReturn(AttachmentSetting(id = "document"))
+        `when`(legacyWorlds.hasDocument("work", "setting")).thenReturn(true)
+        `when`(works.findById("work")).thenReturn(Optional.of(ImageWork(id = "work", ownerId = "owner")))
         `when`(works.lockOwned("work", "owner")).thenReturn(ImageWork(id = "work", ownerId = "owner"))
         `when`(attachments.saveAndFlush(any(SettingAttachment::class.java) ?: SettingAttachment())).thenAnswer { it.arguments[0] }
         `when`(images.saveAndFlush(any(ContentImage::class.java) ?: ContentImage())).thenAnswer { it.arguments[0] }
@@ -83,9 +85,11 @@ class AttachmentServiceTest {
     }
 
     @Test fun `setting attachments of a soft deleted work are not found`() {
-        `when`(works.lockOwned("work", "owner")).thenReturn(ImageWork(id = "work", ownerId = "owner", deletedAt = java.time.Instant.now()))
+        val deleted = ImageWork(id = "work", ownerId = "owner", deletedAt = java.time.Instant.now())
+        `when`(works.findById("work")).thenReturn(Optional.of(deleted))
+        `when`(works.lockOwned("work", "owner")).thenReturn(deleted)
         assertEquals("ATTACHMENT_NOT_FOUND", assertThrows(AttachmentFailure::class.java) { service.requireSettingUploadAccess("work", "setting", "owner") }.code)
-        verify(settings, never()).lockOwnedLocal("work", "setting", "owner")
+        verify(legacyWorlds, never()).hasDocument("work", "setting")
     }
 
     @Test fun `upload access is checked with the existing ownership rules before any file is read`() {
@@ -163,7 +167,7 @@ class AttachmentServiceTest {
         assertArrayEquals(file, payloads.allValues[0].bytes)
         assertArrayEquals(png, payloads.allValues[1].bytes)
         assertArrayEquals(png, payloads.allValues[2].bytes)
-        verify(settings).lockOwnedLocal("work", "setting", "owner")
+        verify(legacyWorlds).hasDocument("work", "setting")
         // 표지는 검사 전후 각각, 설정 첨부와 회차 이미지는 각 한 번 작품 소유권을 확인한다.
         verify(works, times(4)).lockOwned("work", "owner")
         verify(episodeService).read("work", "owner", 1)
@@ -194,7 +198,7 @@ class AttachmentServiceTest {
     }
 
     @Test fun `setting and episode limits remain separate and general files are not image uploads`() {
-        `when`(attachments.countBySettingDocumentIdAndKind("document", "IMAGE")).thenReturn(10L)
+        `when`(attachments.countBySettingDocumentIdAndKind(document, "IMAGE")).thenReturn(10L)
         `when`(images.countByWorkIdAndEpisodeNo("work", 1)).thenReturn(10L)
         assertEquals("ATTACHMENT_IMAGE_LIMIT", assertThrows(AttachmentFailure::class.java) {
             service.createSettingAttachment("work", "setting", "owner", request())
@@ -265,8 +269,8 @@ class AttachmentServiceTest {
     }
 
     @Test fun `setting delete restores old bytes on ambiguous failure and reports failed recovery`() {
-        val attachment = SettingAttachment(id = "attachment", settingDocumentId = "document", objectKey = "setting-attachments/old", mediaType = "image/png", byteSize = png.size.toLong())
-        `when`(attachments.findByIdAndSettingDocumentId("attachment", "document")).thenReturn(attachment)
+        val attachment = SettingAttachment(id = "attachment", settingDocumentId = document, objectKey = "setting-attachments/old", mediaType = "image/png", byteSize = png.size.toLong())
+        `when`(attachments.findByIdAndSettingDocumentId("attachment", document)).thenReturn(attachment)
         `when`(storage.read(attachment.objectKey)).thenReturn(AttachmentObjectResult(png))
         doThrow(AttachmentFailure(503, "ATTACHMENT_STORAGE_FAILURE", "저장소 실패")).`when`(storage).delete(attachment.objectKey)
         assertEquals("ATTACHMENT_STORAGE_FAILURE", assertThrows(AttachmentFailure::class.java) {
@@ -296,9 +300,9 @@ class AttachmentServiceTest {
         assertFalse(AttachmentService::class.java.methods.any { it.name in setOf("replaceEpisodeImage", "deleteEpisodeImage") })
     }
 
-    private fun stored(filename: String = "map.png") = SettingAttachment(id = "attachment", settingDocumentId = "document", objectKey = "setting-attachments/old",
+    private fun stored(filename: String = "map.png") = SettingAttachment(id = "attachment", settingDocumentId = document, objectKey = "setting-attachments/old",
         filename = filename, mediaType = "image/png", kind = "IMAGE", byteSize = png.size.toLong())
-        .also { `when`(attachments.findByIdAndSettingDocumentId("attachment", "document")).thenReturn(it) }
+        .also { `when`(attachments.findByIdAndSettingDocumentId("attachment", document)).thenReturn(it) }
 
     @Test fun `setting attachment rename changes only the stored filename and ignores extension case`() {
         val attachment = stored()
@@ -490,7 +494,7 @@ class AttachmentServiceTest {
         assertEquals("/api/v1/world-studios/world/cards/card/attachments/${created.id}/content", created.url)
         assertEquals("FILE", created.kind)
         verify(storage).upload(anyString(), any(AttachmentObjectPayload::class.java) ?: AttachmentObjectPayload(ByteArray(0), ""))
-        verifyNoInteractions(settings, works)
+        verifyNoInteractions(legacyWorlds, works)
     }
 
     @Test fun `card attachments are listed read downloaded renamed and deleted through the card queries and card URLs`() {
@@ -507,7 +511,7 @@ class AttachmentServiceTest {
         verify(storage).delete("setting-attachments/old")
         verify(attachments, never()).findAllBySettingDocumentIdOrderByCreatedAtAscIdAsc(anyString())
         verify(attachments, never()).findByIdAndSettingDocumentId(anyString(), anyString())
-        verifyNoInteractions(settings, works)
+        verifyNoInteractions(legacyWorlds, works)
     }
 
     @Test fun `replacing a card attachment keeps its id and card target and counts only that card's images`() {
@@ -579,23 +583,23 @@ class AttachmentServiceTest {
 
     @Test fun `a setting or a card takes at most 30 files while images keep their own limit`() {
         val note = request("note.txt", "text/plain", "본문".toByteArray())
-        `when`(attachments.countBySettingDocumentIdAndKind("document", "FILE")).thenReturn(30L)
+        `when`(attachments.countBySettingDocumentIdAndKind(document, "FILE")).thenReturn(30L)
         `when`(attachments.countByWorldCardIdAndKind("card", "FILE")).thenReturn(30L)
         assertEquals("ATTACHMENT_FILE_LIMIT", assertThrows(AttachmentFailure::class.java) { service.createSettingAttachment("work", "setting", "owner", note) }.code)
         assertEquals("ATTACHMENT_FILE_LIMIT", assertThrows(AttachmentFailure::class.java) { service.createSettingAttachment("world", "card", "owner", note, card = true) }.code)
         verifyNoInteractions(storage)
         assertEquals("IMAGE", service.createSettingAttachment("work", "setting", "owner", request()).kind)
-        `when`(attachments.countBySettingDocumentIdAndKind("document", "FILE")).thenReturn(29L)
+        `when`(attachments.countBySettingDocumentIdAndKind(document, "FILE")).thenReturn(29L)
         assertEquals("FILE", service.createSettingAttachment("work", "setting", "owner", note).kind)
     }
 
     @Test fun `replacing a file keeps the file count but turning an image into a file takes a file slot`() {
         val text = "본문".toByteArray()
-        `when`(attachments.countBySettingDocumentIdAndKind("document", "FILE")).thenReturn(30L)
-        val file = SettingAttachment(id = "file", settingDocumentId = "document", objectKey = "setting-attachments/file", filename = "a.txt", mediaType = "text/plain", kind = "FILE", byteSize = text.size.toLong())
-        val image = SettingAttachment(id = "image", settingDocumentId = "document", objectKey = "setting-attachments/image", filename = "a.png", mediaType = "image/png", kind = "IMAGE", byteSize = png.size.toLong())
-        `when`(attachments.findByIdAndSettingDocumentId("file", "document")).thenReturn(file)
-        `when`(attachments.findByIdAndSettingDocumentId("image", "document")).thenReturn(image)
+        `when`(attachments.countBySettingDocumentIdAndKind(document, "FILE")).thenReturn(30L)
+        val file = SettingAttachment(id = "file", settingDocumentId = document, objectKey = "setting-attachments/file", filename = "a.txt", mediaType = "text/plain", kind = "FILE", byteSize = text.size.toLong())
+        val image = SettingAttachment(id = "image", settingDocumentId = document, objectKey = "setting-attachments/image", filename = "a.png", mediaType = "image/png", kind = "IMAGE", byteSize = png.size.toLong())
+        `when`(attachments.findByIdAndSettingDocumentId("file", document)).thenReturn(file)
+        `when`(attachments.findByIdAndSettingDocumentId("image", document)).thenReturn(image)
         `when`(storage.read(file.objectKey)).thenReturn(AttachmentObjectResult(text))
         `when`(storage.read(image.objectKey)).thenReturn(AttachmentObjectResult(png))
         assertEquals("FILE", service.replaceSettingAttachment("work", "setting", "file", "owner", request("b.txt", "text/plain", "새 본문".toByteArray())).kind)

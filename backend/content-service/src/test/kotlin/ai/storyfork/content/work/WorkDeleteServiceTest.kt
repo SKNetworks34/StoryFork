@@ -15,7 +15,8 @@ import ai.storyfork.content.publication.service.dto.PublishedEpisodeResponse
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.work.service.*
 import ai.storyfork.content.work.service.dto.WorkAccessResult
-import ai.storyfork.content.world.repository.*
+import ai.storyfork.content.world.service.WorldService
+import org.springframework.transaction.support.TransactionTemplate
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -32,7 +33,8 @@ class WorkDeleteServiceTest {
     @Mock lateinit var access: WorkAccessService
     @Mock lateinit var members: ContentMemberService
     @Mock lateinit var works: WorkRepository
-    @Mock lateinit var worlds: WorldRepository
+    @Mock lateinit var legacyWorlds: WorldService
+    @Mock lateinit var contentTx: TransactionTemplate
     @Mock lateinit var workWorlds: WorkWorldHistoryRepository
     @Mock lateinit var visibility: WorkPublicationHistoryRepository
     @Mock lateinit var policies: ForkPolicyHistoryRepository

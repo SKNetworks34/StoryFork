@@ -83,7 +83,7 @@
 | Leaf / 이력 | 주요 테이블 | 비고 |
 |---|---|---|
 | `db/migration/worldstudio` · `world_studio_schema_history` | `worldstudio.world`·draft·card*·relationship*·revision*·`relationship_state`·initial_*·`manuscript_build_*`·`world_review_result`·`card_category`·cover/image·seed markers 등 | Neo4j 관계 포함 |
-| `db/migration/world`(Content 전역 `content_schema_history`에 묶인 V3·V26 등) | `world`·`setting_document`·`setting_*`·`world_checkpoint`·`work_world_history` 등 | **이력 분리 방법 열린 질문**(아래). 규칙은 world-service 소유 |
+| `db/migration/world` · `world_legacy_schema_history`(P3-3) | `world`·`setting_document`·`setting_*`·`world_checkpoint`·wiki | public 스키마·새 이력. Content `work_world_history`만 `content_schema_history` V3(soft `world_id`) |
 
 ### Content에 남는 것
 

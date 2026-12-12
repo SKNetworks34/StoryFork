@@ -12,14 +12,17 @@ ROOT = HERE.parents[1]
 MIGRATIONS = {
     'core': ROOT / 'backend/core-service/src/main/resources/db/migration/sample/V9__sample_auth_member.sql',
     'content': ROOT / 'backend/content-service/src/main/resources/db/migration/sample/V16__sample_content.sql',
+    # P3-3: 옛 설정집 샘플은 world-service world_legacy_schema_history V4.
+    'world': ROOT / 'backend/world-service/src/main/resources/db/migration/world/V4__sample_legacy_world.sql',
 }
+# CSV 폴더. world 표는 여전히 content/*.csv에 두고 렌더만 world V4로 보낸다.
+CSV_ROOT = {'core': HERE / 'core', 'content': HERE / 'content', 'world': HERE / 'content'}
 # Fixed schema/column allowlist, in FK insertion order. No CSV value becomes an SQL identifier.
 TABLES = {
     'core': {'auth_member': 'id,email,password_hash,nickname,operator'},
     'content': {
         'member': 'id',
         'work': 'id,owner_id,title,description,origin_kind,creation_type,revision,deleted_episode_revision,created_at,slug,author_name,theme,hook,hanja,hero_line1,hero_line2,hero_background',
-        'world': 'id,owner_id,name,description,revision,created_at',
         'work_world_history': 'id,work_id,world_id,revision_no,changed_at',
         'work_publication_history': 'id,work_id,revision_no,visibility,changed_at',
         'work_genre': 'work_id,genre_id',
@@ -28,6 +31,15 @@ TABLES = {
         'episode_version': 'id,episode_id,content_version_id,revision_no,title,content,created_at,is_saved,work_world_history_id',
         'publication_event': 'id,episode_version_id,actor_id,action,outcome,occurred_at,trigger_kind',
         'fork_policy_history': 'id,work_id,allow_creation,allow_publication,episode_scope,start_episode_id,changed_at,revision_no',
+        'checkpoint': 'id,work_id,episode_id,basis_episode_version_id,status,created_at',
+        'checkpoint_episode': 'checkpoint_id,source_work_id,episode_id,episode_version_id',
+        'checkpoint_setting': 'checkpoint_id,setting_document_id,setting_version_id',
+        'fork': 'work_id,source_work_id,owner_id,source_checkpoint_id,confirmed_policy_history_id,conditions_confirmed_at,source_title,direction,world_revision,created_at',
+        'fork_source_setting': 'fork_work_id,setting_document_id,setting_version_id',
+        'fork_world_reference': 'fork_work_id,source_world_id,reference_status,last_followed_checkpoint_id,detached_at',
+    },
+    'world': {
+        'world': 'id,owner_id,name,description,revision,created_at',
         'setting_document': 'id,world_id,logical_id,created_at',
         'setting_visibility_history': 'id,setting_document_id,revision_no,default_visibility,changed_at',
         'setting_visibility_range': 'id,visibility_history_id,start_episode_id,end_episode_id,visibility',
@@ -41,12 +53,6 @@ TABLES = {
         'setting_tag': 'id,owner_id,name',
         'setting_version_tag': 'setting_version_id,setting_tag_id,position',
         'setting_document_tag': 'setting_document_id,setting_tag_id',
-        'checkpoint': 'id,work_id,episode_id,basis_episode_version_id,status,created_at',
-        'checkpoint_episode': 'checkpoint_id,source_work_id,episode_id,episode_version_id',
-        'checkpoint_setting': 'checkpoint_id,setting_document_id,setting_version_id',
-        'fork': 'work_id,source_work_id,owner_id,source_checkpoint_id,confirmed_policy_history_id,conditions_confirmed_at,source_title,direction,world_revision,created_at',
-        'fork_source_setting': 'fork_work_id,setting_document_id,setting_version_id',
-        'fork_world_reference': 'fork_work_id,source_world_id,reference_status,last_followed_checkpoint_id,detached_at',
     },
 }
 TABLES = {service: {table: columns.split(',') for table, columns in tables.items()} for service, tables in TABLES.items()}
@@ -114,13 +120,26 @@ def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def render_sql(service, root=HERE):
+def render_sql(service, root=None):
+    csv_root = Path(root) if root is not None else CSV_ROOT[service]
     tables = TABLES[service]
-    if {p.stem for p in (root / service).glob('*.csv')} != set(tables):
-        raise ValueError('CSV table set does not match the fixed service allowlist')
-    rows = {t: read_table(root / service / (t + '.csv'), cols) for t, cols in tables.items()}  # Validate everything first.
-    output = [f'-- Generated from infrastructure/sample-data/{service}/*.csv by load.py. Do not edit by hand.\n'
-              '-- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).']
+    # content CSV 폴더에는 world 표도 같이 있다. 서비스 allowlist만 검사한다.
+    present = {p.stem for p in csv_root.glob('*.csv')}
+    missing = set(tables) - present
+    if missing:
+        raise ValueError(f'Missing CSV for {service}: {sorted(missing)}')
+    rows = {t: read_table(csv_root / (t + '.csv'), cols) for t, cols in tables.items()}  # Validate everything first.
+    header = (
+        f'-- Generated from infrastructure/sample-data/{csv_root.name}/*.csv by load.py. Do not edit by hand.\n'
+        '-- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).'
+    )
+    if service == 'world':
+        header = (
+            '-- P3-3: 옛 설정집 샘플(Content V16에서 이관). world_legacy_schema_history V4.\n'
+            '-- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.\n'
+            '-- Additive development samples: rows whose key already exists are kept as-is (ON CONFLICT DO NOTHING).'
+        )
+    output = [header]
     for table, columns in tables.items():
         if not rows[table]:
             continue

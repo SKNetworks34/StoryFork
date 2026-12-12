@@ -135,6 +135,11 @@ class SampleImportTest(unittest.TestCase):
                     self.assertEqual(columns, next(csv.reader(io.StringIO(path.read_text(encoding='utf-8')))))
                     self.assertEqual(rows.get(table, []), loader.read_table(path, columns))
             self.assertFalse((HERE / service / 'import.sql').exists())
+        # P3-3: world 표 CSV는 content/에 두고 TABLES['world']로 렌더한다.
+        for table, columns in loader.TABLES['world'].items():
+            path = HERE / 'content' / (table + '.csv')
+            self.assertEqual(columns, next(csv.reader(io.StringIO(path.read_text(encoding='utf-8')))))
+            self.assertEqual(self.rows.get(table, []), loader.read_table(path, columns))
         self.assertEqual(9, len(loader.read_table(HERE / 'core/auth_member.csv', loader.TABLES['core']['auth_member'])))
         self.assertTrue(all(not r['operator'] for r in generator.core_rows(self.source)['auth_member']))
         # No SQL generators or whole-aggregate JSON fields serve as a second sample source.
@@ -144,7 +149,11 @@ class SampleImportTest(unittest.TestCase):
     def test_loader_columns_exist_in_owned_migrations(self):
         # A real PostgreSQL apply failed on a CSV-only column; keep loader columns tied to the migration schema.
         import re
-        migrations = ROOT / 'backend/core-service/src/main/resources/db/migration', ROOT / 'backend/content-service/src/main/resources/db/migration'
+        migrations = (
+            ROOT / 'backend/core-service/src/main/resources/db/migration',
+            ROOT / 'backend/content-service/src/main/resources/db/migration',
+            ROOT / 'backend/world-service/src/main/resources/db/migration/world',
+        )
         sql = '\n'.join(p.read_text() for base in migrations for p in sorted(base.rglob('V*.sql')))
         columns = {}
         for table, body in re.findall(r'CREATE TABLE (\w+) \((.*?)\);', sql, re.S):
@@ -158,15 +167,19 @@ class SampleImportTest(unittest.TestCase):
 
     def test_flyway_migrations_are_exactly_rendered_from_csv(self):
         loader = self.loader()
-        self.assertEqual({'core': 'V9__sample_auth_member.sql', 'content': 'V16__sample_content.sql'}, {s: p.name for s, p in loader.MIGRATIONS.items()})
+        self.assertEqual(
+            {'core': 'V9__sample_auth_member.sql', 'content': 'V16__sample_content.sql', 'world': 'V4__sample_legacy_world.sql'},
+            {s: p.name for s, p in loader.MIGRATIONS.items()},
+        )
         for service, path in loader.MIGRATIONS.items():
             self.assertEqual(loader.render_sql(service), path.read_text(encoding='utf-8'), f'regenerate {path.name} with load.py')
 
     def test_rendered_sql_is_additive_and_literal_safe(self):
         loader = self.loader()
-        for service in ('core', 'content'):
+        for service in ('core', 'content', 'world'):
             sql = loader.render_sql(service)
-            filled = [t for t, cols in loader.TABLES[service].items() if loader.read_table(HERE / service / (t + '.csv'), cols)]
+            csv_root = loader.CSV_ROOT[service]
+            filled = [t for t, cols in loader.TABLES[service].items() if loader.read_table(csv_root / (t + '.csv'), cols)]
             self.assertEqual([f'INSERT INTO {t} (' for t in filled], [line[:len(f'INSERT INTO {t} (')] for t, line in zip(filled, [l for l in sql.splitlines() if l.startswith('INSERT INTO')])])
             for forbidden in ('UPDATE ', 'DELETE ', 'DROP ', 'TRUNCATE', 'DO UPDATE', '${'):
                 self.assertNotIn(forbidden, sql)
@@ -177,6 +190,8 @@ class SampleImportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             loader.sql_literal('${flyway:user}')
         self.assertIn("ON CONFLICT (work_id, genre_id) DO NOTHING;", loader.render_sql('content'))
+        self.assertIn("INSERT INTO world (", loader.render_sql('world'))
+        self.assertNotIn('INSERT INTO world (', loader.render_sql('content'))
         self.assertNotIn('psql', (HERE / 'load.py').read_text())
 
     def test_invalid_csv_fails_before_rendering(self):

@@ -4,9 +4,11 @@ import ai.storyfork.content._common.helper.buildRestClient
 import ai.storyfork.content._common.helper.validateHttpBaseUrl
 import ai.storyfork.content._common.helper.validatePositiveDuration
 import ai.storyfork.content.auth.config.operatorReading
+import ai.storyfork.content.worldclient.HttpLegacyWorldClient
 import ai.storyfork.content.worldclient.HttpManuscriptBuildClient
 import ai.storyfork.content.worldclient.HttpPublicWorldClient
 import ai.storyfork.content.worldclient.HttpWorldStudioClient
+import ai.storyfork.content.worldclient.LegacyWorldClient
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.worldclient.WorldStudioClient
@@ -66,6 +68,10 @@ class WorldPortClientConfig {
     @Bean
     fun manuscriptBuildClient(worldPortManuscriptRestClient: RestClient): ManuscriptBuildClient =
         HttpManuscriptBuildClient(worldPortManuscriptRestClient)
+
+    @Bean
+    fun legacyWorldClient(worldPortRestClient: RestClient): LegacyWorldClient =
+        HttpLegacyWorldClient(worldPortRestClient)
 
     private fun worldClient(
         builder: RestClient.Builder,

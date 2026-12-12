@@ -14,8 +14,7 @@ CREATE TABLE checkpoint_episode (
 );
 CREATE TABLE checkpoint_setting (
     checkpoint_id varchar(36) NOT NULL REFERENCES checkpoint(id), setting_document_id varchar(36) NOT NULL,
-    setting_version_id varchar(36) NOT NULL, PRIMARY KEY(checkpoint_id,setting_document_id),
-    FOREIGN KEY(setting_document_id,setting_version_id) REFERENCES setting_version(setting_document_id,id)
+    setting_version_id varchar(36) NOT NULL, PRIMARY KEY(checkpoint_id,setting_document_id)
 );
 
 CREATE TABLE fork_policy_history (
@@ -42,14 +41,13 @@ CREATE TABLE fork (
     FOREIGN KEY(source_work_id,confirmed_policy_history_id) REFERENCES fork_policy_history(work_id,id)
 );
 CREATE TABLE fork_world_reference (
-    fork_work_id varchar(36) PRIMARY KEY REFERENCES fork(work_id), source_world_id varchar(36) NOT NULL REFERENCES world(id),
+    fork_work_id varchar(36) PRIMARY KEY REFERENCES fork(work_id), source_world_id varchar(36) NOT NULL,
     reference_status text NOT NULL CHECK(reference_status IN ('following','independent')),
     last_followed_checkpoint_id varchar(36) REFERENCES checkpoint(id), detached_at timestamptz
 );
 CREATE TABLE fork_source_setting (
     fork_work_id varchar(36) NOT NULL REFERENCES fork(work_id), setting_document_id varchar(36) NOT NULL,
-    setting_version_id varchar(36) NOT NULL, PRIMARY KEY(fork_work_id,setting_document_id),
-    FOREIGN KEY(setting_document_id,setting_version_id) REFERENCES setting_version(setting_document_id,id)
+    setting_version_id varchar(36) NOT NULL, PRIMARY KEY(fork_work_id,setting_document_id)
 );
 CREATE TABLE fork_source_change (
     id varchar(36) PRIMARY KEY, fork_work_id varchar(36) NOT NULL REFERENCES fork(work_id), source_change_ref text NOT NULL,

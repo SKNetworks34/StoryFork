@@ -16,7 +16,8 @@ import ai.storyfork.content.work.entity.*
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.work.service.*
 import ai.storyfork.content.work.service.dto.*
-import ai.storyfork.content.world.repository.*
+import ai.storyfork.content.world.service.WorldService
+import org.springframework.transaction.support.TransactionTemplate
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -32,9 +33,9 @@ class WorkPolicyServiceTest {
     @Mock lateinit var access: WorkAccessService
     @Mock lateinit var members: ContentMemberService
     @Mock lateinit var works: WorkRepository
-    @Mock lateinit var worlds: WorldRepository
-    @Mock lateinit var settings: SettingDocumentRepository
-    @Mock lateinit var workWorlds: WorkWorldHistoryRepository
+    @Mock lateinit var legacyWorlds: WorldService
+    @Mock lateinit var contentTx: TransactionTemplate
+        @Mock lateinit var workWorlds: WorkWorldHistoryRepository
     @Mock lateinit var visibility: WorkPublicationHistoryRepository
     @Mock lateinit var policies: ForkPolicyHistoryRepository
     @Mock lateinit var selectedPolicyEpisodes: ForkPolicyEpisodeRepository

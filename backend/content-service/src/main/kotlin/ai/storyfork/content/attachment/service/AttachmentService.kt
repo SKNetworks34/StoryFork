@@ -7,14 +7,15 @@ import ai.storyfork.content.attachment.entity.ContentImage
 import ai.storyfork.content.attachment.entity.SettingAttachment
 import ai.storyfork.content.attachment.helper.AttachmentUploadHelper
 import ai.storyfork.content.attachment.helper.CoverThumbnail
-import ai.storyfork.content.attachment.repository.AttachmentSettingRepository
 import ai.storyfork.content.attachment.repository.ContentImageRepository
 import ai.storyfork.content.attachment.repository.ImageWorkRepository
 import ai.storyfork.content.attachment.repository.SettingAttachmentRepository
 import ai.storyfork.content.attachment.service.dto.*
+import ai.storyfork.content._common.helper.settingDocumentId
 import ai.storyfork.content.imagegeneration.client.CoverModerationClient
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.episode.service.EpisodeService
+import ai.storyfork.content.world.service.WorldService
 import java.util.UUID
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
@@ -28,7 +29,6 @@ private const val MAX_FILES = 30
 
 @Service
 class AttachmentService(
-    private val settings: AttachmentSettingRepository,
     private val attachments: SettingAttachmentRepository,
     private val images: ContentImageRepository,
     private val works: ImageWorkRepository,
@@ -38,17 +38,25 @@ class AttachmentService(
     @Qualifier("attachmentTransactions") private val transactions: TransactionTemplate,
     private val imageEpisodes: ai.storyfork.content.attachment.repository.ImageEpisodeRepository,
     private val coverModeration: CoverModerationClient,
+    private val legacyWorlds: WorldService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private fun missingSettingAttachment(): Nothing = throw AttachmentFailure(404, "ATTACHMENT_NOT_FOUND", "설정 또는 첨부를 찾을 수 없어요.")
-    /** [card]이면 세계관 카드(#735)다: [CardAttachmentService]가 세계관 소유·지우지 않은 카드를 이미 확인했으므로 카드 ID를 그대로 대상으로 쓴다. */
-    private fun ownedSetting(workId: String, settingId: String, owner: String, card: Boolean = false): String {
+    /** World HTTP는 첨부 TX 밖에서(카드 hasCard와 같음). */
+    private fun verifyLegacySetting(workId: String, settingId: String, owner: String): String {
+        if (owner.isBlank() || owner.length > 200) throw AttachmentFailure(401, "ATTACHMENT_UNAUTHENTICATED", "인증이 필요해요.")
+        val acting = actingOwner(workId, owner)
+        works.findById(workId).orElse(null)?.takeIf { it.ownerId == acting && it.deletedAt == null } ?: missingSettingAttachment()
+        if (!legacyWorlds.hasDocument(workId, settingId)) missingSettingAttachment()
+        return settingDocumentId(workId, settingId)
+    }
+    /** [card]이면 세계관 카드(#735)다. 옛 설정은 [verifyLegacySetting]으로 이미 확인한 document id를 넘긴다. */
+    private fun ownedSetting(workId: String, settingId: String, owner: String, card: Boolean = false, verifiedDocument: String? = null): String {
         if (owner.isBlank() || owner.length > 200) throw AttachmentFailure(401, "ATTACHMENT_UNAUTHENTICATED", "인증이 필요해요.")
         if (card) return settingId
-        // 소프트 삭제한 작품의 설정 첨부는 새 행위에서 제외한다(DEC-42).
         val acting = actingOwner(workId, owner)
         works.lockOwned(workId, acting)?.takeIf { it.deletedAt == null } ?: missingSettingAttachment()
-        return settings.lockOwnedLocal(workId, settingId, acting)?.id ?: missingSettingAttachment()
+        return verifiedDocument ?: verifyLegacySetting(workId, settingId, owner)
     }
     private fun find(id: String, documentId: String, card: Boolean) =
         (if (card) attachments.findByIdAndWorldCardId(id, documentId) else attachments.findByIdAndSettingDocumentId(id, documentId)) ?: missingSettingAttachment()
@@ -71,48 +79,67 @@ class AttachmentService(
         throw AttachmentFailure(503, "ATTACHMENT_DATABASE_FAILURE", "첨부 정보를 저장하거나 조회하지 못했어요.")
     }
 
-    /** 파일을 읽기 전에 소유 설정인지 확인한다. 잠금은 이 조회 트랜잭션 동안만 잡고 파일 처리 전에 풀린다. 저장 전 재확인은 각 업로드 메서드가 유지한다. */
-    fun requireSettingUploadAccess(work: String, setting: String, owner: String) { settingTransaction { ownedSetting(work, setting, owner) } }
+    /** 파일을 읽기 전에 소유 설정인지 확인한다. World 확인은 TX 밖, 잠금은 조회 트랜잭션 동안만. */
+    fun requireSettingUploadAccess(work: String, setting: String, owner: String) {
+        val document = verifyLegacySetting(work, setting, owner)
+        settingTransaction { ownedSetting(work, setting, owner, verifiedDocument = document) }
+    }
 
     // ponytail: same-setting reads/writes serialize through S3 I/O; split read locking only if measured contention warrants it.
-    fun listSettingAttachments(work: String, setting: String, owner: String, card: Boolean = false) = settingTransaction {
-        val document = ownedSetting(work, setting, owner, card)
-        AttachmentListResponse((if (card) attachments.findAllByWorldCardIdOrderByCreatedAtAscIdAsc(document) else attachments.findAllBySettingDocumentIdOrderByCreatedAtAscIdAsc(document))
-            .map { response(it, work, setting) })
+    fun listSettingAttachments(work: String, setting: String, owner: String, card: Boolean = false): AttachmentListResponse {
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
+        return settingTransaction {
+            val document = ownedSetting(work, setting, owner, card, verified)
+            AttachmentListResponse((if (card) attachments.findAllByWorldCardIdOrderByCreatedAtAscIdAsc(document) else attachments.findAllBySettingDocumentIdOrderByCreatedAtAscIdAsc(document))
+                .map { response(it, work, setting) })
+        }
     }
-    fun readSettingAttachment(work: String, setting: String, id: String, owner: String, card: Boolean = false) = settingTransaction {
-        response(find(id, ownedSetting(work, setting, owner, card), card), work, setting)
+    fun readSettingAttachment(work: String, setting: String, id: String, owner: String, card: Boolean = false): AttachmentResponse {
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
+        return settingTransaction {
+            response(find(id, ownedSetting(work, setting, owner, card, verified), card), work, setting)
+        }
     }
-    fun downloadSettingAttachment(work: String, setting: String, id: String, owner: String, card: Boolean = false) = settingTransaction {
-        val attachment = find(id, ownedSetting(work, setting, owner, card), card)
-        val bytes = readObject(attachment).bytes
-        AttachmentDownloadResult(response(attachment, work, setting), bytes)
+    fun downloadSettingAttachment(work: String, setting: String, id: String, owner: String, card: Boolean = false): AttachmentDownloadResult {
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
+        return settingTransaction {
+            val attachment = find(id, ownedSetting(work, setting, owner, card, verified), card)
+            val bytes = readObject(attachment).bytes
+            AttachmentDownloadResult(response(attachment, work, setting), bytes)
+        }
     }
-    fun createSettingAttachment(work: String, setting: String, owner: String, payload: AttachmentUploadPayload, card: Boolean = false) = settingTransaction {
-        val document = ownedSetting(work, setting, owner, card)
-        limit(document, payload.kind, card = card)
-        val key = "setting-attachments/${UUID.randomUUID()}"
-        storage.upload(key, AttachmentObjectPayload(payload.bytes, payload.mediaType))
-        val attachment = attachments.saveAndFlush(SettingAttachment(settingDocumentId=document.takeUnless { card }, worldCardId=document.takeIf { card }, objectKey=key, filename=payload.filename,
-            mediaType=payload.mediaType, kind=payload.kind, byteSize=payload.bytes.size.toLong()))
-        response(attachment, work, setting)
+    fun createSettingAttachment(work: String, setting: String, owner: String, payload: AttachmentUploadPayload, card: Boolean = false): AttachmentResponse {
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
+        return settingTransaction {
+            val document = ownedSetting(work, setting, owner, card, verified)
+            limit(document, payload.kind, card = card)
+            val key = "setting-attachments/${UUID.randomUUID()}"
+            storage.upload(key, AttachmentObjectPayload(payload.bytes, payload.mediaType))
+            val attachment = attachments.saveAndFlush(SettingAttachment(settingDocumentId=document.takeUnless { card }, worldCardId=document.takeIf { card }, objectKey=key, filename=payload.filename,
+                mediaType=payload.mediaType, kind=payload.kind, byteSize=payload.bytes.size.toLong()))
+            response(attachment, work, setting)
+        }
     }
     /** 파일명만 DB에서 바꾼다. 확장자가 형식을 정하므로 대소문자만 무시하고 그대로 두며, 저장소 객체·미디어 형식·크기는 건드리지 않는다. */
-    fun renameSettingAttachment(work: String, setting: String, id: String, owner: String, request: AttachmentRenameRequest, card: Boolean = false) = settingTransaction {
-        val attachment = find(id, ownedSetting(work, setting, owner, card), card)
-        val name = request.filename
-        fun extension(value: String) = value.substringAfterLast('.', "").lowercase()
-        if (name == null || !AttachmentUploadHelper.validFilename(name) || extension(name) != extension(attachment.filename))
-            throw AttachmentFailure(422, "ATTACHMENT_INVALID", "파일명을 확인해 주세요. 확장자는 바꿀 수 없어요.")
-        attachment.filename = name
-        response(attachments.saveAndFlush(attachment), work, setting)
+    fun renameSettingAttachment(work: String, setting: String, id: String, owner: String, request: AttachmentRenameRequest, card: Boolean = false): AttachmentResponse {
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
+        return settingTransaction {
+            val attachment = find(id, ownedSetting(work, setting, owner, card, verified), card)
+            val name = request.filename
+            fun extension(value: String) = value.substringAfterLast('.', "").lowercase()
+            if (name == null || !AttachmentUploadHelper.validFilename(name) || extension(name) != extension(attachment.filename))
+                throw AttachmentFailure(422, "ATTACHMENT_INVALID", "파일명을 확인해 주세요. 확장자는 바꿀 수 없어요.")
+            attachment.filename = name
+            response(attachments.saveAndFlush(attachment), work, setting)
+        }
     }
     fun replaceSettingAttachment(work: String, setting: String, id: String, owner: String, payload: AttachmentUploadPayload, card: Boolean = false): AttachmentResponse {
         var previousKey: String? = null
         var backup: AttachmentObjectPayload? = null
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
         try {
             return settingTransaction {
-                val document = ownedSetting(work, setting, owner, card)
+                val document = ownedSetting(work, setting, owner, card, verified)
                 val attachment = find(id, document, card)
                 limit(document, payload.kind, attachment.kind, card)
                 val oldKey = attachment.objectKey
@@ -131,9 +158,10 @@ class AttachmentService(
     fun deleteSettingAttachment(work: String, setting: String, id: String, owner: String, card: Boolean = false) {
         var previousKey: String? = null
         var backup: AttachmentObjectPayload? = null
+        val verified = if (card) null else verifyLegacySetting(work, setting, owner)
         try {
             settingTransaction {
-                val attachment = find(id, ownedSetting(work, setting, owner, card), card)
+                val attachment = find(id, ownedSetting(work, setting, owner, card, verified), card)
                 val oldObject = readObject(attachment)
                 attachments.delete(attachment); attachments.flush()
                 previousKey=attachment.objectKey; backup=oldObject

@@ -20,23 +20,16 @@ class WorldPortBoundaryTest {
     private val content = main.resolve("ai/storyfork/content")
     private val world = content.resolve("world")
 
-    /** 규칙 A 허용: 파일 경로(src/main/kotlin 기준) + import FQN. */
-    private val allowA =
-        setOf(
-            // 용량 집계가 옛 설정 문서를 아직 직접 읽음(옛 설정집 P3-3)
-            "ai/storyfork/content/storage/service/StorageUsageService.kt" to
-                "ai.storyfork.content.world.repository.SettingDocumentRepository",
-            // 작품 서비스가 옛 world.repository를 아직 직접 씀
-            "ai/storyfork/content/work/service/WorkService.kt" to
-                "ai.storyfork.content.world.repository.*",
-        )
+    /** 규칙 A 허용: 파일 경로(src/main/kotlin 기준) + import FQN. P3-3 이후 잔여 없음. */
+    private val allowA = emptySet<Pair<String, String>>()
 
-    /** 규칙 B 허용: Local*는 스캔에서 제외. 여기엔 그 밖 잔여만. */
+    /** 규칙 B 허용: Local*는 스캔에서 제외. 조율 WorldService·Checkpoint가 own()에 WorkAccess를 씀. */
     private val allowB =
         setOf(
-            // 옛 설정집 WorldService가 work 리포를 직접 씀(이관 때 동반 이동)
             "ai/storyfork/content/world/service/WorldService.kt" to
-                "ai.storyfork.content.work.repository.*",
+                "ai.storyfork.content.work.service.WorkAccessService",
+            "ai/storyfork/content/world/service/WorldCheckpointService.kt" to
+                "ai.storyfork.content.work.service.WorkAccessService",
         )
 
     private val forbiddenA =

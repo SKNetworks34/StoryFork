@@ -74,8 +74,8 @@ class EpisodeImageAuthorizationTest {
     private val content = mock(WorkService::class.java)
     private val storage = mock(AttachmentStorageClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java)
-    private val attachments = AttachmentService(mock(AttachmentSettingRepository::class.java), mock(SettingAttachmentRepository::class.java),
-        images, mock(ImageWorkRepository::class.java), content, writing, storage, TransactionTemplate(manager), mock(ImageEpisodeRepository::class.java), mock(CoverModerationClient::class.java))
+    private val attachments = AttachmentService(mock(SettingAttachmentRepository::class.java),
+        images, mock(ImageWorkRepository::class.java), content, writing, storage, TransactionTemplate(manager), mock(ImageEpisodeRepository::class.java), mock(CoverModerationClient::class.java), mock(WorldService::class.java))
     private val episode = EpisodeEntity("episode", "work", 1)
     private val draft = EpisodeDraftEntity("episode", "original title", "original body", 4)
     private val row = EpisodeCurrentEntity("episode", "work", 1)
