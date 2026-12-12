@@ -1,9 +1,14 @@
 import { useState } from 'react'
 
 import { API_KEY_NAME_MAX } from '../../../../domain/entities/apiKey'
+import { PLAN_CATALOG } from '../../../../domain/entities/plan'
 import { kstDateTime } from '../../../shared/format'
 import { Sheet } from '../../../shared/Sheet'
 import { useApiKeyViewModel } from '../viewmodel/useApiKeyViewModel'
+
+const mcpLimitLine = PLAN_CATALOG
+  .map((p) => `${p.name} ${p.mcpPerMinute}/분·${p.mcpPerDay.toLocaleString('en-US')}/일`)
+  .join(' · ')
 
 /** 계정 탭 API Key: MCP 서버 접속용 키 발급·복사·폐기. */
 export function ApiKeyView() {
@@ -27,10 +32,27 @@ export function ApiKeyView() {
     }
   }
 
+  const mcpUrl = `${typeof location !== 'undefined' ? location.origin : ''}/mcp`
+  const example = JSON.stringify({
+    mcpServers: {
+      storyfork: {
+        url: mcpUrl,
+        headers: { Authorization: 'Bearer sfk_...' },
+      },
+    },
+  }, null, 2)
+
   return (
     <>
       <h2>API Key</h2>
       <p className="note2">MCP 서버 접속에만 쓰여요.</p>
+      <section className="tcard mecard" aria-labelledby="api-key-connect-title">
+        <h3 id="api-key-connect-title">MCP 연결</h3>
+        <p className="small">엔드포인트 <code>{mcpUrl}</code></p>
+        <p className="small muted">요금제별 한도: {mcpLimitLine}</p>
+        <p className="small muted" style={{ marginTop: 8 }}>Claude Desktop·Cursor 설정 예시</p>
+        <pre className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{example}</pre>
+      </section>
       <section className="tcard mecard" aria-labelledby="api-key-issue-title" aria-busy={vm.pending}>
         <h3 id="api-key-issue-title">새 키 발급</h3>
         <form className="auth-form" noValidate onSubmit={(e) => {

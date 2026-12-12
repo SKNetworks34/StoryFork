@@ -27,8 +27,15 @@ fun operatorReading(): Boolean {
         SecurityContextHolder.getContext().authentication?.authorities?.any { it.authority == OPERATOR_AUTHORITY } == true
 }
 
-/** 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다. */
-class ContentAuthenticationFilter(private val service: CoreAuthVerificationService, private val mapper: JsonMapper) : OncePerRequestFilter() {
+/**
+ * 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다.
+ * [allowApiKey]가 false면(기본) `credential=api-key`는 경로와 상관없이 401이다. MCP 체인만 true로 둔다.
+ */
+class ContentAuthenticationFilter(
+    private val service: CoreAuthVerificationService,
+    private val mapper: JsonMapper,
+    private val allowApiKey: Boolean = false,
+) : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val authorization = request.getHeader(HttpHeaders.AUTHORIZATION)
         if (authorization != null && authorization.startsWith("Bearer", ignoreCase = true)) {
@@ -41,9 +48,21 @@ class ContentAuthenticationFilter(private val service: CoreAuthVerificationServi
                 mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
                 return
             }
+            // 경로 문자열 검사 없음(인코딩 우회 방지). MCP 체인만 allowApiKey=true.
+            if (member.credential == "api-key" && !allowApiKey) {
+                SecurityContextHolder.clearContext()
+                response.status = 401
+                response.contentType = "application/json"
+                response.characterEncoding = "UTF-8"
+                response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                mapper.writeValue(response.writer, VerificationErrorResponse("API Key는 MCP 접속에만 쓸 수 있어요.", "API_KEY_NOT_ALLOWED"))
+                return
+            }
             val context = SecurityContextHolder.createEmptyContext()
             val authorities = if (member.operator) listOf(SimpleGrantedAuthority(OPERATOR_AUTHORITY)) else emptyList()
-            context.authentication = UsernamePasswordAuthenticationToken.authenticated(member.memberId.toString(), null, authorities)
+            context.authentication = UsernamePasswordAuthenticationToken.authenticated(
+                member.memberId.toString(), member.credential, authorities,
+            )
             SecurityContextHolder.setContext(context)
         }
         chain.doFilter(request, response)

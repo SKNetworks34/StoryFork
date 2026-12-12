@@ -9,8 +9,8 @@ const catalog: PlanCatalogItem[] = [
   { code: 'pro', name: 'Pro', priceKrw: 9900, credits: 1100, mcpPerMinute: 30, mcpPerDay: 3000 },
   { code: 'max', name: 'Max', priceKrw: 29900, credits: 3600, mcpPerMinute: 60, mcpPerDay: 10000 },
 ]
-const free: MemberPlan = { plan: 'free', startedAt: null, expiresAt: null }
-const pro: MemberPlan = { plan: 'pro', startedAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T00:00:00Z' }
+const free: MemberPlan = { plan: 'free', startedAt: null, expiresAt: null, mcpUsedToday: 0 }
+const pro: MemberPlan = { plan: 'pro', startedAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T00:00:00Z', mcpUsedToday: 12 }
 
 const fake = (over: Partial<PlanRepository> = {}): PlanRepository => ({
   catalog: async () => catalog,

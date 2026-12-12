@@ -1,6 +1,7 @@
 package ai.storyfork.core.plan
 
 import ai.storyfork.core.plan.controller.PlanController
+import ai.storyfork.core.plan.service.McpRateLimitService
 import ai.storyfork.core.plan.service.PlanSubscriptionService
 import ai.storyfork.core.plan.service.UnknownPlanException
 import ai.storyfork.core.plan.service.dto.MemberPlanResponse
@@ -22,7 +23,8 @@ import org.springframework.security.oauth2.jwt.Jwt
 /** 구독 API: 빈·긴 orderKey 400, UNIQUE 위반 시 한 번 재시도. */
 class PlanControllerTest {
     private val subscriptions = mock(PlanSubscriptionService::class.java)
-    private val controller = PlanController(subscriptions)
+    private val mcpRateLimits = mock(McpRateLimitService::class.java)
+    private val controller = PlanController(subscriptions, mcpRateLimits)
     private val me = UUID.randomUUID()
     private val jwt = Jwt.withTokenValue("t").header("alg", "none").subject(me.toString()).build()
 
@@ -52,8 +54,20 @@ class PlanControllerTest {
         `when`(subscriptions.subscribe(anyMember(), anyBody(), anyTime()))
             .thenThrow(DataIntegrityViolationException("duplicate order_key"))
             .thenReturn(replay)
+        `when`(mcpRateLimits.usedToday(anyMember(), anyTime())).thenReturn(0)
 
         assertEquals(replay, controller.subscribe(jwt, body))
         verify(subscriptions, times(2)).subscribe(anyMember(), anyBody(), anyTime())
+    }
+
+    @Test
+    fun `subscribe response fills mcpUsedToday from usedToday`() {
+        val body = PlanSubscribeRequest("pro", "ord")
+        val subscribed = MemberPlanResponse("pro", Instant.parse("2026-12-11T01:00:00Z"), Instant.parse("2027-01-10T01:00:00Z"), mcpUsedToday = 0)
+        `when`(subscriptions.subscribe(anyMember(), anyBody(), anyTime())).thenReturn(subscribed)
+        `when`(mcpRateLimits.usedToday(anyMember(), anyTime())).thenReturn(17)
+
+        assertEquals(17, controller.subscribe(jwt, body).mcpUsedToday)
+        verify(mcpRateLimits).usedToday(anyMember(), anyTime())
     }
 }

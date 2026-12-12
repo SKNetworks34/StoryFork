@@ -70,4 +70,16 @@ class MemberBearerFilterTest {
             assertFalse(response.contentAsString.contains("member-access"))
         }
     }
+
+    @Test
+    fun `api-key credential is rejected with 401`() {
+        `when`(core.verify(bearer)).thenReturn(OperationsMember(UUID.randomUUID(), false, "api-key"))
+        val response = MockHttpServletResponse()
+
+        filter.doFilter(request(), response, FilterChain { _, _ -> fail<Unit>("API Key reached the resource") })
+
+        assertEquals(401, response.status)
+        assertEquals("API_KEY_NOT_ALLOWED", mapper.readTree(response.contentAsString)["code"].asString())
+        assertNull(SecurityContextHolder.getContext().authentication)
+    }
 }

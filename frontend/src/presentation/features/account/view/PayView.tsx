@@ -102,12 +102,20 @@ function PlanCard({ pay, onGranted }: { pay: ReturnType<typeof usePayViewModel>;
       {loading && <p role="status">요금제를 불러오고 있어요.</p>}
       {failed && <div role="alert"><p>요금제를 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={retry}>다시 불러오기</button></div>}
       {!loading && !failed && pay.memberPlan && (
-        <p style={{ marginTop: 0 }}>
-          현재 <b>{pay.memberPlan.plan.toUpperCase()}</b>
-          {pay.memberPlan.expiresAt
-            ? <> · 만료 {kstDateTime(pay.memberPlan.expiresAt)}</>
-            : <> · 만료 없음</>}
-        </p>
+        <>
+          <p style={{ marginTop: 0 }}>
+            현재 <b>{pay.memberPlan.plan.toUpperCase()}</b>
+            {pay.memberPlan.expiresAt
+              ? <> · 만료 {kstDateTime(pay.memberPlan.expiresAt)}</>
+              : <> · 만료 없음</>}
+          </p>
+          {(() => {
+            const limit = pay.planCatalog.find((p) => p.code === pay.memberPlan?.plan)?.mcpPerDay
+            return limit != null
+              ? <p className="small muted" style={{ marginTop: 4 }}>오늘 MCP 호출 {num(pay.memberPlan.mcpUsedToday)} / {num(limit)}</p>
+              : null
+          })()}
+        </>
       )}
       {!!pay.planCatalog.length && (
         <div className="kpi" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', marginTop: 8 }}>

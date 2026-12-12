@@ -20,4 +20,4 @@ interface CoreAuthClient {
     fun nicknames(@RequestBody request: NicknamesPayload): NicknamesResponse
 }
 
-data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false)
+data class VerifiedMemberResponse(val memberId: UUID, val operator: Boolean = false, val credential: String = "session")

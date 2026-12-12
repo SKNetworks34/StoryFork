@@ -24,6 +24,7 @@ class InternalAuthSecurityConfigTest {
             "/internal/v1/credits/reservations/settle",
             "/internal/v1/credits/reservations/release",
             "/internal/v1/ai-rate-limit/acquire",
+            "/internal/v1/mcp-rate-limit/acquire",
             "/internal/v1/members/admins",
             "/internal/v1/credits/members/x",
             "/internal/v1/credits/balances",
