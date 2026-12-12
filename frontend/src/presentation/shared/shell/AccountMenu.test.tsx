@@ -243,11 +243,13 @@ it('shortcuts를 받은 메뉴는 크레딧 줄 다음 묶음에 검색·알림�
   open('user', creditsOf(), { shortcuts: { unread: 2 } })
   const search = screen.getByRole('menuitem', { name: '검색' })
   const inbox = screen.getByRole('menuitem', { name: '알림함, 읽지 않은 알림 2건' })
+  const charge = screen.getByRole('menuitem', { name: '크레딧 충전' })
   expect(inbox.textContent).toBe('알림함 2')
   expect([search.className, inbox.className]).toEqual(['acct-m', 'acct-m']) // 601px부터 CSS가 숨기는 표시다
   expect(search.nextElementSibling).toBe(inbox)
   expect(search.previousElementSibling?.tagName).toBe('HR')
-  expect(search.previousElementSibling?.previousElementSibling).toBe(screen.getByRole('menuitem', { name: /^보유 크레딧/ }))
+  expect(search.previousElementSibling?.previousElementSibling).toBe(charge)
+  expect(charge.previousElementSibling).toBe(screen.getByRole('menuitem', { name: /^보유 크레딧/ }))
   expect(inbox.nextElementSibling?.matches('hr.acct-m')).toBe(true) // 항목이 숨는 화면에서는 구분선도 함께 숨는다
   expect(inbox.nextElementSibling?.nextElementSibling).toBe(screen.getByRole('menuitem', { name: '내 서재' }))
 })
@@ -280,6 +282,7 @@ it('비로그인 메뉴는 검색 항목만 두고 알림함은 두지 않는다
 it('CSS로 숨긴 항목(601px 이상에서 .acct-m)은 방향키·Home 이동에서 건너뛰고 첫 보이는 항목이 처음이다', () => {
   const { items: shown } = open('user', creditsOf(), { shortcuts: { unread: 1 } })
   const credit = screen.getByRole('menuitem', { name: /^보유 크레딧/ })
+  const charge = screen.getByRole('menuitem', { name: '크레딧 충전' })
   const search = screen.getByRole('menuitem', { name: '검색' })
   const inbox = screen.getByRole('menuitem', { name: /^알림함/ })
   const library = screen.getByRole('menuitem', { name: '내 서재' })
@@ -288,9 +291,11 @@ it('CSS로 숨긴 항목(601px 이상에서 .acct-m)은 방향키·Home 이동�
   for (const hidden of [search, inbox]) hidden.style.display = 'none'
   credit.focus()
   fireEvent.keyDown(credit, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(charge)
+  fireEvent.keyDown(charge, { key: 'ArrowDown' })
   expect(document.activeElement).toBe(library)
   fireEvent.keyDown(library, { key: 'ArrowUp' })
-  expect(document.activeElement).toBe(credit)
+  expect(document.activeElement).toBe(charge)
   // 맨 앞 항목(프로필)이 숨은 경우의 처음·끝: Home은 첫 보이는 항목, 그 앞에서 위로 가면 끝으로 이어진다.
   shown[0].style.display = 'none'
   fireEvent.keyDown(credit, { key: 'Home' })
