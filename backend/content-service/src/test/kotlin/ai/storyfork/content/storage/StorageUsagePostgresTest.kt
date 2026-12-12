@@ -18,10 +18,8 @@ import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -30,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 /**
  * 저장 사용량 쿼리의 소유자 범위·초안 우선·제외 규칙을 실제 PostgreSQL에서 검증한다. TEST_CONTENT_DATABASE_URL이 있을 때만 실행한다.
  * DB는 다른 테스트와 공유하므로 회원마다 새 UUID를 쓴다.
+ * World studio 용량은 포트 대역([worlds])이 빈 목록을 기본으로 돌려 이 시험 범위에서 뺀다.
  */
 @EnabledIfEnvironmentVariable(named="TEST_CONTENT_DATABASE_URL",matches=".+")
 @Import(ContentTestConfig::class)
@@ -46,14 +45,6 @@ class StorageUsagePostgresTest {
     @Autowired lateinit var driver: ContentTestDriver
     @Autowired lateinit var usage: StorageUsageService
     @Autowired lateinit var images: ContentImageRepository
-
-    @BeforeEach fun stubWorldStorage() {
-        // Kotlin non-null UUID + Mockito any() → cast (doReturn(any()) NPE).
-        @Suppress("UNCHECKED_CAST")
-        val anyOwner = org.mockito.ArgumentMatchers.any(UUID::class.java) as UUID
-        org.mockito.Mockito.doReturn(emptyList<ai.storyfork.content.storage.service.dto.StorageItem>())
-            .`when`(worlds).storageItems(anyOwner)
-    }
 
     private fun summary(owner: UUID) = usage.read(owner).items.map { listOf(it.kind, it.title, it.parentTitle, it.bytes) }
     private fun write(work: String, owner: String, body: String, save: Boolean) =
