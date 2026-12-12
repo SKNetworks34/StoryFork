@@ -1,6 +1,7 @@
 import type {EpisodeRepository} from '../../domain/repositories/EpisodeRepository'
 import type {WorkRankingQuery, WorkSearchQuery, WorkSearchRepository} from '../../domain/repositories/WorkSearchRepository'
 import { z } from 'zod'
+import { describedInsufficientCredit } from '../../domain/entities/aiCredit'
 import {settingCategories, type Draft, type SettingInput, type WorkRegistration, type WorkTaxonomy} from '../../domain/entities/content'
 import type { PublicationScheduleInput, PublicationScheduleRevision } from '../../domain/entities/publicationSchedule'
 import { storageKinds } from '../../domain/entities/storageUsage'
@@ -240,7 +241,13 @@ export class HttpEpisodeRepository implements EpisodeRepository, WorkSearchRepos
   setPublicationVisibility(id:string,number:number,revision:number,visible:boolean,rightsConfirmed:boolean,signal?:AbortSignal) {return this.request(`/works/${id}/episodes/${number}/visibility`,writing,'PUT',{revision,visible,rightsConfirmed},signal)}
   policy(id: string, revision: number, allowFork: boolean, allowForkPublication: boolean) { return this.request(`/works/${id}/policy`,work,'PUT',{revision,allowFork,allowForkPublication}) }
   fork(id: string, episode: number, title: string, direction: string) { return this.request(`/works/${id}/forks`,work,'POST',{episode,title,direction}) }
-  propose(id: string, revision: number, prompt: string, consent: boolean, signal?: AbortSignal, episode?:number, character='') { return this.request(`/works/${id}/proposals`,proposal,'POST',{revision,prompt,consent,episode,character},signal) }
+  async propose(id: string, revision: number, prompt: string, consent: boolean, signal?: AbortSignal, episode?:number, character='') {
+    try {
+      return await this.request(`/works/${id}/proposals`,proposal,'POST',{revision,prompt,consent,episode,character},signal)
+    } catch (error) {
+      throw describedInsufficientCredit(error) ?? error
+    }
+  }
   accept(id: string, pid: string, revision: number) { return this.request(`/works/${id}/proposals/${pid}/accept`,draft,'POST',{revision}) }
   world(id:string,signal?:AbortSignal) {return this.request(`/works/${id}/world`,world,'GET',undefined,signal)}
   createWorldCheckpoint(id: string, signal?: AbortSignal) {

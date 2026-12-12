@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 class GenerationInput(BaseModel):
     context: dict
     prompt: str = Field(min_length=1, max_length=2000)
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    creditReservationId: str | None = None
 
 
 class Usage(BaseModel):
@@ -18,3 +20,4 @@ class GenerationResponse(BaseModel):
     model: str
     providerResponseId: str
     usage: Usage | None
+    credits: float | None = None

@@ -20,6 +20,10 @@ function setup(credits: () => Response | Promise<Response>, historyBody: unknown
   const fetch = vi.fn(async (url: string) => {
     if (url.endsWith('/csrf')) return Response.json({ csrfToken: 'c' })
     if (url.endsWith('/refresh')) return Response.json({ accessToken: 'token', user: me })
+    if (url.endsWith('/api/v1/credit-products')) return Response.json([])
+    if (url.endsWith('/api/v1/me/credit-purchases')) return Response.json([])
+    if (url.endsWith('/api/v1/plans')) return Response.json([])
+    if (url.endsWith('/api/v1/me/plan')) return Response.json({ plan: 'free', startedAt: null, expiresAt: null, mcpUsedToday: 0 })
     if (url.endsWith('/api/v1/me/credits')) return credits()
     if (url.endsWith('/api/v1/me/credits/history')) return Response.json(historyBody)
     return Response.json(me)

@@ -2,6 +2,7 @@ package ai.storyfork.content.writingai.config
 
 import ai.storyfork.content._common.ai_config.AiServiceClientProperties
 import ai.storyfork.content._common.helper.buildRestClient
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.context.service.QaScopeGrants
 import ai.storyfork.content.context.service.QaScopeService
 import ai.storyfork.content.episode.service.EpisodeService
@@ -22,8 +23,9 @@ internal class WritingAiConfig {
     // 집필 지원 작업 기준(UC-21) 3분 안에 Router·Agent·검색 단계가 끝나야 한다.
     @Bean
     fun writingAiService(scopes: QaScopeService, grants: QaScopeGrants, access: WorkAccessService, episodes: EpisodeService, forks: ForkRepository,
-                         workWorlds: WorkWorldService, worlds: WorldStudioClient,
+                         workWorlds: WorkWorldService, worlds: WorldStudioClient, credits: CoreCreditService,
                          builder: RestClient.Builder, ai: AiServiceClientProperties, @Value("\${INTERNAL_TOKEN:}") token: String) =
         WritingAiService(scopes, grants,
-            WritingAiClient(buildRestClient(builder.clone(), ai.baseUrl, ai.connectTimeout, Duration.ofMinutes(3)), token), access, episodes, forks, workWorlds, worlds)
+            WritingAiClient(buildRestClient(builder.clone(), ai.baseUrl, ai.connectTimeout, Duration.ofMinutes(3)), token),
+            access, episodes, forks, workWorlds, worlds, credits)
 }

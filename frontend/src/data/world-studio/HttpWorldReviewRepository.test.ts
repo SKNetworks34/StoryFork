@@ -105,6 +105,13 @@ describe('HttpWorldReviewRepository', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it('409 INSUFFICIENT_CREDIT은 규칙 문구와 cause로 던진다', async () => {
+    const { AI_INSUFFICIENT_CREDIT_MESSAGE } = await import('../../domain/entities/aiCredit')
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ detail: 'Not enough credits.', code: 'INSUFFICIENT_CREDIT' }, { status: 409 }))
+    const error = await new HttpWorldReviewRepository(fetcher).review(world).catch((e: unknown) => e)
+    expect(error).toMatchObject({ message: AI_INSUFFICIENT_CREDIT_MESSAGE, cause: 'INSUFFICIENT_CREDIT' })
+  })
+
   it('오류 본문을 읽을 수 없으면 일반 안내를 던진다(성공·빈 결과로 바꾸지 않는다)', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('<html>Bad Gateway</html>', { status: 502 }))
     await expect(new HttpWorldReviewRepository(fetcher).review(world)).rejects.toThrow('설정집 검토를 요청하지 못했어요.')

@@ -1,4 +1,7 @@
 package ai.storyfork.content.imagegeneration.service
+import ai.storyfork.content.auth.service.CoreCreditService
+import ai.storyfork.content.auth.service.releaseQuietly
+import ai.storyfork.content.auth.service.settleQuietly
 import ai.storyfork.content.imagegeneration.entity.ImageJob
 import ai.storyfork.content.imagegeneration.repository.ImageJobRepository
 import ai.storyfork.content.imagegeneration.service.dto.*
@@ -9,6 +12,7 @@ import ai.storyfork.content.attachment.client.dto.AttachmentObjectPayload
 import ai.storyfork.content.attachment.helper.AttachmentUploadHelper
 import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.worldclient.WorldStudioClient
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 import java.io.ByteArrayInputStream
@@ -29,7 +33,7 @@ private const val MAX_ACTIVE_JOBS=3
 class ImageJobService(private val jobs:ImageJobRepository,private val client:ImageJobClient,
  private val storage:AttachmentStorageClient,private val access:WorkAccessService,private val worlds:WorldStudioClient,
  private val mapper:JsonMapper,@Qualifier("contentTransactions") private val tx:TransactionTemplate,
- private val references:ImageReferences) {
+ private val references:ImageReferences,private val credits:CoreCreditService) {
  private val log=LoggerFactory.getLogger(javaClass)
  // ponytail: 이 프로세스 안에서만 접수 전체의 한도 확인과 저장을 한 줄로 세운다(DB 두 번뿐인 짧은 구간). Content 인스턴스가 여럿이면 Postgres advisory lock으로 바꾼다.
  private val submitLock=Any()
@@ -96,17 +100,33 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
      return read(job.id,owner)
     }
    }
-   client.submit(job.id)
-   transaction { locked(job.id).also { if(it.status=="accepted") { it.status="queued"; it.stage="waiting"; it.updatedAt=Instant.now() } }; true }
-  } catch(_:Exception) {
-   // 큐 등록 응답이 유실됐을 수 있어 자동 재접수하지 않는다. 선점 전 작업만 중단한다.
-   val stopped=transaction {
-    val current=locked(job.id)
-    if(current.status!="accepted") false else {
-     current.status="interrupted"; current.stage="dispatching"; true
-    }
+   val creditKey="image-generation:${job.id}"
+   try {
+    credits.reserve(owner,creditKey,IMAGE_GENERATION_CREDIT_LIMIT)
+   } catch(error:Exception) {
+    if((error as? ContentFailure)?.code!="INSUFFICIENT_CREDIT") releaseQuietly(credits,owner,creditKey)
+    // 잔액 부족이면 접수한 행을 중단하고 올린다.
+    transaction { locked(job.id).also { it.status="interrupted"; it.stage="dispatching"; it.updatedAt=Instant.now() }; true }
+    if(temporary) discardReference(job.id)
+    throw error
    }
-   if(stopped && temporary) discardReference(job.id)
+   try {
+    client.submit(job.id)
+    transaction { locked(job.id).also { if(it.status=="accepted") { it.status="queued"; it.stage="waiting"; it.updatedAt=Instant.now() } }; true }
+   } catch(_:Exception) {
+    // 큐 등록 응답이 유실됐을 수 있어 자동 재접수하지 않는다. 선점 전 작업만 중단한다.
+    releaseQuietly(credits,owner,creditKey)
+    val stopped=transaction {
+     val current=locked(job.id)
+     if(current.status!="accepted") false else {
+      current.status="interrupted"; current.stage="dispatching"; true
+     }
+    }
+    if(stopped && temporary) discardReference(job.id)
+   }
+  } catch(error:Exception) {
+   if(temporary) runCatching { discardReference(job.id) }
+   throw error
   }
   return read(job.id,owner)
  }
@@ -142,6 +162,7 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
   job.stage=stage; job.updatedAt=Instant.now(); response(job)
  }
  fun failed(id:UUID,stage:String,interrupted:Boolean=false):ImageResult {
+  var releaseOwner:String?=null
   val (result,discard)=transaction {
    val job=locked(id)
    val wasRunning=job.running()
@@ -153,10 +174,12 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
      else -> "generating"
     }
     job.updatedAt=Instant.now()
+    releaseOwner=job.owner
    }
    response(job) to (wasRunning && hasTemporaryReference(job))
   }
   if(discard) discardReference(id)
+  releaseOwner?.let { releaseQuietly(credits,it,"image-generation:$id") }
   return result
  }
  fun complete(id:UUID,suppliedKey:String):ImageResult {
@@ -181,6 +204,8 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
    response(job) to (wasRunning && hasTemporaryReference(job))
   } ?: rejectCompletion(id)
   if(discard) discardReference(id)
+  val owner=transaction { locked(id).owner }
+  settleQuietly(credits,owner,"image-generation:$id",IMAGE_GENERATION_CREDIT_LIMIT)
   return result
  }
  private fun discardAbandonedResult(id:UUID) {
@@ -223,10 +248,17 @@ class ImageJobService(private val jobs:ImageJobRepository,private val client:Ima
    ids.mapNotNull { id ->
     val job=locked(id)
     if(job.status !in setOf("accepted","queued","running") || !job.updatedAt.isBefore(Instant.now().minusSeconds(300))) null
-    else { job.status="interrupted"; id to hasTemporaryReference(job) }
+    else { job.status="interrupted"; Triple(id, job.owner, hasTemporaryReference(job)) }
    }
   }
   // 업로드 뒤 완료 보고가 유실된 작업의 결과 파일도 남기지 않는다. 없는 키의 삭제는 멱등이다.
-  expired.forEach { (id,temporary) -> if(temporary) discardReference(id); discardAbandonedResult(id) }
+  expired.forEach { (id,owner,temporary) ->
+   releaseQuietly(credits,owner,"image-generation:$id")
+   if(temporary) discardReference(id); discardAbandonedResult(id)
+  }
+ }
+ companion object {
+  // ponytail: 이미지 생성은 토큰 미들웨어가 없어 성공 시 고정 정산. 실측·모델 사용량 연동 시 IMAGE_GENERATION_CREDIT_LIMIT을 맞춘다.
+  val IMAGE_GENERATION_CREDIT_LIMIT:BigDecimal=BigDecimal("3")
  }
 }

@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.*
@@ -117,7 +118,7 @@ class ManuscriptImportServiceTest {
         doAnswer { discarded += it.getArgument<String>(2); null }
             .`when`(attachments).discardUnreferencedEpisodeImage(str("work"), anyInt(), anyString(), str("owner"))
         `when`(worlds.linkedWorldId(str("work"), str("owner"))).thenAnswer { linkedWorld }
-        `when`(preprocessing.start(str("work"), str("owner"), anyOf(ManuscriptBuildRequest::class.java, ManuscriptBuildRequest(UUID(0, 0), "x", true)))).thenAnswer { startResult() }
+        `when`(preprocessing.start(str("work"), str("owner"), anyOf(ManuscriptBuildRequest::class.java, ManuscriptBuildRequest(UUID(0, 0), "x", true)), anyBoolean())).thenAnswer { startResult() }
     }
 
     // "1화\n본문1\n2화\n본문2…" 형태의 TXT. n번째 회차는 줄 [2(n-1), 2n)이다.

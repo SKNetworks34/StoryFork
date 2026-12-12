@@ -38,7 +38,7 @@ class AuthLayerBoundariesTest {
     @Test
     fun `auth repositories use JPA entity persistence`() {
         val jpa = Class.forName("org.springframework.data.jpa.repository.JpaRepository")
-        for (name in listOf("MemberRepository", "SignupChallengeRepository", "ProfileChallengeRepository", "SessionRepository", "RefreshTokenRepository")) {
+        for (name in listOf("MemberRepository", "SignupChallengeRepository", "ProfileChallengeRepository", "SessionRepository", "RefreshTokenRepository", "ApiKeyRepository")) {
             assertTrue(jpa.isAssignableFrom(Class.forName("ai.storyfork.core.auth.repository.$name")), name)
         }
     }
@@ -47,7 +47,8 @@ class AuthLayerBoundariesTest {
     fun `public and internal contracts are explicit top level service DTOs`() {
         for (name in listOf("SignupRequest", "EmailRequest", "TokenRequest", "VerificationRequest", "LoginRequest",
             "NicknameRequest", "ResetRequest", "CsrfResponse", "MemberResponse", "LoginResponse", "LoginResult", "SessionResponse", "SessionsResponse",
-            "VerifiedMemberResponse", "MemberItem", "MemberListResponse", "MemberStatsResponse", "AdminCreateRequest", "NicknamesRequest", "NicknamesResponse")) {
+            "VerifiedMemberResponse", "MemberItem", "MemberListResponse", "MemberStatsResponse", "AdminCreateRequest", "NicknamesRequest", "NicknamesResponse",
+            "ApiKeyCreateRequest", "ApiKeyIssuedResponse", "ApiKeyItemResponse")) {
             val dto = Class.forName("ai.storyfork.core.auth.service.dto.$name")
             assertNull(dto.enclosingClass, name)
             assertTrue(dto.declaredFields.none { it.type.name.startsWith("ai.storyfork.core.auth.entity.") }, name)

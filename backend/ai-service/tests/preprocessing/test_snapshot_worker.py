@@ -259,3 +259,34 @@ def test_the_broker_comes_from_ai_celery_broker_url(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(worker)
+
+
+def test_credit_progress_only_on_confirmed_failure_or_success(monkeypatch):
+    """확정 실패(fail)·성공 정산만 report_credits. claim 거절·일시 오류는 예약을 유지한다(#9 검증)."""
+    reported = []
+    monkeypatch.setattr(worker, "report_credits", lambda job, **kw: reported.append((job, kw)))
+    paid = JobRequest(jobId="job", workId="work", episodes=[1], creditLimit=5)
+
+    def claim_reject(job, action, data):
+        return {"claimed": False}
+    monkeypatch.setattr(worker, "callback", claim_reject)
+    worker.run(paid)
+    assert reported == []
+
+    reported.clear()
+    content(monkeypatch, failing={"result": rejected(503)})
+    model(monkeypatch)
+    with pytest.raises(httpx.HTTPStatusError):
+        worker.run(paid)
+    assert reported == []
+
+    reported.clear()
+    content(monkeypatch)
+    model(monkeypatch, extract=raises(PreprocessingFailure("MODEL_TIMEOUT")))
+    worker.run(paid)
+    assert reported == [("job", {"failed": "AI_TIMEOUT"})]
+
+    reported.clear()
+    content(monkeypatch, loading=True)
+    worker.run(paid)
+    assert reported and "credits" in reported[0][1]

@@ -153,4 +153,5 @@ def test_fill_line_kinds_and_targets_are_the_contract_values():
 
 def test_fill_response_has_exactly_the_contract_keys():
     shown = FillResponse(lines=[fill_line()], skipped=1, model='m').model_dump()
-    assert shown == {'lines': [{'target': 'body', 'kind': 'description', 'episode': 2, 'quote': '키가 작고 얼굴이 검게 탔다.'}], 'skipped': 1, 'model': 'm'}
+    assert shown == {'lines': [{'target': 'body', 'kind': 'description', 'episode': 2, 'quote': '키가 작고 얼굴이 검게 탔다.'}],
+                     'skipped': 1, 'model': 'm', 'credits': None}

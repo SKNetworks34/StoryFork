@@ -1,6 +1,7 @@
 package ai.storyfork.content.writingai
 
 import ai.storyfork.content._common.exception.ContentFailure
+import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.context.service.QaScopeGrants
 import ai.storyfork.content.context.service.QaScopeService
 import ai.storyfork.content.episode.service.EpisodeService
@@ -14,6 +15,7 @@ import ai.storyfork.content.writingai.service.WritingAiService
 import ai.storyfork.content.writingai.service.dto.WritingAiRequest
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
+import java.math.BigDecimal
 import java.security.Principal
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -33,8 +35,11 @@ import tools.jackson.databind.json.JsonMapper
  */
 class WritingAiLimitTest {
     private val client = mock(WritingAiClient::class.java)
+    private val credits = mock(CoreCreditService::class.java).also {
+        `when`(it.reserve(anyString(), anyString(), org.mockito.ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res")
+    }
     private val service = WritingAiService(mock(QaScopeService::class.java), QaScopeGrants(), client, mock(WorkAccessService::class.java),
-        mock(EpisodeService::class.java), mock(ForkRepository::class.java), mock(WorkWorldService::class.java), mock(WorldStudioClient::class.java))
+        mock(EpisodeService::class.java), mock(ForkRepository::class.java), mock(WorkWorldService::class.java), mock(WorldStudioClient::class.java), credits)
     private val controller = WritingAiController(service)
     // 발행 회차가 없는 초안 대화: 소유·범위 확인이 모두 대역이라 새 턴 한 번이 곧 AI 호출 한 건이다.
     private val turn = WritingAiRequest(request = "길드 규칙은?", episode = 1)
@@ -47,7 +52,8 @@ class WritingAiLimitTest {
 
     @Test
     fun `a member's 31st AI call within a minute is refused with 429 whichever entry it comes through`() {
-        `when`(client.orchestrate(anyMap(), anyString())).thenReturn(JsonMapper.builder().build().readTree("""{"status":"completed"}"""))
+        `when`(client.orchestrate(anyMap(), anyString())).thenReturn(JsonMapper.builder().build().readTree("""{"status":"completed","credits":0}"""))
+        `when`(client.stream(anyMap(), anyString(), anyOut())).thenReturn(WritingAiClient.StreamOutcome(credits = BigDecimal.ZERO))
         val owner = principal("owner")
         repeat(10) { send(owner) }
         repeat(10) { edit(owner) }
@@ -73,7 +79,7 @@ class WritingAiLimitTest {
                 peak.accumulateAndGet(inside.incrementAndGet()) { a, b -> maxOf(a, b) }
                 try { release.await(3, TimeUnit.SECONDS) } finally { inside.decrementAndGet() }
             }
-            null
+            WritingAiClient.StreamOutcome(credits = BigDecimal.ZERO)
         }.`when`(client).stream(anyMap(), anyString(), anyOut())
         val owner = principal("owner")
         val pool = Executors.newFixedThreadPool(9)

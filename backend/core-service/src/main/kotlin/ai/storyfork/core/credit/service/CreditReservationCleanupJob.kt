@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component
  * [timeout]보다 오래된 RESERVED 예약을 해제하며, 해제된 예약은 정산할 수 없으므로 [timeout]은 AI 작업의 최대 실행 시간보다 길어야 한다.
  * 기본은 꺼져 있다(`app.credit.reservation-cleanup.enabled=false`). 첫 AI 호출자를 붙일 때 그 작업의 최대 실행 시간을 확인하고 켠다.
  * 회원 식별 정보와 작업 키는 로그에 남기지 않는다.
+ * ponytail: 코드는 그대로 두고, 켤 때 timeout을 가장 긴 회원 AI 작업보다 길게(docs/design/credit-internal-api.md).
  */
 @Component
 class CreditReservationCleanupJob(

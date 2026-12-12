@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import { insufficientCreditFromBody } from '../../domain/entities/aiCredit'
 import type {ManuscriptBuildRepository} from '../../domain/repositories/ManuscriptBuildRepository'
 import {authenticatedUserId,authVersion,assertAuthVersion,protectedRequest} from '../api/auth'
 import {csrf,withLock} from '../api/csrf'
@@ -29,7 +30,8 @@ export class HttpManuscriptBuildRepository implements ManuscriptBuildRepository 
   if(!body&&response.status===404)return null
   if(!response.ok){
    const detail=await response.json().catch(()=>null)
-   throw new Error(response.status===503?'현재 원고 세계관 구축을 사용할 수 없어요. 요청 기록은 유지했어요.':detail?.detail??'작업을 확인하지 못했어요. 같은 요청으로 상태를 다시 확인해 주세요.')
+   throw insufficientCreditFromBody(detail)
+     ?? new Error(response.status===503?'현재 원고 세계관 구축을 사용할 수 없어요. 요청 기록은 유지했어요.':detail?.detail??'작업을 확인하지 못했어요. 같은 요청으로 상태를 다시 확인해 주세요.')
   }
   const envelope=await response.json()
   assertAuthVersion(version)

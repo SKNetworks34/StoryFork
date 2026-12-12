@@ -7,7 +7,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import APITimeoutError, OpenAIError
 from pydantic import ValidationError
-from app import tracing
+from app import agent_runtime, tracing
 from app.manuscript_extraction import prompt
 from app.manuscript_extraction.errors import PreprocessingFailure
 from app.manuscript_extraction.models import ProposedExtraction, ProposedResolution
@@ -33,6 +33,9 @@ def _call(name, instructions, data, schema, fixed=None, fixed_model=None, *, rea
     model = managed.model or os.environ.get('OPENAI_MODEL')  # 운영 화면에서 고른 모델(#705), 없으면 환경 변수 기본값
     if not model:
         raise PreprocessingFailure('MODEL_NOT_CONFIGURED', 503)
+    credit = agent_runtime.credit_hold.get()
+    if credit is not None:
+        credit.gate()
     try:
         llm = ChatOpenAI(api_key=key, model=model, max_retries=0, timeout=Timeout(60, read=read_timeout),
                          use_responses_api=True, streaming=True, store=False, max_tokens=16000)
@@ -44,6 +47,8 @@ def _call(name, instructions, data, schema, fixed=None, fixed_model=None, *, rea
             usage = getattr(raw, 'usage_metadata', None)
             generation.update(model=metadata.get('model_name') or model,
                               usage_details=usage and {'input': usage['input_tokens'], 'output': usage['output_tokens']})
+            if credit is not None and usage:
+                credit.record(usage.get('input_tokens') or 0, usage.get('output_tokens') or 0)
             if metadata.get('status') != 'completed' or metadata.get('finish_reason') in ('length', 'content_filter'):
                 raise PreprocessingFailure('MODEL_OUTPUT_INCOMPLETE')
         if result.get('parsing_error') or result.get('parsed') is None:

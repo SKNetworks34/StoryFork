@@ -24,6 +24,8 @@ class Input(Model):
     allowedGenres: list[Genre] = Field(min_length=1, max_length=100)
     maxGenres: Annotated[int, Field(strict=True, ge=1, le=5)]
     maxHashtags: Annotated[int, Field(strict=True, ge=1, le=20)]
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)  # Content 예약 상한(#9)
+    creditReservationId: str | None = None
 
     @model_validator(mode='after')
     def distinct_genres(self):
@@ -32,11 +34,16 @@ class Input(Model):
         return self
 
 
-class Output(Model):
+class Proposed(Model):
+    """모델 structured output. credits는 서비스가 붙인다."""
+    schemaVersion: Literal['work-tags.v1']
+    genres: list[str]
+    hashtags: list[str]
+
+
+class Output(Proposed):
     """추천 후보. 저장된 값이 아니며 작가가 고른 것만 기존 작품 수정 API로 저장한다.
 
     OpenAI strict schema가 받아들이지 않을 수 있는 길이·패턴 제약은 두지 않고 service가 같은 규칙을 검증한다.
     """
-    schemaVersion: Literal['work-tags.v1']
-    genres: list[str]
-    hashtags: list[str]
+    credits: float | None = None  # creditLimit이 있을 때 확정 금액(#9)

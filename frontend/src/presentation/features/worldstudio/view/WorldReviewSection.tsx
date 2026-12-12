@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 
+import { InsufficientCreditPayLink } from '../../../shared/InsufficientCreditPayLink'
 import type { useWorldStudioViewModel } from '../viewmodel/useWorldStudioViewModel'
 
 type Review = ReturnType<typeof useWorldStudioViewModel>['review']
@@ -35,7 +36,7 @@ export function WorldReviewSection({ review }: { review: Review }) {
       </div>
       {review.loadError && <p role="alert" className="world-error">{review.loadError}</p>}
       {review.running && <p role="status">AI가 설정집을 검토하고 있어요. 카드가 많으면 1~2분쯤 걸려요.</p>}
-      {review.error && <p ref={outcome} tabIndex={-1} role="alert" className="world-error">{review.error}</p>}
+      {review.error && <p ref={outcome} tabIndex={-1} role="alert" className="world-error">{review.error}<InsufficientCreditPayLink show={review.insufficientCredit} /></p>}
       {review.result && !review.running && !review.error && (
         <>
           <p ref={outcome} tabIndex={-1} role="status">{review.result.summary}</p>

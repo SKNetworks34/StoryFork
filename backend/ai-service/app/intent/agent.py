@@ -24,7 +24,7 @@ from openai import (APIConnectionError, APITimeoutError, AuthenticationError, Op
                     RateLimitError)
 from pydantic import ValidationError
 
-from app import tracing
+from app import agent_runtime, tracing
 from app.intent.errors import ROUTER_FAILED_MESSAGE, IntentFailure
 from app.intent.models import Decision
 from app.intent.prompt import INSTRUCTIONS, MODEL
@@ -106,9 +106,13 @@ class DecisionsModel(BaseChatModel):
                           {'role': 'user', 'content': [{'type': 'input_json', 'data': {
                               'request': request.content, 'materials': self.materials, 'history': self.history}}]}]})
             usage = response.get('usage') if isinstance(response, dict) else None
+            meta = None
             if isinstance(usage, dict):
                 generation.update(usage_details={'input': usage.get('input_tokens', 0), 'output': usage.get('output_tokens', 0)})
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content='', additional_kwargs={'decision': response}))])
+                meta = {'input_tokens': usage.get('input_tokens', 0), 'output_tokens': usage.get('output_tokens', 0),
+                        'total_tokens': usage.get('total_tokens', usage.get('input_tokens', 0) + usage.get('output_tokens', 0))}
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(
+            content='', additional_kwargs={'decision': response}, usage_metadata=meta))])
 
 
 def _provider_message(error: OpenAIError) -> str:
@@ -145,10 +149,15 @@ def decide(request: str, materials: list[str], questions: list[dict], history: l
     client = _client(key)
     try:
         model = DecisionsModel(client=client, questions=questions, materials=list(materials), history=list(history), prompt=linked)
-        agent = create_agent(model, system_prompt=text, checkpointer=False, middleware=[
+        # credit_hold가 있으면 Decision Guard 모델 호출도 같은 요청 예약에 센다(#9 검증).
+        held = agent_runtime.credit_hold.get()
+        middleware = [
             SensitiveDataGuard('email'), SensitiveDataGuard('credit_card'), SensitiveDataGuard('api_key', API_KEY),
             ModerationGuard(client=client, check_output=False, exit_behavior='end'),
-            ModelCallLimitMiddleware(run_limit=1, exit_behavior='error')])
+            ModelCallLimitMiddleware(run_limit=1, exit_behavior='error')]
+        if held is not None:
+            middleware.insert(0, held)
+        agent = create_agent(model, system_prompt=text, checkpointer=False, middleware=middleware)
         last = agent.invoke({'messages': [HumanMessage(request)]})['messages'][-1]
         if last.name == GUARD:
             return {'guard': last.content}

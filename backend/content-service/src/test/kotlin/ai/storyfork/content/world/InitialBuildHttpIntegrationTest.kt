@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -31,7 +32,15 @@ import org.springframework.context.annotation.Primary
 class InitialBuildHttpIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     class Doubles {
-        @Bean @Primary fun initialBuildTestCoreAuthClient(): CoreAuthClient = mock(CoreAuthClient::class.java)
+        @Bean @Primary fun initialBuildTestCoreAuthClient(): CoreAuthClient = mock(CoreAuthClient::class.java).also { auth ->
+            val res = ai.storyfork.content.auth.client.dto.CreditReservationResponse("res", "k", "reserved", java.math.BigDecimal.ONE, null)
+            val reserve = ai.storyfork.content.auth.client.dto.CreditReservePayload("m", "k", java.math.BigDecimal.ONE)
+            val settle = ai.storyfork.content.auth.client.dto.CreditSettlePayload("m", "k", java.math.BigDecimal.ONE)
+            val release = ai.storyfork.content.auth.client.dto.CreditReleasePayload("m", "k")
+            `when`(auth.reserveCredit(any() ?: reserve)).thenReturn(res)
+            `when`(auth.settleCredit(any() ?: settle)).thenReturn(res)
+            `when`(auth.releaseCredit(any() ?: release)).thenReturn(res)
+        }
         @Bean @Primary fun initialBuildTestCoreNicknames(): CoreNicknameService = mock(CoreNicknameService::class.java)
         @Bean @Primary fun initialBuildTestStudio(): WorldStudioClient = mock(WorldStudioClient::class.java)
         @Bean @Primary fun initialBuildTestBuilds(): ManuscriptBuildClient = mock(ManuscriptBuildClient::class.java)

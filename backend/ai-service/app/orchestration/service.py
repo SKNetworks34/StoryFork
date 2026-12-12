@@ -54,7 +54,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Overwrite, interrupt
 
 from app import agent_runtime, tracing
-from app.agent_runtime import UsageLedger
+from app.agent_runtime import CreditLedger, UsageLedger
 from app.content_mcp import service as content_mcp
 from app.content_mcp.errors import ContentMcpFailure
 from app.manuscript_review import service as manuscript_review
@@ -63,6 +63,7 @@ from app.intent import service as intent
 from app.intent.errors import IntentFailure
 from app.intent.prompt import CLARIFY_MESSAGE, REJECT_MESSAGES
 from app.orchestration import agent, mcp_tools, tools
+from app.orchestration.errors import OrchestrationFailure
 from app.orchestration.models import (CONTENT_ACTION, ChatHistory, ChatSession, ChatTurn, OrchestrationRequest,
                                       OrchestrationResponse, Resume)
 from app.orchestration.prompt import SUMMARY_HEADER, SUMMARY_INSTRUCTIONS, screen
@@ -285,7 +286,10 @@ async def scene(state: State, config: RunnableConfig) -> State:
                            pausing=pausing)
     seed = {'messages': [HumanMessage('장면을 진행해 주세요.')], 'scene': current.model_dump(mode='json'), 'pending': False,
             'decision': None, 'action': state.get('sceneAction')}
-    config = merge_configs(config, {'callbacks': [UsageLedger('simulation.turn', simulation_turn)]})
+    ledgers: list = [UsageLedger('simulation.turn', simulation_turn)]
+    if (credit := agent_runtime.credit_hold.get()) is not None:
+        ledgers.append(CreditLedger(credit))
+    config = merge_configs(config, {'callbacks': ledgers})
     out = paused = None
     with tracing.observe('step.character_simulation', as_type='agent'):
         try:
@@ -650,7 +654,24 @@ def _response(state: dict) -> OrchestrationResponse:
                  'missingInputs': waiting.get('missingInputs', []), 'awaitingApproval': approval, 'awaitingScene': scene, 'pendingAction': waiting.get('pendingAction'),
                  'rewritesLeft': waiting.get('rewritesLeft'),
                  'approvalEpisode': target.get('episode') if approval in APPROVABLE or scene or waiting.get('missingInputs') else None}
-    return OrchestrationResponse.model_validate({k: v for k, v in state.items() if k in OrchestrationResponse.model_fields})
+    payload = {k: v for k, v in state.items() if k in OrchestrationResponse.model_fields}
+    if (credit := agent_runtime.credit_hold.get()) is not None:
+        payload['credits'] = credit.credits
+    return OrchestrationResponse.model_validate(payload)
+
+
+@contextmanager
+def _credit(data: OrchestrationRequest):
+    """요청의 creditLimit이 있으면 같은 CreditMiddleware를 요청 전체에 둔다(#9). DEC-61 재시도도 이 안에서 누적한다."""
+    if data.creditLimit is None:
+        yield None
+        return
+    credit = agent_runtime.CreditMiddleware(data.creditLimit, OrchestrationFailure)
+    token = agent_runtime.credit_hold.set(credit)
+    try:
+        yield credit
+    finally:
+        agent_runtime.credit_hold.reset(token)
 
 
 def _config(thread_id: str, scope: str) -> dict:
@@ -843,7 +864,7 @@ async def run(data: OrchestrationRequest, authorization: str = '') -> Orchestrat
     """
     content_mcp.AUTHORIZATION.set(authorization)
     graph, config, payload, state = await _begin(data, authorization)
-    with _traced(data, authorization, state) as turn, _executing(data):
+    with _credit(data), _traced(data, authorization, state) as turn, _executing(data):
         _claim(turn, payload, state)
         response = _response(await graph.ainvoke(payload, config))
         turn.status = _outcome(response)
@@ -892,7 +913,7 @@ async def stream(data: OrchestrationRequest, authorization: str = '') -> AsyncIt
         graph, config, payload, state = await _begin(data, authorization)
         if config is not None and data.resume is None and data.fromTurn is None:
             config = merge_configs(config, {'configurable': {'persist_chat_intent_failure': True}})
-        with _traced(data, authorization, state) as turn, _executing(data):
+        with _credit(data), _traced(data, authorization, state) as turn, _executing(data):
             _claim(turn, payload, state)
             async for namespace, mode, update in graph.astream(payload, config, stream_mode=['updates', 'custom'], subgraphs=True):
                 if mode == 'custom':
@@ -932,6 +953,9 @@ async def stream(data: OrchestrationRequest, authorization: str = '') -> AsyncIt
             response = _response(state)
             turn.status = _outcome(response)
             yield ServerSentEvent(event='done', data=response.model_dump(mode='json'))  # 요청 루트가 done까지 덮는다
+    except OrchestrationFailure as error:  # 크레딧 상한(402). Content가 예약을 해제한다
+        yield ServerSentEvent(event='error', data={'message': str(error), 'code': error.code})
+        return
     except (SceneRejected, IntentFailure) as error:  # 판정 실패는 원인별 고정 문구(제공사 한도·인증·시간 초과 등)를 그대로 보인다
         yield ServerSentEvent(event='error', data={'message': str(error)})
         return

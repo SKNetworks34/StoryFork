@@ -1,6 +1,8 @@
 package ai.storyfork.world.service
 
 import ai.storyfork.world._common.exception.ContentFailure
+import ai.storyfork.world.auth.service.CoreCreditService
+import ai.storyfork.world.auth.service.charge
 import ai.storyfork.world.client.InitialWorldCallFailure
 import ai.storyfork.world.client.InitialWorldExtractionClient
 import ai.storyfork.world.domain.WorldNotFound
@@ -11,6 +13,7 @@ import ai.storyfork.world.studio.entity.WorldReviewResult
 import ai.storyfork.world.studio.repository.StudioWorldRepository
 import ai.storyfork.world.studio.repository.WorldReviewResultRepository
 import ai.storyfork.world.studio.repository.lockAccessible
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -30,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper
 class WorldReviewService(
     private val studio: WorldStudioService, private val ai: InitialWorldExtractionClient,
     private val worlds: StudioWorldRepository, private val results: WorldReviewResultRepository,
+    private val credits: CoreCreditService,
     @Qualifier("worldStudioTransactionManager") manager: PlatformTransactionManager, private val mapper: JsonMapper,
 ) {
     private val transaction = TransactionTemplate(manager)
@@ -43,9 +47,18 @@ class WorldReviewService(
         val total = draft.cards.count { it.lifecycle == "active" }
         // 보낼 카드가 없으면 AI를 부르지 않는다. 모델을 쓰지 않았으니 model은 비우고, 빈 검토도 마지막 결과로 저장한다.
         if (input.cards.isEmpty()) return store(worldId, owner, draft, 0, total, emptyList(), "")
-        val answer = try { ai.review(input) } catch (e: InitialWorldCallFailure) { throw failure(e.code) }
-        val output = try { WorldReviewOutputValidation.parse(input, answer) } catch (_: IllegalArgumentException) { throw failure("AI_OUTPUT_INVALID") }
-        return store(worldId, owner, draft, input.cards.size, total, output.findings, output.model)
+        return charge(credits, owner.toString(), "world-review:${UUID.randomUUID()}", WORLD_REVIEW_CREDIT_LIMIT) { reservation ->
+            val paid = input.copy(creditLimit = WORLD_REVIEW_CREDIT_LIMIT, creditReservationId = reservation)
+            val answer = try { ai.review(paid) } catch (e: InitialWorldCallFailure) { throw failure(e.code) }
+            val output = try { WorldReviewOutputValidation.parse(paid, answer) } catch (_: IllegalArgumentException) { throw failure("AI_OUTPUT_INVALID") }
+            store(worldId, owner, draft, paid.cards.size, total, output.findings, output.model) to
+                (output.credits ?: BigDecimal.ZERO).min(WORLD_REVIEW_CREDIT_LIMIT)
+        }
+    }
+
+    companion object {
+        // ponytail: 설정집 검토 실측 전 상한. 실측 뒤 WORLD_REVIEW_CREDIT_LIMIT을 맞춘다.
+        val WORLD_REVIEW_CREDIT_LIMIT: BigDecimal = BigDecimal("20")
     }
 
     /** 마지막 검토를 [review] 응답과 같은 모양으로 돌려준다. 남의·지운 세계관은 404(WorldNotFound), 저장된 검토가 없으면 404 WORLD_REVIEW_NOT_FOUND다. */

@@ -448,3 +448,23 @@ def test_an_unavailable_prompt_is_a_judgment_failure_before_any_model_call(monke
     with pytest.raises(IntentFailure):
         service.judge('검수해줘')
     assert calls == []
+
+
+def test_decision_guard_records_usage_on_credit_hold(monkeypatch):
+    """credit_hold가 있으면 Decision Guard 모델 호출도 같은 예약에 센다(#9 검증)."""
+    from app import agent_runtime
+    from app.orchestration.errors import OrchestrationFailure
+
+    choices = ok(story_context='yes')
+    fake_decisions(monkeypatch, {
+        'answers': [{'type': 'choice', 'name': n, 'choice': choices[n]} for n in ['guard', *prompt.FEATURES]],
+        'usage': {'input_tokens': 100, 'output_tokens': 50, 'total_tokens': 150},
+    })
+    credit = agent_runtime.CreditMiddleware(10, OrchestrationFailure)
+    token = agent_runtime.credit_hold.set(credit)
+    try:
+        assert service.judge('길드 규칙은?').capabilities == ['story_context']
+        assert (credit.input_tokens, credit.output_tokens) == (100, 50)
+        assert credit.credits == 0.15
+    finally:
+        agent_runtime.credit_hold.reset(token)

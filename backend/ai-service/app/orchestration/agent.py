@@ -299,6 +299,8 @@ class MainModelMiddleware(AgentMiddleware):
         done = any(s['status'] == 'completed' for s in tools.current(request.state.get('steps') or []))
         text = MAIN_FAILED_MESSAGE if done else MAIN_FAILED_NOTHING_MESSAGE
         failed = ModelResponse(result=[AIMessage(content=text, name=FAILED)])
+        if (credit := agent_runtime.credit_hold.get()) is not None:
+            credit.gate()
         with tracing.observe('main_agent', as_type='generation', model=request.model.model_name, prompt=self.prompt) as generation:
             try:
                 try:
@@ -317,6 +319,8 @@ class MainModelMiddleware(AgentMiddleware):
                 return failed
             message = response.result[-1]
             usage = message.usage_metadata
+            if credit is not None and usage:
+                credit.record(usage['input_tokens'], usage['output_tokens'])
             # DEC-58: 도구를 부른 이유는 그 인자(ask_*의 요청문)와 같은 응답의 글이라 둘 다 output에 남긴다.
             generation.update(model=message.response_metadata.get('model_name'),
                               output={'text': message.text, 'toolCalls': [{'name': c['name'], 'args': c['args']} for c in message.tool_calls]},

@@ -55,14 +55,18 @@ internal class WritingAiController(private val service: WritingAiService) {
     fun send(@PathVariable id: String, @PathVariable threadId: String, principal: Principal,
              @RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String, @Valid @RequestBody request: WritingAiRequest,
              response: HttpServletResponse) =
-        service.limited(principal.name) { stream(service.message(id, principal.name, threadId, request), authorization, response) }
+        service.limited(principal.name) {
+            stream(principal.name, service.message(id, principal.name, threadId, request), authorization, response)
+        }
 
     /** index번 메시지를 고쳐 그 턴부터 다시 실행한다. 그 뒤 대화는 지워진다. */
     @PutMapping("/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}")
     fun edit(@PathVariable id: String, @PathVariable threadId: String, @PathVariable index: Int, principal: Principal,
              @RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String, @Valid @RequestBody request: WritingAiRequest,
              response: HttpServletResponse) =
-        service.limited(principal.name) { stream(service.message(id, principal.name, threadId, request, index), authorization, response) }
+        service.limited(principal.name) {
+            stream(principal.name, service.message(id, principal.name, threadId, request, index), authorization, response)
+        }
 
     /** index번 메시지와 그 뒤 대화를 지운다. */
     @DeleteMapping("/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}")
@@ -83,10 +87,11 @@ internal class WritingAiController(private val service: WritingAiService) {
      * shortcut: 대화 하나가 끝날 때까지(최대 3분) Tomcat 스레드 하나를 잡는다. send·edit는 회원별 동시 3건·분당 30건 상한([WritingAiService.limited])을
      * 넘으면 응답을 쓰기 전에 429로 거절해 한 회원이 스레드를 독차지하지 못하게 한다(NV-08). 전체 동시 대화가 많아지면 비동기 응답과 ASYNC 허용을 함께 검토한다.
      */
-    private fun stream(body: Map<String, Any?>, authorization: String, response: HttpServletResponse) {
-        response.contentType = MediaType.TEXT_EVENT_STREAM_VALUE
-        response.characterEncoding = "UTF-8"
-        response.setHeader("X-Accel-Buffering", "no") // nginx가 이벤트를 모아 보내지 않게 한다.
-        service.relay(body, authorization, response.outputStream)
+    private fun stream(owner: String, body: Map<String, Any?>, authorization: String, response: HttpServletResponse) {
+        service.relay(owner, body, authorization, response.outputStream) {
+            response.contentType = MediaType.TEXT_EVENT_STREAM_VALUE
+            response.characterEncoding = "UTF-8"
+            response.setHeader("X-Accel-Buffering", "no") // nginx가 이벤트를 모아 보내지 않게 한다.
+        }
     }
 }

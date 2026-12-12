@@ -47,6 +47,7 @@ export function Footer() {
     <footer className="foot">
       <div className="wrap">
         <b>STORYFORK</b><span>SKN34 최종 프로젝트 4팀{import.meta.env.MODE === 'mockup' && ' · 인터랙티브 MVP (오프라인 · AI 응답은 미리 정한 데모)'}</span>
+        <Go to="/docs" className="small">도움말</Go>
       </div>
     </footer>
   )

@@ -33,6 +33,7 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
   const [activityLog, setActivityLog] = useState<Record<number, ChatActivity[]>>({})
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [insufficientCredit, setInsufficientCredit] = useState(false)
   const [inputError, setInputError] = useState('')
   // 턴 사이에 멈춘 시뮬레이션 장면이 작가 조작을 기다리게 된 횟수(무대가 자동 재생이면 이 값이 오를 때마다 다음 턴을 보낸다).
   const [sceneTicket, setSceneTicket] = useState(0)
@@ -81,7 +82,7 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
   // 작품이 바뀌면 처음부터: 목록을 읽고 가장 최근 대화를 연다.
   useEffect(() => {
     choseNew.current = false
-    setSessions(null); setThreadId(null); setTurns([]); setLive(null); setPending(false); setError(''); setInputError('')
+    setSessions(null); setThreadId(null); setTurns([]); setLive(null); setPending(false); setError(''); setInsufficientCredit(false); setInputError('')
     void refreshSessions(true)
     return () => { generation.current += 1; sessionsRequest.current?.abort(); active.current?.abort(); active.current = null }
   }, [refreshSessions])
@@ -121,7 +122,7 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
     const controller = new AbortController()
     active.current = controller
     const owner = generation.current
-    setPending(true); setError('')
+    setPending(true); setError(''); setInsufficientCredit(false)
     const resumed = 'resume' in input
     // 이어가기는 멈춘 턴의 계획을 그대로 이어 보여 준다(같은 턴이 두 번 보이지 않게 화면이 그 턴을 감춘다).
     const decision = 'resume' in input && !input.resume.scene
@@ -154,7 +155,10 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
       }, controller.signal, editIndex)
     } catch (failure) {
       ok = false
-      if (!controller.signal.aborted) setError(message(failure, '보내지 못했어요. 잠시 후 다시 시도해 주세요.'))
+      if (!controller.signal.aborted) {
+        setError(message(failure, '보내지 못했어요. 잠시 후 다시 시도해 주세요.'))
+        setInsufficientCredit(failure instanceof Error && failure.cause === 'INSUFFICIENT_CREDIT')
+      }
     } finally {
       if (active.current === controller) {
         active.current = null
@@ -176,8 +180,12 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
 
   async function change(run: () => Promise<void>, fallback: string) {
     if (!useCase || !workId || !threadId || active.current) return false
-    setPending(true); setError('')
-    try { await run(); return true } catch (failure) { setError(message(failure, fallback)); return false } finally { setPending(false) }
+    setPending(true); setError(''); setInsufficientCredit(false)
+    try { await run(); return true } catch (failure) {
+      setError(message(failure, fallback))
+      setInsufficientCredit(failure instanceof Error && failure.cause === 'INSUFFICIENT_CREDIT')
+      return false
+    } finally { setPending(false) }
   }
 
   const lockedReason = !useCase ? '데모에서는 집필 AI 채팅을 지원하지 않아요.'
@@ -189,7 +197,7 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
   const awaiting = waiting?.awaitingScene === 'character_simulation' ? 'scene' as const : waiting?.awaitingApproval === 'character_simulation' ? 'approval' as const : null
 
   return {
-    sessions, threadId, title, turns, live, activityLog, waiting, pending, error, inputError, lockedReason,
+    sessions, threadId, title, turns, live, activityLog, waiting, pending, error, insufficientCredit, inputError, lockedReason,
     available: !!useCase && !!workId && !!basis, basisEpisode: basis?.episode ?? null,
     // 결과를 반영할 회차(작가가 연 회차). 근거 회차와 다를 수 있다(5화 초안은 4화까지를 근거로 5화에 반영한다).
     targetEpisode: basis?.targetEpisode ?? basis?.episode ?? null,
@@ -197,9 +205,9 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
     // 편집기를 맞출 회차는 승인·장면 대기에만 있다. 입력 대기의 반영 회차(#635)는 카드만 쓴다.
     approvalEpisode: waiting?.missingInputs.length ? null : waiting?.approvalEpisode ?? null,
     streaming: !!live, deciding: !!live?.decision, sceneTicket,
-    dismissError: () => setError(''),
-    select: (id: string) => { if (active.current || id === threadId) return; current.current = id; setTurns([]); setError(''); setInputError(''); setThreadId(id) },
-    startNew: () => { if (active.current) return; choseNew.current = true; current.current = null; setThreadId(null); setTurns([]); setTitle(''); setError(''); setInputError('') },
+    dismissError: () => { setError(''); setInsufficientCredit(false) },
+    select: (id: string) => { if (active.current || id === threadId) return; current.current = id; setTurns([]); setError(''); setInsufficientCredit(false); setInputError(''); setThreadId(id) },
+    startNew: () => { if (active.current) return; choseNew.current = true; current.current = null; setThreadId(null); setTurns([]); setTitle(''); setError(''); setInsufficientCredit(false); setInputError('') },
     /** files는 새 요청의 첨부다. 보내기 전에 읽고(텍스트 한도 확인) 읽지 못하면 이유를 입력 아래에 알리고 보내지 않는다(글·첨부는 입력창이 되돌린다). */
     send: (text: string, extra?: { operation?: ChatFeature; simulation?: SimulationStart; files?: File[] }) => {
       const { files, ...rest } = extra ?? {}
@@ -232,7 +240,7 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
       current.current = null; setThreadId(null); setTurns([]); setTitle('')
       await refreshSessions()
     }, '대화를 지우지 못했어요.'),
-    retry: () => { setError(''); void refreshSessions(); if (threadId) void load(threadId) },
+    retry: () => { setError(''); setInsufficientCredit(false); void refreshSessions(); if (threadId) void load(threadId) },
   }
 }
 

@@ -23,4 +23,5 @@ def suggest_work_tags(data: Input, x_internal_token: str = Header(default=''),
         with tracing.request('work_tags', user_id=tracing.member_id(x_user_authorization)):
             return suggest(data)
     except SuggestionFailure as error:
-        raise HTTPException(error.status, str(error)) from None
+        detail = {'detail': str(error), 'code': error.code} if error.code else str(error)
+        raise HTTPException(error.status, detail) from None

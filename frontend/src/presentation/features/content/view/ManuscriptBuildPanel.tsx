@@ -1,6 +1,7 @@
 import type {Work} from '../../../../domain/entities/content'
 import type {ManuscriptBuildUseCase} from '../../../../domain/usecases/ManuscriptBuildUseCase'
 import {Go} from '../../../shared/Go'
+import {InsufficientCreditPayLink} from '../../../shared/InsufficientCreditPayLink'
 import {useManuscriptBuild} from '../viewmodel/useManuscriptBuild'
 const states={queued:'분석을 준비하고 있어요',running:'원고를 분석하고 있어요',loading:'세계관 초안에 저장하고 있어요',failed:'분석이 멈췄어요',unknown:'저장 또는 실행 결과를 확인해야 해요',completed:'세계관 초안이 준비됐어요'}
 const reasons:Record<string,string>={
@@ -39,7 +40,7 @@ export function ManuscriptBuildPanel({work,useCase}:{work:Pick<Work,'id'|'worldS
     <div className="ep-card-actions"><button className="btn" disabled={vm.busy||!vm.consent||!!vm.error} onClick={()=>void vm.startNew()}>새로 시작</button></div></>}
    {job.status==='completed'&&<><p>초안 생성만으로 확정하거나 공개하지 않아요. 작업실에서 내용을 검토·수정한 뒤 직접 확정해 주세요. 첫 등장 회차는 출처 정보이며 독자 공개 회차는 별도로 지정해야 해요.</p><Go className="btn pri" to={'/worldstudio/'+job.worldId}>세계관 초안 열기</Go></>}
   </>}
-  {vm.error&&<p role="alert" className="ep-alert">{vm.error}</p>}
+  {vm.error&&<p role="alert" className="ep-alert">{vm.error}<InsufficientCreditPayLink show={vm.insufficientCredit} /></p>}
   <div className="ep-card-actions"><button className="btn sm" disabled={vm.busy} onClick={()=>void vm.refresh()}>작업 상태 다시 확인</button></div>
   {vm.busy&&<p role="status">작업 상태를 확인하고 있어요…</p>}
  </section>

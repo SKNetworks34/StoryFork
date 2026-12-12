@@ -36,7 +36,7 @@ class PreprocessingAiClientIntegrationTest {
     fun `내부 토큰으로 접수 경로를 부르고 202를 받으면 끝난다`() {
         server(202) { client, seen ->
             client.accept(request)
-            assertEquals(listOf("POST /internal/v1/preprocessing/jobs token {\"jobId\":\"job-1\",\"workId\":\"work-1\",\"episodes\":[1,2,5]}"), seen)
+            assertEquals(listOf("POST /internal/v1/preprocessing/jobs token {\"jobId\":\"job-1\",\"workId\":\"work-1\",\"episodes\":[1,2,5],\"creditLimit\":null,\"creditReservationId\":null}"), seen)
         }
     }
 

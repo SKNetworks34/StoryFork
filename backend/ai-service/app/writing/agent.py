@@ -22,8 +22,9 @@ CLOSING_QUOTES = {'"': '"', '”': '“”'}  # 닫는 따옴표 → 같은 쌍�
 
 def draft(data: DraftRequest) -> DraftResponse:
     """BeatPlan/콘티와 허용 문맥으로 새 회차 원고 제안을 만든다."""
-    text, meta = _write('draft', 4000, DRAFT_INSTRUCTIONS, data)
-    return DraftResponse(text=text, **meta)
+    credit = agent_runtime.CreditMiddleware(data.creditLimit, WritingFailure) if data.creditLimit is not None else None
+    text, meta = _write('draft', 4000, DRAFT_INSTRUCTIONS, data, credit=credit)
+    return DraftResponse(text=text, credits=credit.credits if credit else None, **meta)
 
 
 def plan(data: PlanRequest, credit: agent_runtime.CreditMiddleware | None = None) -> PlanResponse:
@@ -47,10 +48,11 @@ def plan_and_draft(data: PlanRequest) -> DraftResponse:
 
 def patch(data: PatchRequest) -> PatchResponse:
     """선택 구간 하나를 수정 지시대로 고친 before/after 제안을 만든다."""
-    after, meta = _write('patch', 2000, PATCH_INSTRUCTIONS, data)
+    credit = agent_runtime.CreditMiddleware(data.creditLimit, WritingFailure) if data.creditLimit is not None else None
+    after, meta = _write('patch', 2000, PATCH_INSTRUCTIONS, data, credit=credit)
     if _repeats_closing_quote(data, after):  # 반영은 구간만 바꾸므로 바로 뒤에 같은 따옴표가 이미 있으면 둘이 된다(#925). 자르지 않고 막는다.
         raise agent_runtime.output_problem(WritingFailure(502, BAD_PATCH))
-    return PatchResponse(before=data.selection, after=after, **meta)
+    return PatchResponse(before=data.selection, after=after, credits=credit.credits if credit else None, **meta)
 
 
 def _repeats_closing_quote(data: PatchRequest, after: str) -> bool:
@@ -102,11 +104,13 @@ def _utf16(text: str) -> int:
     return len(text.encode('utf-16-le')) // 2
 
 
-def _write(kind: str, max_tokens: int, instructions: str, data: DraftRequest | PatchRequest) -> tuple[str, dict]:
+def _write(kind: str, max_tokens: int, instructions: str, data: DraftRequest | PatchRequest,
+           credit: agent_runtime.CreditMiddleware | None = None) -> tuple[str, dict]:
     # 허용 문맥(context)은 설정 본문을 담아 추적 결정 범위 밖이라 남기지 않는다.
-    message, _ = agent_runtime.run('writing.generation', '집필', WritingFailure, instructions, data.model_dump(),
+    body = data.model_dump(exclude={'creditLimit', 'creditReservationId'})
+    message, _ = agent_runtime.run('writing.generation', '집필', WritingFailure, instructions, body,
                                    prompt_name=f'writing_editing.{kind}', max_tokens=max_tokens, timeout=120,
-                                   trace=data.model_dump(exclude={'context'}))
+                                   trace=data.model_dump(exclude={'context', 'creditLimit', 'creditReservationId'}), credit=credit)
     text = message.text.strip()
     if not text:
         raise agent_runtime.output_problem(WritingFailure(502, '집필 모델 응답을 확인할 수 없습니다.'))

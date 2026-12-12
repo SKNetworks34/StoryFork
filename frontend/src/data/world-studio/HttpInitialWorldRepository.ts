@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import { insufficientCreditFromBody } from '../../domain/entities/aiCredit'
 import {authVersion,authenticatedUserId,protectedRequest} from '../api/auth'
 import {csrf,withLock} from '../api/csrf'
 import type {InitialWorldRepository} from '../../domain/repositories/InitialWorldRepository'
@@ -21,6 +22,8 @@ export class HttpInitialWorldRepository implements InitialWorldRepository {
   const data:unknown=await response.json(),parsed=schema.safeParse(data)
   // failed/unknown are real state DTOs even on 502/503, not successful mutations.
   if(parsed.success&&(response.ok||response.status===502||response.status===503))return parsed.data
+  const credit=insufficientCreditFromBody(data)
+  if(credit)throw credit
   const error=z.object({detail:z.string()}).safeParse(data)
   throw new Error(error.success?error.data.detail:'응답을 확인하지 못했어요. 같은 요청으로 확인해 주세요.',{cause:[409,422].includes(response.status)?'rejected':undefined})
  }

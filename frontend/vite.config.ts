@@ -28,6 +28,10 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       watch: usePolling ? { usePolling: true, interval: 300 } : undefined,
       proxy: {
+        '/mcp': {
+          target: env.VITE_CONTENT_DEV_PROXY_TARGET || 'http://localhost:8081',
+          changeOrigin: true,
+        },
         '^/api/v1/world-studios/[^/]+/cards/[^/]+/attachments(?:/|\\?|$)': {
           target: env.VITE_CONTENT_DEV_PROXY_TARGET || 'http://localhost:8081',
           changeOrigin: true,

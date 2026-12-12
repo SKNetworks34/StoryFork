@@ -35,7 +35,8 @@ describe('STORYFORK foundation', () => {
     expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
       '/api/v1/health', '/api/v1/health/ai-service',
     ])
-    expect(screen.queryByRole('link')).toBeNull()
+    // Footer 도움말만 링크다(기능 화면 링크는 아직 없다).
+    expect(screen.getByRole('link', { name: '도움말' }).getAttribute('href')).toBe('/docs')
   })
 
   it('keeps Core healthy when AI fails, hides private errors and retries AI', async () => {

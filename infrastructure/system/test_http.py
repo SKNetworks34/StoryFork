@@ -80,6 +80,10 @@ def signed_in(web):
     assert response.status_code == 200
     login = response.json()
     web.headers["Authorization"] = "Bearer " + login["accessToken"]
+    # 회원이 시작한 AI 호출은 크레딧을 예약한다(#9). 모의 결제(#8)로 충전해 AI 시나리오가 잔액 부족 409에 막히지 않게 한다.
+    refresh_csrf(web)
+    bought = web.post("/api/v1/me/credit-purchases", json={"productCode": "credit-1200", "orderKey": str(uuid.uuid4())})
+    assert bought.status_code in (200, 201), bought.text
     return {"client": web, "email": email, "id": str(uuid.UUID(login["user"]["id"]))}
 
 

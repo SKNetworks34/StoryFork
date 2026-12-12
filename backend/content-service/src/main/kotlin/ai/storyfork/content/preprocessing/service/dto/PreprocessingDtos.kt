@@ -28,4 +28,5 @@ data class PreprocessingJobListResponse(val items: List<PreprocessingJobResponse
  */
 data class PreprocessingProgressRequest(
     val stage: String, val done: Int, val total: Int, val failedEpisodes: List<Int>, val failed: String? = null,
+    val credits: java.math.BigDecimal? = null,  // 회원 시작 최초 구축의 확정 금액(#9). 없으면 정산하지 않는다
 )

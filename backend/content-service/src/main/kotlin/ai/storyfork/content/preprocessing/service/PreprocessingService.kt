@@ -3,6 +3,9 @@ package ai.storyfork.content.preprocessing.service
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content.auth.config.operatorReading
+import ai.storyfork.content.auth.service.CoreCreditService
+import ai.storyfork.content.auth.service.releaseQuietly
+import ai.storyfork.content.auth.service.settleQuietly
 import ai.storyfork.content.episode.repository.EpisodeRepository
 import ai.storyfork.content.preprocessing.client.PreprocessingAiClient
 import ai.storyfork.content.preprocessing.client.PreprocessingAiFailure
@@ -27,6 +30,7 @@ import ai.storyfork.content.worldclient.FailedPrepJob
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 import org.slf4j.LoggerFactory
@@ -53,6 +57,7 @@ class PreprocessingService(
     private val build: ManuscriptBuildClient,
     private val snapshot: ManuscriptBuildSnapshot,
     private val worlds: WorkWorldService,
+    private val credits: CoreCreditService,
     @Qualifier("contentTransactions") private val transaction: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -61,7 +66,11 @@ class PreprocessingService(
      * 소유자가 작품의 저장 회차 전체로 전처리를 접수한다. 소유자가 아니거나 없는 작품은 404, 저장 회차가 없으면 422,
      * 가장 최근 작업이 진행 중이거나 완료면 409다. 작업을 queued로 저장하고 최초 입력을 준비한 뒤에 AI에 접수한다. 입력을 준비할 수 없으면 404·409·422이고 접수 행을 지운다. AI의 접수 응답이 없으면 작업을 queued로 둔 채 502다(받았는지 알 수 없어 실패로 덮지 않는다).
      */
-    fun start(workId: String, owner: String, request: ManuscriptBuildRequest? = null): PreprocessingJobResponse {
+    /**
+     * [chargeCredits]가 true면(회원 POST) 접수 때 상한을 예약하고 progress의 credits/failed로 정산·해제한다.
+     * 발행 자동 접수([startInitialOnPublish])는 false라 예약하지 않는다(#9).
+     */
+    fun start(workId: String, owner: String, request: ManuscriptBuildRequest? = null, chargeCredits: Boolean = true): PreprocessingJobResponse {
         val work = ownedWork(workId, owner)
         if (request != null) checkContent(request.consent && request.key.matches(Regex("[A-Za-z0-9:_-]{1,200}")), 422, "작가 동의와 요청 키가 필요해요.")
         val actor = UUID.fromString(owner)
@@ -73,8 +82,11 @@ class PreprocessingService(
                 checkContent(request.resumeToken == current.executionToken, 409, "재개할 작업이 변경되었어요.")
                 return retry(last.id, ownerDetail = true)
             }
-            if (current.status == "queued" || current.status == "unknown" && last.status == PreprocessingStatus.LOADING)
-                return handOff(last, frozenNumbers(last.id, workId, owner))
+            if (current.status == "queued" || current.status == "unknown" && last.status == PreprocessingStatus.LOADING) {
+                val hold = memberHold(request.key, owner, last.id)
+                return handOff(last, frozenNumbers(last.id, workId, owner),
+                    creditLimit = hold?.first, creditReservationId = hold?.second)
+            }
             return ownerView(last)
         }
         checkContent(request?.resumeToken == null, 409, "기존 요청으로만 재개할 수 있어요.")
@@ -93,13 +105,27 @@ class PreprocessingService(
             jobs.saveAndFlush(PreprocessingJobEntity(id=id.toString(), workId=workId, worldId=world,
                 memberId=owner, total=input.episodes.size)) to input
         }
+        val creditKey = "world-preprocessing:${job.id}"
+        val reservation = if (chargeCredits) {
+            try {
+                credits.reserve(owner, creditKey, WORLD_PREPROCESSING_CREDIT_LIMIT)
+            } catch (error: Exception) {
+                if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, owner, creditKey)
+                discard(job, workId, owner)
+                throw error
+            }
+        } else null
         try {
             build.prepare(id, workId, actor, request ?: ManuscriptBuildRequest(world, id.toString(), true), frozen)
         } catch (error: Exception) {
+            if (reservation != null) releaseQuietly(credits, owner, creditKey)
             discard(job, workId, owner)
             throw error
         }
-        return handOff(job, frozen.episodes.map { it.number })
+        // AI 접수 502는 worker가 이미 실행권을 얻었을 수 있어 예약을 해제하지 않는다(진행 보고·정리 작업이 닫는다).
+        return handOff(job, frozen.episodes.map { it.number },
+            creditLimit = if (reservation != null) WORLD_PREPROCESSING_CREDIT_LIMIT else null,
+            creditReservationId = reservation)
     }
 
     fun completedInitialBuild(workId: String, world: UUID): Boolean =
@@ -125,7 +151,7 @@ class PreprocessingService(
      * 두 번째 세계관을 만들지 않는다)도 던지지 않고 결과 코드만 돌려준다(발행은 이미 끝났다).
      */
     private fun startInitialOnPublish(workId: String, owner: String, key: String, result: String): String = try {
-        initialWorld(workId, owner, result)?.let { start(workId, owner, ManuscriptBuildRequest(it, key, true)); "INITIAL_STARTED" } ?: result
+        initialWorld(workId, owner, result)?.let { start(workId, owner, ManuscriptBuildRequest(it, key, true), chargeCredits = false); "INITIAL_STARTED" } ?: result
     } catch (e: ContentFailure) {
         e.code ?: "HTTP_${e.status}"
     } catch (e: RuntimeException) {
@@ -224,14 +250,27 @@ class PreprocessingService(
         return ownerView(job, inspectQueued = true).copy(update = update)
     }
 
-    /** AI의 진행 보고를 기록한다. 없는 작업은 404, 이미 끝난 작업은 409, 값 오류는 422다. */
-    fun progress(jobId: String, request: PreprocessingProgressRequest): PreprocessingJobResponse =
-        requireNotNull(transaction.execute {
+    /** AI의 진행 보고를 기록한다. 없는 작업은 404, 이미 끝난 작업은 409, 값 오류는 422다. 회원 시작 최초 구축은 failed면 해제·credits면 정산한다(#9). */
+    fun progress(jobId: String, request: PreprocessingProgressRequest): PreprocessingJobResponse {
+        val (response, member) = requireNotNull(transaction.execute {
             val job = jobs.lock(jobId) ?: throw missing()
-            checkContent(frozenNumbers(job.id, job.workId, job.memberId).isEmpty(),409,"저장된 실행 결과로만 진행 상태를 변경할 수 있어요.")
-            job.report(request.stage, request.done, request.total, request.failedEpisodes, request.failed, Instant.now())
-            view(jobs.saveAndFlush(job))
+            val frozen = frozenNumbers(job.id, job.workId, job.memberId).isNotEmpty()
+            if (frozen) {
+                // 원고 고정 입력 경로는 manuscript-build가 상태를 바꾼다. credits/failed만 받아 정산·해제한다(#9).
+                checkContent(request.credits != null || request.failed != null, 409, "저장된 실행 결과로만 진행 상태를 변경할 수 있어요.")
+                view(job) to job.memberId
+            } else {
+                job.report(request.stage, request.done, request.total, request.failedEpisodes, request.failed, Instant.now())
+                view(jobs.saveAndFlush(job)) to job.memberId
+            }
         })
+        val key = "world-preprocessing:$jobId"
+        when {
+            request.failed != null -> releaseQuietly(credits, member, key)
+            request.credits != null -> settleQuietly(credits, member, key, request.credits.min(WORLD_PREPROCESSING_CREDIT_LIMIT))
+        }
+        return response
+    }
 
     /**
      * 운영 감시용 목록이다. V15 작업 행(manuscript_build_job)이 있는 작업만 최신 접수 순으로 보인다. [status]는 소문자 상태 이름, [page]는 0부터, [size]는 1~100(기본 20)이며 틀린 값은 422다.
@@ -305,7 +344,17 @@ class PreprocessingService(
             locked.requeue()
             jobs.saveAndFlush(locked)
         }
-        return handOff(queued, numbers, ownerDetail)
+        val requestKey = runCatching {
+            build.status(UUID.fromString(queued.id), UUID.fromString(queued.memberId))?.requestKey
+        }.getOrNull()
+        val hold = if (queued.kind == PreprocessingKind.INITIAL) memberHold(requestKey, queued.memberId, queued.id) else null
+        return handOff(queued, numbers, ownerDetail, creditLimit = hold?.first, creditReservationId = hold?.second)
+    }
+
+    /** 회원 시작 최초 구축만 상한을 다시 싣는다. 발행 자동(`publish:`)·업데이트는 없음. */
+    private fun memberHold(requestKey: String?, member: String, jobId: String): Pair<BigDecimal, String>? {
+        if (requestKey == null || requestKey.startsWith("publish:")) return null
+        return WORLD_PREPROCESSING_CREDIT_LIMIT to credits.reserve(member, "world-preprocessing:$jobId", WORLD_PREPROCESSING_CREDIT_LIMIT)
     }
 
     /** 트랜잭션 안에서 접수·재실행 상태를 바꾼다. 같은 작품의 진행 중·완료 작업이 이미 있어 유일 인덱스가 거절하면 409다. */
@@ -313,9 +362,12 @@ class PreprocessingService(
         try { requireNotNull(transaction.execute { block() }) } catch (_: DataIntegrityViolationException) { throw ContentFailure(409, OPEN_JOB_EXISTS) }
 
     /** 저장이 끝난 작업을 AI에 접수시킨다. 접수 응답이 없으면 502를 반환한다. */
-    private fun handOff(job: PreprocessingJobEntity, numbers: List<Int>, ownerDetail: Boolean = true): PreprocessingJobResponse {
+    private fun handOff(
+        job: PreprocessingJobEntity, numbers: List<Int>, ownerDetail: Boolean = true,
+        creditLimit: BigDecimal? = null, creditReservationId: String? = null,
+    ): PreprocessingJobResponse {
         try {
-            ai.accept(PreprocessingAiRequest(job.id, job.workId, numbers))
+            ai.accept(PreprocessingAiRequest(job.id, job.workId, numbers, creditLimit, creditReservationId))
         } catch (e: PreprocessingAiFailure) {
             log.warn("preprocessing job {} was not accepted by the AI service: {}", job.id, e.code)
             // 응답이 없어도 worker가 이미 실행권을 얻었을 수 있다. update만 실행권 없는 queued 상태일 때 실패로 끝낸다.
@@ -376,6 +428,8 @@ class PreprocessingService(
         private const val NO_WORLD = "NO_WORLD"
         /** 연결된 세계관의 최초 구축이 끝나지 않았을 때 업데이트 접수의 결과 코드다. 발행은 마지막 최초 구축이 실패했거나 없으면 그 세계관에 다시 접수한다. */
         private const val INITIAL_NOT_COMPLETED = "INITIAL_NOT_COMPLETED"
+        // ponytail: 원고 전처리 최초 구축 실측 전 상한. 실측 뒤 WORLD_PREPROCESSING_CREDIT_LIMIT을 맞춘다.
+        val WORLD_PREPROCESSING_CREDIT_LIMIT: BigDecimal = BigDecimal("100")
         /** V15 작업 행에만 있는 상태다(적재 결과 확인 대기). V41 미러·운영 화면에서는 loading이다. */
         private const val UNCONFIRMED = "unknown"
         private val NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))

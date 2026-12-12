@@ -10,6 +10,8 @@ class DraftRequest(BaseModel):
     plan: str = Field(min_length=1, max_length=4000)
     # Content의 허용 문맥 JSON(작성 중 초안 ≤40,000자 포함). 기존 이어쓰기 문맥 한도와 같다.
     context: str = Field(default='', max_length=60000)
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    creditReservationId: str | None = None
 
 
 class PlanRequest(BaseModel):
@@ -44,6 +46,8 @@ class PatchRequest(BaseModel):
     precedingText: str = Field(default='', max_length=2000)
     followingText: str = Field(default='', max_length=2000)
     context: str = Field(default='', max_length=60000)
+    creditLimit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    creditReservationId: str | None = None
 
 
 class Usage(BaseModel):
@@ -58,6 +62,7 @@ class DraftResponse(BaseModel):
     usage: Usage | None
     plan: BeatPlan | None = None  # 계획 없이 바로 집필한 경우 스스로 정해 쓴 계획
     gaps: list[str] = []  # 설정 없이 쓴 이유 같은 알림. 모델 출력이 아니라 허용 문맥을 만든 쪽(ask_writing)이 채운다
+    credits: float | None = None
 
 
 class PlanResponse(PlanOutput):
@@ -73,6 +78,7 @@ class PatchResponse(BaseModel):
     model: str
     providerResponseId: str
     usage: Usage | None
+    credits: float | None = None
 
 
 # 기존 플롯·장면 계획 수정(#578). 수정 범위는 제목·내용뿐이며 Content StoryPlan의 한도와 같다.

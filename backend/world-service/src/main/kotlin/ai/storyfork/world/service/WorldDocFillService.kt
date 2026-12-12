@@ -1,12 +1,15 @@
 package ai.storyfork.world.service
 
 import ai.storyfork.world._common.exception.ContentFailure
+import ai.storyfork.world.auth.service.CoreCreditService
+import ai.storyfork.world.auth.service.charge
 import ai.storyfork.world.client.InitialWorldCallFailure
 import ai.storyfork.world.client.InitialWorldExtractionClient
 import ai.storyfork.world.client.WorkAccessClient
 import ai.storyfork.world.client.WorkLinkClient
 import ai.storyfork.world.client.dto.WorldDocFillAiRequest
 import ai.storyfork.world.service.dto.WorldDocFillResponse
+import java.math.BigDecimal
 import java.util.UUID
 import org.springframework.stereotype.Service
 
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Service
 class WorldDocFillService(
     private val studio: WorldStudioService, private val ai: InitialWorldExtractionClient,
     private val links: WorkLinkClient, private val access: WorkAccessClient,
+    private val credits: CoreCreditService,
 ) {
     fun fill(worldId: UUID, cardId: UUID, owner: UUID, consent: Boolean?): WorldDocFillResponse {
         if (consent != true) throw ContentFailure(422, "OpenAI 전송과 API 비용에 동의해 주세요.", "AI_CONSENT_REQUIRED")
@@ -35,9 +39,18 @@ class WorldDocFillService(
         val saved = access.list(work, owner.toString()).items.filter { !it.inherited }.mapNotNull { episode -> episode.versions.lastOrNull()?.let { episode.number to it.body } }
         val passages = WorldDocFillInput.passages(WorldDocFillInput.names(card), saved)
         if (passages.isEmpty()) return WorldDocFillResponse(emptyList(), 0, "")
-        val input = WorldDocFillAiRequest(card.id.toString(), card.title, card.aliases, targets, passages)
-        val answer = try { ai.fill(input) } catch (e: InitialWorldCallFailure) { throw failure(e.code) }
-        return try { WorldDocFillOutputValidation.parse(input, answer) } catch (_: IllegalArgumentException) { throw failure("AI_OUTPUT_INVALID") }
+        return charge(credits, owner.toString(), "doc-fill:${UUID.randomUUID()}", DOC_FILL_CREDIT_LIMIT) { reservation ->
+            val input = WorldDocFillAiRequest(card.id.toString(), card.title, card.aliases, targets, passages,
+                DOC_FILL_CREDIT_LIMIT, reservation)
+            val answer = try { ai.fill(input) } catch (e: InitialWorldCallFailure) { throw failure(e.code) }
+            val parsed = try { WorldDocFillOutputValidation.parse(input, answer) } catch (_: IllegalArgumentException) { throw failure("AI_OUTPUT_INVALID") }
+            parsed to (parsed.credits ?: BigDecimal.ZERO).min(DOC_FILL_CREDIT_LIMIT)
+        }
+    }
+
+    companion object {
+        // ponytail: 인물 문서 채우기 실측 전 상한. 실측 뒤 DOC_FILL_CREDIT_LIMIT을 맞춘다.
+        val DOC_FILL_CREDIT_LIMIT: BigDecimal = BigDecimal("10")
     }
 
     /** 기존 설정집 검토와 같은 오류 코드를 쓴다. 미설정은 503, 시간 초과는 504, 출력 오류와 그 밖(요청 거절·응답 미확인)은 502다. 성공이나 빈 결과로 숨기지 않는다. */
