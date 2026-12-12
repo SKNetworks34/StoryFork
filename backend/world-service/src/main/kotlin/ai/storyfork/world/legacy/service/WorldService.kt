@@ -2,7 +2,6 @@ package ai.storyfork.world.legacy.service
 
 import ai.storyfork.world._common.exception.ContentFailure
 import ai.storyfork.world._common.exception.checkContent
-import ai.storyfork.world._common.helper.contentId
 import ai.storyfork.world._common.helper.contentKey
 import ai.storyfork.world._common.helper.settingDocumentId
 import ai.storyfork.world._common.helper.settingVersionId
@@ -147,7 +146,8 @@ class WorldService(
         checkContent(data.sourceToken == before.sourceToken, 409, "참조 원본 설정이 변경됐어요. 다시 불러와 주세요.")
         checkContent(sid == "new" || effective(l).any { it.id == sid } || sid in l.state.drafts, 404, "설정을 찾을 수 없어요.")
         detach(l)
-        val setting = data.setting.toDomain().copy(id = if (sid == "new") contentId() else sid, versionId = "")
+        // 새 설정 id는 (세계관, 다음 revision)으로 정한다. Content 효과 단계가 실패해 같은 문맥으로 다시 오면 같은 id다(N4).
+        val setting = data.setting.toDomain().copy(id = if (sid == "new") contentKey("legacy-setting", ownedWorld(l), (l.state.revision + 1).toString()) else sid, versionId = "")
         l.state.drafts[setting.id] = setting
         l.state.revision++
         val effects = persist(l)
@@ -159,7 +159,7 @@ class WorldService(
         revision(l, expected)
         val setting = l.state.drafts[sid] ?: throw ContentFailure(409, "설정 초안을 먼저 저장해 주세요.")
         requireEditable(l, sid)
-        append(l.state, setting)
+        append(l, setting)
         val effects = persist(l)
         return LegacyWorldWriteResult(view(load(ctx.copy(mode = l.state.mode, forkRevision = l.state.revision))), effects)
     }
@@ -172,7 +172,7 @@ class WorldService(
             ?: throw ContentFailure(404, "설정 버전을 찾을 수 없어요.")
         requireEditable(l, sid)
         detach(l)
-        append(l.state, setting)
+        append(l, setting)
         val effects = persist(l)
         return LegacyWorldWriteResult(view(load(ctx.copy(mode = l.state.mode, forkRevision = l.state.revision))), effects)
     }
@@ -187,8 +187,9 @@ class WorldService(
             requireEditable(l, change.settingId, copySource = true)
             checkContent(l.state.drafts.isEmpty(), 409, "설정 초안을 먼저 확정해 주세요.")
             append(
-                l.state,
+                l,
                 (change.after ?: change.before!!.copy(visibility = "private", content = "원본 공개 범위에서 제외됨")).toDomain(),
+                key = "source-change:" + change.id,
             )
         } else l.state.revision++
         val effects = persist(l)
@@ -317,10 +318,14 @@ class WorldService(
         l.state.mode = "independent"
     }
 
-    private fun append(state: WorldState, setting: Setting) {
-        state.history.add(setting.copy(versionId = contentId()))
-        state.drafts.remove(setting.id)
-        state.revision++
+    /**
+     * 버전 id는 (세계관, 설정, [key])로 정한다. 기본 key는 다음 revision, 원본 변경 반영은 변경 id다.
+     * 그래서 World 쓰기 뒤 Content 단계가 실패해 같은 문맥으로 다시 써도 새 버전이 생기지 않는다(N4).
+     */
+    private fun append(l: Loaded, setting: Setting, key: String = (l.state.revision + 1).toString()) {
+        l.state.history.add(setting.copy(versionId = contentKey("legacy-setting-version", ownedWorld(l), setting.id, key)))
+        l.state.drafts.remove(setting.id)
+        l.state.revision++
     }
 
     private fun revision(l: Loaded, expected: Int) =

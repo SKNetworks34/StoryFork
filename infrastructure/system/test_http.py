@@ -123,7 +123,9 @@ def test_health_worldstudio_startup_migration():
     """Content와 Core가 각 DB에서 자기 Flyway 이력을 적용했는지 확인한다."""
     assert scalar("storyfork_content", "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'") == "27"
     assert scalar("storyfork_content", "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20"
-    assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world_legacy_schema_history WHERE success AND type='SQL'") == "4"
+    assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world_legacy_schema_history WHERE success AND type='SQL'") == "3"
+    # 옛 설정집 샘플은 마이그레이션이 아니라 World 시더가 Content 샘플 예약을 보고 넣는다(world-service는 content-service healthy 뒤 기동).
+    assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world WHERE description LIKE '저장소 데모 텍스트 이관%'") == "11"
     for database, table in (("storyfork_core", "flyway_schema_history"), ("storyfork_content", "content_schema_history")):
         assert scalar(database, f"SELECT count(*) FROM public.{table} WHERE NOT success") == "0"
         assert int(scalar(database, f"SELECT count(*) FROM public.{table} WHERE success")) > 0

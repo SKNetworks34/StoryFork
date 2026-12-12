@@ -37,7 +37,7 @@ demo = _load('simulation_demo_seed', HERE / 'simulation-demo' / 'seed.py')
 
 
 def tables():
-    # content·world allowlist를 합친다(옛 설정집 CSV는 content/에 두고 렌더는 world V4).
+    # content·world allowlist를 합친다(옛 설정집 CSV는 content/에 두고 렌더는 world 시더 리소스 legacy-sample-world.sql).
     merged = {}
     for service in ('content', 'world'):
         for name, columns in loader.TABLES[service].items():

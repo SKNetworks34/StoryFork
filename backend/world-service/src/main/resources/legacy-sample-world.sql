@@ -1,14 +1,12 @@
--- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy / world_legacy_schema_history V4.
+-- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy 스키마. Flyway가 아니라 LegacySampleSeeder가 실행한다.
 -- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.
--- Content public.work 행이 있을 때만 넣는다(고아 세계관 방지). ON CONFLICT DO NOTHING.
+-- 시더는 Content가 샘플 작품을 예약했을 때만 부른다(world-port). Content 표는 읽지 않는다.
+-- 샘플 세계관이 하나라도 이미 있으면 아무것도 넣지 않는다(작가 수정 보존). 그 밖의 키 충돌은 ON CONFLICT DO NOTHING.
 
--- World IT DB에는 public.work가 없다. PL/pgSQL에서만 Content 표를 본다.
 DO $seed$
 BEGIN
-  IF to_regclass('public.work') IS NULL THEN
-    RETURN;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.work LIMIT 1) THEN
+  LOCK TABLE world IN SHARE ROW EXCLUSIVE MODE;
+  IF EXISTS (SELECT 1 FROM world WHERE id IN ('d384e2a3-d131-3d31-b25e-a3f85ebe2240', 'ba084057-8d94-3da5-86f0-ab54ce5703b0', 'a06ba0b1-5cfd-3a15-860a-183cf6a799d7', '011d0e83-a553-36aa-b856-14709539a0d0', '4ddb7bae-d68c-3114-9479-39d24a1e6750', '361f71bf-b9a2-399c-a90e-8a991f47a8ce', 'c58d9b2d-76ac-3a94-807b-56db8ef164a7', 'e2315b93-b1eb-30e0-a5ed-9167190f86fe', 'cc30821e-4318-334c-ba8c-0b4720475bff', 'c56c08cf-2011-3ad1-9098-0742f55adfe3', '87177832-967b-3a57-8cf5-5ed94648fb62')) THEN
     RETURN;
   END IF;
 INSERT INTO world (id, owner_id, name, description, revision, created_at) VALUES

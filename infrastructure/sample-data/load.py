@@ -12,10 +12,10 @@ ROOT = HERE.parents[1]
 MIGRATIONS = {
     'core': ROOT / 'backend/core-service/src/main/resources/db/migration/sample/V9__sample_auth_member.sql',
     'content': ROOT / 'backend/content-service/src/main/resources/db/migration/sample/V16__sample_content.sql',
-    # P3-3: 옛 설정집 샘플은 world-service world_legacy_schema_history V4.
-    'world': ROOT / 'backend/world-service/src/main/resources/db/migration/world/V4__sample_legacy_world.sql',
+    # P3-3: 옛 설정집 샘플은 마이그레이션이 아니라 world-service 시더(LegacySampleSeeder)가 Content 샘플 예약을 확인한 뒤 적용한다.
+    'world': ROOT / 'backend/world-service/src/main/resources/legacy-sample-world.sql',
 }
-# CSV 폴더. world 표는 여전히 content/*.csv에 두고 렌더만 world V4로 보낸다.
+# CSV 폴더. world 표는 여전히 content/*.csv에 두고 렌더만 world 시드 리소스로 보낸다.
 CSV_ROOT = {'core': HERE / 'core', 'content': HERE / 'content', 'world': HERE / 'content'}
 # Fixed schema/column allowlist, in FK insertion order. No CSV value becomes an SQL identifier.
 TABLES = {
@@ -123,11 +123,11 @@ def sql_literal(value):
 def render_sql(service, root=None):
     csv_root = Path(root) if root is not None else CSV_ROOT[service]
     tables = TABLES[service]
-    # content CSV 폴더에는 world 표도 같이 있다. 서비스 allowlist만 검사한다.
-    present = {p.stem for p in csv_root.glob('*.csv')}
-    missing = set(tables) - present
-    if missing:
-        raise ValueError(f'Missing CSV for {service}: {sorted(missing)}')
+    # content CSV 폴더는 content·world 표를 함께 둔다. 폴더를 쓰는 서비스들의 allowlist 합과 정확히 같아야 한다.
+    sharing = [s for s, r in CSV_ROOT.items() if r == csv_root] or [service]
+    expected = set().union(*(TABLES[s] for s in sharing))
+    if {p.stem for p in csv_root.glob('*.csv')} != expected:
+        raise ValueError(f'Unexpected CSV set for {service}')
     rows = {t: read_table(csv_root / (t + '.csv'), cols) for t, cols in tables.items()}  # Validate everything first.
     header = (
         f'-- Generated from infrastructure/sample-data/{csv_root.name}/*.csv by load.py. Do not edit by hand.\n'
@@ -135,9 +135,10 @@ def render_sql(service, root=None):
     )
     if service == 'world':
         header = (
-            '-- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy / world_legacy_schema_history V4.\n'
+            '-- P3-3: 옛 설정집 샘플(Content V16에서 이관). worldlegacy 스키마. Flyway가 아니라 LegacySampleSeeder가 실행한다.\n'
             '-- Generated from infrastructure/sample-data/content/*.csv by load.py. Do not edit by hand.\n'
-            '-- Content public.work 행이 있을 때만 넣는다(고아 세계관 방지). ON CONFLICT DO NOTHING.'
+            '-- 시더는 Content가 샘플 작품을 예약했을 때만 부른다(world-port). Content 표는 읽지 않는다.\n'
+            '-- 샘플 세계관이 하나라도 이미 있으면 아무것도 넣지 않는다(작가 수정 보존). 그 밖의 키 충돌은 ON CONFLICT DO NOTHING.'
         )
     inserts = []
     for table, columns in tables.items():
@@ -147,15 +148,13 @@ def render_sql(service, root=None):
         keys = ', '.join(KEYS.get(table, ['id']))
         inserts.append(f'INSERT INTO {table} ({", ".join(columns)}) VALUES\n{values}\nON CONFLICT ({keys}) DO NOTHING;')
     if service == 'world':
-        # SQL AND는 public.work를 단락하지 않으므로 PL/pgSQL에서만 Content 표를 본다(World IT).
-        body = '\n\n'.join(inserts)
+        ids = ', '.join(sql_literal(row['id']) for row in rows['world'])
         return (
             header
-            + '\n\n-- World IT DB에는 public.work가 없다. PL/pgSQL에서만 Content 표를 본다.\n'
-            + 'DO $seed$\nBEGIN\n'
-            + "  IF to_regclass('public.work') IS NULL THEN\n    RETURN;\n  END IF;\n"
-            + '  IF NOT EXISTS (SELECT 1 FROM public.work LIMIT 1) THEN\n    RETURN;\n  END IF;\n'
-            + body
+            + '\n\nDO $seed$\nBEGIN\n'
+            + '  LOCK TABLE world IN SHARE ROW EXCLUSIVE MODE;\n'
+            + f'  IF EXISTS (SELECT 1 FROM world WHERE id IN ({ids})) THEN\n    RETURN;\n  END IF;\n'
+            + '\n\n'.join(inserts)
             + '\nEND;\n$seed$;\n'
         )
     return header + '\n\n' + '\n\n'.join(inserts) + '\n'

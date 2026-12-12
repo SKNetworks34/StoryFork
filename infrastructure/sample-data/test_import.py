@@ -168,7 +168,7 @@ class SampleImportTest(unittest.TestCase):
     def test_flyway_migrations_are_exactly_rendered_from_csv(self):
         loader = self.loader()
         self.assertEqual(
-            {'core': 'V9__sample_auth_member.sql', 'content': 'V16__sample_content.sql', 'world': 'V4__sample_legacy_world.sql'},
+            {'core': 'V9__sample_auth_member.sql', 'content': 'V16__sample_content.sql', 'world': 'legacy-sample-world.sql'},
             {s: p.name for s, p in loader.MIGRATIONS.items()},
         )
         for service, path in loader.MIGRATIONS.items():
@@ -194,6 +194,9 @@ class SampleImportTest(unittest.TestCase):
         self.assertNotIn('INSERT INTO world (', loader.render_sql('content'))
         # SELECT * FROM (VALUES …)는 리터럴을 text로 굳혀 timestamptz 열에 넣지 못한다(CI 시스템 스택 world-service 기동 실패).
         self.assertNotIn('SELECT * FROM (VALUES', loader.render_sql('world'))
+        # N8: World 샘플은 Content 표를 읽지 않고, Flyway 마이그레이션 폴더 밖의 시더 리소스다.
+        self.assertNotIn('public.', loader.render_sql('world'))
+        self.assertNotIn('db/migration', str(loader.MIGRATIONS['world']))
         self.assertNotIn('psql', (HERE / 'load.py').read_text())
 
     def test_invalid_csv_fails_before_rendering(self):
@@ -210,6 +213,31 @@ class SampleImportTest(unittest.TestCase):
                     loader.render_sql('core', root / 'core')
             path.write_text(valid, encoding='utf-8')
             self.assertIn('INSERT INTO auth_member', loader.render_sql('core', root / 'core'))
+            # 폴더에 allowlist 밖 CSV가 있으면 거절한다(L-c: 정확히 일치).
+            (root / 'core/rogue.csv').write_text('id\nx\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                loader.render_sql('core', root / 'core')
+
+    def test_wiki_samples_never_reveal_beyond_their_source_basis(self):
+        # 이관 전 Content V16 단언: 상세의 시작 회차·사건 회차는 source_basis_episode를 넘지 않는다(회차는 Content, 설정은 World라 CSV로 본다).
+        def table(name):
+            with open(HERE / 'content' / f'{name}.csv', encoding='utf-8', newline='') as f:
+                return list(csv.DictReader(f))
+        sequence = {e['id']: int(e['sequence']) for e in table('episode')}
+        policy = {v['id']: v['visibility_history_id'] for v in table('setting_version')}
+        starts = {}
+        for r in table('setting_visibility_range'):
+            starts.setdefault(r['visibility_history_id'], []).append(sequence[r['start_episode_id']])
+        def num(value):
+            return None if value in ('', '\\N') else int(value)
+        details = table('setting_reading_detail')
+        self.assertEqual(120, len(details))
+        # 원래 SQL처럼 공개 범위 행과 이어진 상세만 본다(범위가 없는 상세는 독자에게 회차로 열리지 않는다).
+        broken = [d['setting_version_id'] for d in details if num(d['source_basis_episode']) is not None
+            for s in starts.get(policy[d['setting_version_id']], [])
+            if s > num(d['source_basis_episode']) or (num(d['event_episode']) or 0) > num(d['source_basis_episode'])]
+        self.assertTrue(any(num(d['source_basis_episode']) is not None and starts.get(policy[d['setting_version_id']]) for d in details))
+        self.assertEqual([], broken)
 
 
 if __name__ == "__main__":

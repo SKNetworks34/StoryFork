@@ -37,6 +37,11 @@ class InternalLegacyWorldPortController(
     private val worlds: WorldService,
     private val checkpoints: WorldCheckpointService,
 ) {
+    /** 같은 세계관을 동시에 쓰면 `@Version`(world.revision) 충돌이다. 500이 아니라 revision 불일치와 같은 409로 알린다. */
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException::class)
+    fun concurrentWrite() = org.springframework.http.ResponseEntity.status(409)
+        .body(ai.storyfork.world._common.exception.ContentErrorResponse("설정집이 변경됐어요. 최신 데이터를 불러와 주세요."))
+
     @PutMapping("/works/{id}/world/ensure")
     fun ensure(@PathVariable id: String, @RequestBody body: EnsureLegacyWorldRequest) =
         worlds.ensure(id, body).let { EnsureResponse(it.id, it.revision) }
