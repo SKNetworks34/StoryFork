@@ -39,6 +39,8 @@ import tools.jackson.databind.ObjectMapper
     "spring.mail.host=127.0.0.1", "spring.mail.port=1",
     "app.auth.public-origin=http://localhost:5173", "app.auth.mail-from=test@example.invalid",
     "CONTENT_CORE_AUTH_TOKEN=content-test-service-credential-at-least-32",
+    "WORLD_SERVICE_BASE_URL=http://127.0.0.1:9",
+    "CONTENT_WORLD_SERVICE_TOKEN=content-world-test-service-token-32chars",
     "app.setting-attachments.bucket=issue87-test", "app.setting-attachments.region=us-east-1",
     "app.setting-attachments.endpoint=\${TEST_ATTACHMENT_S3_ENDPOINT:http://127.0.0.1:19087}",
 ])
@@ -50,6 +52,7 @@ class SettingAttachmentHttpTest {
     @Autowired lateinit var members: MemberRepository
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var core: CoreAuthClient
     @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var coverModeration: CoverModerationClient
+    @org.springframework.test.context.bean.override.mockito.MockitoBean lateinit var worlds: ai.storyfork.content.worldclient.WorldStudioClient
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("contentTransactions") lateinit var authTransactions: org.springframework.transaction.support.TransactionTemplate
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("attachmentTransactions")
     lateinit var attachmentTransactions: org.springframework.transaction.support.TransactionTemplate
@@ -62,6 +65,8 @@ class SettingAttachmentHttpTest {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     lateinit var storage: ai.storyfork.content.attachment.client.AttachmentStorageClient
     @org.junit.jupiter.api.BeforeEach fun privateBucket() {
+        org.mockito.Mockito.doReturn(emptyList<ai.storyfork.content.storage.service.dto.StorageItem>())
+            .`when`(worlds).storageItems(org.mockito.ArgumentMatchers.any(java.util.UUID::class.java))
         try { s3.headBucket { it.bucket("issue87-test") } }
         catch (e: software.amazon.awssdk.services.s3.model.NoSuchBucketException) { s3.createBucket { it.bucket("issue87-test") } }
         catch (e: software.amazon.awssdk.services.s3.model.S3Exception) {

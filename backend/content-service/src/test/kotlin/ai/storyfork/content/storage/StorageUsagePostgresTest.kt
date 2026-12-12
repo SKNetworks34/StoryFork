@@ -14,11 +14,14 @@ import ai.storyfork.content.proposal.client.GenerationClient
 import ai.storyfork.content.storage.service.StorageUsageService
 import ai.storyfork.content.work.service.WorkService
 import ai.storyfork.content.work.service.dto.CreateWorkRequest
+import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -30,14 +33,24 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
  */
 @EnabledIfEnvironmentVariable(named="TEST_CONTENT_DATABASE_URL",matches=".+")
 @Import(ContentTestConfig::class)
-@SpringBootTest(properties=["DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}","DATABASE_USER=content_test","DATABASE_PASSWORD="])
+@SpringBootTest(properties=[
+    "DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}","DATABASE_USER=content_test","DATABASE_PASSWORD=",
+    "WORLD_SERVICE_BASE_URL=http://127.0.0.1:9",
+    "CONTENT_WORLD_SERVICE_TOKEN=content-world-test-service-token-32chars",
+])
 class StorageUsagePostgresTest {
     @MockitoBean lateinit var nicknames: CoreNicknameService
     @MockitoBean lateinit var ai: GenerationClient
+    @MockitoBean lateinit var worlds: WorldStudioClient
     @Autowired lateinit var works: WorkService
     @Autowired lateinit var driver: ContentTestDriver
     @Autowired lateinit var usage: StorageUsageService
     @Autowired lateinit var images: ContentImageRepository
+
+    @BeforeEach fun stubWorldStorage() {
+        org.mockito.Mockito.doReturn(emptyList<ai.storyfork.content.storage.service.dto.StorageItem>())
+            .`when`(worlds).storageItems(org.mockito.ArgumentMatchers.any(UUID::class.java))
+    }
 
     private fun summary(owner: UUID) = usage.read(owner).items.map { listOf(it.kind, it.title, it.parentTitle, it.bytes) }
     private fun write(work: String, owner: String, body: String, save: Boolean) =

@@ -91,13 +91,27 @@ class InternalLeakReferencesIntegrationTest {
             // 세계관 연결·숨김 카드는 World 포트 대역. Content는 제목만 합친다.
             `when`(publicWorlds.hiddenCardTitles(world, 2)).thenReturn(listOf("작가전용카드", "3화공개카드"))
 
-            fun publish(id: String, number: Int, title: String, body: String = "본문", actor: UUID = owner) {
-                val saved = driver.writeEpisode(id, actor.toString(), number, DraftRequest(title, body, driver.writing(id, actor.toString(), number).draft.revision), true)
-                driver.publishEpisode(id, actor.toString(), number, PublishRequest(saved.draft.revision, true, true, true, saved.versions.last().id))
-            }
-            publish(origin, 1, "1화")
-            publish(origin, 2, "2화")
-            publish(origin, 3, "3화 스포일러 제목")
+            // develop과 같이 1화는 작품 단위 발행(다음 회차 초안 생성), 2화는 회차 발행.
+            val first = driver.edit(origin, owner.toString(), DraftRequest("1화", "본문", 0))
+            driver.publish(
+                origin,
+                owner.toString(),
+                PublishRequest(first.revision, true, true, true, driver.history(origin, owner.toString()).versions.last().id),
+            )
+            val ep2 = driver.writing(origin, owner.toString(), 2)
+            val saved2 = driver.writeEpisode(
+                origin,
+                owner.toString(),
+                2,
+                DraftRequest("2화", "본문", ep2.draft.revision),
+                true,
+            )
+            driver.publishEpisode(
+                origin,
+                owner.toString(),
+                2,
+                PublishRequest(saved2.draft.revision, true, true, true, saved2.versions.last().id),
+            )
 
             // Fork 생성은 세계관 연결이 필요하므로 driver가 임시 연결한다.
             val fork = driver.fork(origin, forker.toString(), ForkRequest(2, "분기", "요약")).id

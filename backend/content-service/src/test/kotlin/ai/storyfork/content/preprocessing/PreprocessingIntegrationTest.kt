@@ -15,22 +15,25 @@ import ai.storyfork.content.work.service.dto.CreateWorkRequest
 import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.world.service.blocks
+import ai.storyfork.content.world.service.dto.ManuscriptBuildResponse
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
+import ai.storyfork.content.worldclient.PrepJobPage
 import ai.storyfork.content.worldclient.WorldPrepStatus
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.sql.DataSource
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyString
-import org.mockito.ArgumentMatchers.eq
 import org.mockito.ArgumentMatchers.nullable
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.times
@@ -76,16 +79,39 @@ class PreprocessingIntegrationTest {
     private val operations = mapOf("X-Operations-Service-Token" to "operations-test-service-token-at-least-32")
     private val internal = mapOf("X-Internal-Token" to "internal-test-service-token-at-least-32")
     private val tag = UUID.randomUUID().toString().take(8)
+    /** World prep-snapshot이 있는 작업 id. progress는 스냅샷 없을 때만, retry는 있을 때만 통과한다. */
+    private val snapshots = ConcurrentHashMap.newKeySet<String>()
 
     @BeforeEach fun stubWorldPort() {
+        snapshots.clear()
+        `when`(build.requireEnabled()).thenAnswer { }
         `when`(build.worldPrep(anyString() ?: "", any(UUID::class.java) ?: UUID(0, 0)))
             .thenReturn(WorldPrepStatus(false, emptySet(), emptySet()))
-        `when`(build.frozenVersions(anyString() ?: "", anyString() ?: "", anyString() ?: ""))
-            .thenReturn(listOf(ManuscriptBuildVersion(1, "v1")))
+        `when`(build.frozenVersions(anyString() ?: "", anyString() ?: "", anyString() ?: "")).thenAnswer { inv ->
+            val id = inv.getArgument<String>(0)
+            if (id in snapshots) listOf(ManuscriptBuildVersion(1, "v1")) else emptyList()
+        }
         `when`(build.hasExpiredLease(anyString() ?: "", anyString() ?: "", anyString() ?: "")).thenReturn(false)
         `when`(build.requeueSnapshot(anyString() ?: "")).thenReturn(true)
         `when`(build.requestKeyExists(anyString() ?: "", anyString() ?: "")).thenReturn(false)
         `when`(build.requiresLoadReview(nullable(UUID::class.java), anyList() ?: emptyList())).thenReturn(false)
+        `when`(build.prepJobIds(nullable(Collection::class.java) as Collection<String>?, anyInt(), anyInt())).thenAnswer { inv ->
+            val statuses = inv.getArgument<Collection<String>?>(0)
+            val page = inv.getArgument<Int>(1)
+            val size = inv.getArgument<Int>(2)
+            // World manuscript_build_job이 있는 id만 목록에 오른다 → snapshots에 넣은 작업만.
+            val rows = jdbc.query("SELECT id, status FROM preprocessing_job ORDER BY created_at DESC, id ASC") { rs, _ ->
+                rs.getString(1) to rs.getString(2)
+            }.filter { it.first in snapshots }
+            val filtered = if (statuses == null) rows
+            else rows.filter { (it.second in statuses) || (it.second == "unknown" && "loading" in statuses) }
+            val slice = filtered.drop(page * size).take(size).map { it.first }
+            PrepJobPage(slice, filtered.size.toLong())
+        }
+        `when`(build.status(any(UUID::class.java) ?: UUID(0, 0), any(UUID::class.java) ?: UUID(0, 0))).thenAnswer { inv ->
+            val id = inv.getArgument<UUID>(0)
+            ManuscriptBuildResponse(id, id, "queued", 0, 1, null, null, emptyList(), 0, id.toString())
+        }
     }
 
     private fun work(owner: String): String {
@@ -132,6 +158,7 @@ class PreprocessingIntegrationTest {
         assertEquals(started.id, service.latest(id, owner).id)
         assertEquals(404, failure { service.latest(id, "someone-else") }.status)
 
+        snapshots += started.id
         val retried = service.retry(started.id)
         assertEquals(listOf<Any?>("queued", null, null), listOf(retried.status, retried.error, retried.finishedAt))
         verify(ai, times(2)).accept(PreprocessingAiRequest(started.id, id, listOf(1)))
@@ -217,9 +244,10 @@ class PreprocessingIntegrationTest {
         assertTrue(missing.body().contains("PREPROCESSING_SNAPSHOT_MISSING"))
         val current = service.start(id, owner)
         markRunning(current.id)
-        // 목록 출처는 worldstudio manuscript_build_job이라 Content-only DB에서는 비어 있을 수 있다(포트 대역).
+        // 목록 출처는 World manuscript_build_job이라 prep 스냅샷 전에는 비어 있다.
         assertEquals(emptyList<JsonNode>(), listed("running"))
         service.progress(current.id, PreprocessingProgressRequest("extracting", 0, 1, listOf(1), "EXTRACTION_FAILED"))
+        snapshots += current.id
         val currentRetry = "/internal/v1/preprocessing-jobs/${current.id}/retry"
         val retried = call("POST", currentRetry, operations)
         assertEquals(202, retried.statusCode(), retried.body())

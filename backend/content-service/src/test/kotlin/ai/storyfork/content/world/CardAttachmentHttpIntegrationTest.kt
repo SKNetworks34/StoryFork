@@ -108,7 +108,7 @@ class CardAttachmentHttpIntegrationTest {
 
             val base = "/api/v1/world-studios/$world/cards/$card/attachments"
             assertEquals(201, upload(base).statusCode())
-            assertEquals(1, json(call(base)).path("items").size())
+            assertEquals(1, json(call(base)).path("attachments").size())
             assertEquals(404, upload(base, other).statusCode())
             assertEquals(404, upload("/api/v1/world-studios/$world/cards/$removed/attachments").statusCode())
             assertTrue(ctx.getBean(Doubles::class.java).objects.isNotEmpty())
