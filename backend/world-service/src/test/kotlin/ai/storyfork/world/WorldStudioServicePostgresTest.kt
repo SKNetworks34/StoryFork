@@ -14,10 +14,12 @@ import ai.storyfork.world.service.ExpandedWorld
 import ai.storyfork.world.service.ExpandedChunk
 import ai.storyfork.world.service.ExpandedManifest
 import ai.storyfork.world.service.GenreTemplateCard
+import ai.storyfork.world.client.dto.WorldReviewAiRequest
 import ai.storyfork.world.service.WorldReviewService
 import ai.storyfork.world.service.WorldReviewInput
 import ai.storyfork.world.service.expandedRequests
 import ai.storyfork.world.service.dto.*
+import org.mockito.ArgumentMatchers.any
 import jakarta.persistence.EntityManagerFactory
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -205,7 +207,8 @@ class WorldStudioServicePostgresTest {
             val edit=service.editExpanded(id,"digest",0,EditWorldDraftRequest(0,"검토 세계","",listOf(card),key="expanded-$id-0"))
             service.saveExpanded(id,"digest",1,SaveWorldRequest(edit.draftRevision,"expanded-$id-save"))
             val input=WorldReviewInput.fromDraft(service.draft(id,owner))
-            org.mockito.Mockito.`when`(ai.review(input)).thenReturn("""{"findings":[],"model":"test"}""")
+            // review가 creditLimit·creditReservationId를 붙인 복사본을 보내므로 any로 맞춘다.
+            org.mockito.Mockito.`when`(ai.review(any(WorldReviewAiRequest::class.java) ?: input)).thenReturn("""{"findings":[],"model":"test"}""")
             assertEquals(1,review.review(id,owner,true).reviewedCards)
         } }
     }

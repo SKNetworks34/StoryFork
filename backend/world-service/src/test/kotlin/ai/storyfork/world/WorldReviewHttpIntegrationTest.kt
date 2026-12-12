@@ -31,9 +31,12 @@ class WorldReviewHttpIntegrationTest {
     class Doubles {
         @Bean @Primary fun reviewTestCoreAuthClient():CoreAuthClient=mock(CoreAuthClient::class.java).also { auth ->
             val res=ai.storyfork.world.auth.client.dto.CreditReservationResponse("res","k","reserved",java.math.BigDecimal.ONE,null)
-            `when`(auth.reserveCredit(any())).thenReturn(res)
-            `when`(auth.settleCredit(any())).thenReturn(res)
-            `when`(auth.releaseCredit(any())).thenReturn(res)
+            val reserve=ai.storyfork.world.auth.client.dto.CreditReservePayload("m","k",java.math.BigDecimal.ONE)
+            val settle=ai.storyfork.world.auth.client.dto.CreditSettlePayload("m","k",java.math.BigDecimal.ONE)
+            val release=ai.storyfork.world.auth.client.dto.CreditReleasePayload("m","k")
+            `when`(auth.reserveCredit(any() ?: reserve)).thenReturn(res)
+            `when`(auth.settleCredit(any() ?: settle)).thenReturn(res)
+            `when`(auth.releaseCredit(any() ?: release)).thenReturn(res)
         }
         /** 실제 AI 서비스를 부르지 않는다. 보낸 요청은 mockingDetails로, 응답과 실패는 doReturn·doThrow로 정한다. */
         @Bean @Primary fun reviewTestAiClient():InitialWorldExtractionClient=mock(InitialWorldExtractionClient::class.java)

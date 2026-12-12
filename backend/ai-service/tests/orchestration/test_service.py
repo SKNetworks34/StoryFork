@@ -742,7 +742,7 @@ def test_world_check_step_runs_the_same_service_function_as_the_internal_route(m
         read.append((tool, arguments, tools.content_mcp.AUTHORIZATION.get()))
         return [{'worldId': 'w', 'linkedWorkId': 'work'}] if tool == 'world_studio_list' else WORLD_READ
 
-    def model(data):
+    def model(data, credit=None):
         sent.append(data)
         found = WorldFinding(cardIds=['k'], kind='other', message='목표 문서가 비어 있어요.', fix=None)
         return WorldReviewResult(findings=[found]), {'model': 'm', 'providerResponseId': 'r', 'usage': None}
@@ -772,7 +772,7 @@ def test_world_read_tasks_use_the_forks_inherited_cards(monkeypatch, task):
         reads.append((tool, arguments, tools.content_mcp.AUTHORIZATION.get()))
         return {'world_studio_list': [], 'work_inherited_world': inherited, 'work_context_read': context, 'story_plan_list': []}[tool]
 
-    def review(data):
+    def review(data, credit=None):
         sent.append(data)
         return WorldReviewResult(findings=[]), {'model': 'm'}
 
@@ -1441,7 +1441,7 @@ def test_approval_writes_the_same_result_with_the_resuming_users_token(monkeypat
     assert done.status == 'completed' and done.awaitingApproval is None
     assert (done.steps[0].approval, done.steps[0].applied.revision) == ('approved', 8)
     assert applied == [('work', 3, {'before': '그는 웃었다.', 'after': '그는 차갑게 웃었다.', 'model': 'm',
-                                    'providerResponseId': 'r', 'usage': None}, 'Bearer fresh')]
+                                    'providerResponseId': 'r', 'usage': None, 'credits': None}, 'Bearer fresh')]
     assert names(calls) == ['judge', 'patch']  # 승인 뒤 모델을 다시 부르지 않는다.
 
 
@@ -3644,7 +3644,7 @@ def test_picked_findings_whose_patch_repeats_the_closing_quote_are_retried_once_
     thread, calls = picked(monkeypatch, '서윤은 웃엇다.', '바람이 차가왔다.', body='"비가 왔다. 서윤은 웃엇다. 바람이 차가왔다."')
     written = []
     monkeypatch.setattr(tools.writing, 'patch', REAL_PATCH)
-    monkeypatch.setattr(tools.writing, '_write', lambda *args: written.append(args) or ('서윤은 웃었다. 바람이 차가웠다."', {'model': 'm', 'providerResponseId': 'r', 'usage': None}))
+    monkeypatch.setattr(tools.writing, '_write', lambda *args, **_: written.append(args) or ('서윤은 웃었다. 바람이 차가웠다."', {'model': 'm', 'providerResponseId': 'r', 'usage': None}))
     done = write_turn(thread, resume={'approved': True, 'inputs': {'writing_editing': {'fix': [0, 1]}}})
     assert done.status == 'failed' and done.steps[1].error == tools.writing.BAD_PATCH and done.awaitingApproval is None
     assert len(written) == 2  # 출력 문제라 같은 입력으로 한 번 더 부른다(DEC-61)

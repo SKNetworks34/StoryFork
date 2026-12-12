@@ -51,7 +51,7 @@ def fake_agent(monkeypatch, *findings):
     """agent.review 대역. 받은 요청 DTO를 담은 dict를 돌려준다."""
     seen = {}
 
-    def review(data):
+    def review(data, credit=None):
         seen['data'] = data
         return WorldReviewResult(findings=list(findings)), {'model': 'resolved-model', 'providerResponseId': 'resp-1', 'usage': None}
 
@@ -101,7 +101,7 @@ def fake_fill(monkeypatch, *lines):
     """agent.fill 대역. 받은 요청 DTO를 담은 dict를 돌려준다."""
     seen = {}
 
-    def fill(data):
+    def fill(data, credit=None):
         seen['data'] = data
         return FillResult(lines=list(lines)), META
 

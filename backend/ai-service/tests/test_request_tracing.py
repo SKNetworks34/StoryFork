@@ -65,7 +65,7 @@ def prepare(monkeypatch, key, outcome):
     call, (owner, name), _ = CASES[key]
     monkeypatch.setenv('INTERNAL_TOKEN', TOKEN)
 
-    def serve(*_):
+    def serve(*_, **__):
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
@@ -92,7 +92,9 @@ def test_a_failed_request_is_marked_failed_on_its_root_and_keeps_its_http_error(
     [root] = spans()
     assert attrs(root)['langfuse.trace.tags'] == [f'feature:{root.name}']
     assert status_of(root) == 'failed' and root.attributes['langfuse.observation.level'] == 'ERROR'
-    assert error.value.status_code == getattr(failure, 'status', 503)  # 이어쓰기의 ProviderFailure는 상태 없이 503이다
+    # proposals 라우터는 ProviderFailure를 항상 503으로 바꾼다(기본 status=502와 무관).
+    expected = 503 if key == 'proposals' else getattr(failure, 'status', 503)
+    assert error.value.status_code == expected
 
 
 @pytest.mark.parametrize('key', ['rating'])

@@ -127,7 +127,7 @@ class Output(Model):
     schemaVersion: Literal['initial-world.v1']
     candidates: list[Candidate]
     diagnostics: list[Text]
-    credits: float | None = None
+    credits: float | None = None  # 서비스가 붙인다. 모델 스키마(ProposedOutput)에는 없다(#9)
 
     @model_validator(mode='after')
     def extracted_only(self):
@@ -139,6 +139,8 @@ class Output(Model):
 def input_hash(value: Input) -> str:
     data = value.model_dump(mode='json')
     data.pop('analysisId')
+    data.pop('creditLimit', None)  # 과금 메타는 내용 해시와 무관(#9)
+    data.pop('creditReservationId', None)
     data['basis'].pop('inputHash')
     data['sources'].sort(key=lambda source: source['sourceId'])
     data['entities'].sort(key=lambda entity: entity['cardId'])
@@ -156,5 +158,14 @@ class ProposedCandidate(Candidate):
     evidence: list[Quotation]
 
 
-class ProposedOutput(Output):
+class ProposedOutput(Model):
+    """모델 strict schema. credits는 서비스 응답(Output)에만 둔다."""
+    schemaVersion: Literal['initial-world.v1']
     candidates: list[ProposedCandidate]
+    diagnostics: list[Text]
+
+    @model_validator(mode='after')
+    def extracted_only(self):
+        if any(c.provenance != 'ai_extraction' for c in self.candidates):
+            raise ValueError('MODEL_CANNOT_AUTHOR')
+        return self

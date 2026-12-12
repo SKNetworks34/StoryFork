@@ -21,4 +21,4 @@ def test_output_schema_has_no_string_length_or_pattern_limits():
 
 
 def test_output_schema_has_no_saved_state():
-    assert set(Output.model_json_schema()['properties']) == {'schemaVersion', 'genres', 'hashtags'}
+    assert set(Output.model_json_schema()['properties']) == {'schemaVersion', 'genres', 'hashtags', 'credits'}
