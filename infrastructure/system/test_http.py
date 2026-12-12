@@ -200,6 +200,10 @@ def test_content_core_auth_timeout_is_not_an_invalid_user_or_cached_success(draf
 def test_world_initial_build(draft_work, signed_in):
     """작품·회차 저장 → 세계관(nginx) 연결 → 원고 구축 접수·조회. Content preprocessing_job과 World build 상태를 함께 검증한다."""
     client, work_id = draft_work["client"], draft_work["id"]
+    # 원고 구축은 저장 버전이 있는 회차만 읽는다(초안만으로는 422).
+    refresh_csrf(client)
+    saved = client.post(draft_work["path"] + "/versions", json={**draft_work["request"], "revision": draft_work["saved"]["revision"]})
+    assert saved.status_code == 200, saved.text
     refresh_csrf(client)
     created = client.post("/api/v1/world-studios", json={"name": "CI 원고 구축", "description": "시스템 시나리오"})
     assert created.status_code == 200
