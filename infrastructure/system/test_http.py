@@ -125,7 +125,12 @@ def test_health_worldstudio_startup_migration():
     assert scalar("storyfork_content", "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20"
     assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world_legacy_schema_history WHERE success AND type='SQL'") == "3"
     # 옛 설정집 샘플은 마이그레이션이 아니라 World 시더가 Content 샘플 예약을 보고 넣는다(world-service는 content-service healthy 뒤 기동).
-    assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world WHERE description LIKE '저장소 데모 텍스트 이관%'") == "11"
+    # 시더는 ApplicationReadyEvent에서 돌고 health는 그 전에 200이라 잠시 기다린다.
+    sample = "SELECT count(*) FROM worldlegacy.world WHERE description LIKE '저장소 데모 텍스트 이관%'"
+    deadline = time.monotonic() + 60
+    while scalar("storyfork_content", sample) != "11" and time.monotonic() < deadline:
+        time.sleep(1)
+    assert scalar("storyfork_content", sample) == "11"
     for database, table in (("storyfork_core", "flyway_schema_history"), ("storyfork_content", "content_schema_history")):
         assert scalar(database, f"SELECT count(*) FROM public.{table} WHERE NOT success") == "0"
         assert int(scalar(database, f"SELECT count(*) FROM public.{table} WHERE success")) > 0

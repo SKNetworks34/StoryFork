@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
+import org.springframework.core.annotation.Order
 import org.springframework.core.io.ClassPathResource
 import org.springframework.stereotype.Component
 
@@ -19,7 +20,9 @@ import org.springframework.stereotype.Component
 class LegacySampleSeeder(private val access: WorkAccessClient, private val source: DataSource) {
     private val log = LoggerFactory.getLogger(LegacySampleSeeder::class.java)
 
+    // SQL 한 번이라 오래 걸리는 SampleWorldSeeder(@Order(-1))보다 먼저 돈다.
     @EventListener(ApplicationReadyEvent::class)
+    @Order(-2)
     fun seed() {
         val reserved = try { access.sampleWorldReservations() }
             catch (e: Exception) { log.error("샘플 예약 목록 읽기 실패, 옛 설정집 샘플은 다음 기동에 다시 시도: {}: {}", e.javaClass.simpleName, e.message); return }
