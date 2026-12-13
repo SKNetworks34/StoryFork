@@ -22,6 +22,8 @@ interface ManuscriptBuildClient {
 
     /** 작품·세계관 구축 상태 묶음(open·반영·실패 업데이트). */
     fun worldPrep(work: String, world: UUID): WorldPrepStatus
+    /** World prep-snapshot(versions·status·done·failedEpisodes·failureCode). 없으면 null. */
+    fun prepSnapshot(id: String, work: String, owner: String): PrepSnapshot?
     fun frozenVersions(id: String, work: String, owner: String): List<ManuscriptBuildVersion>
     fun hasExpiredLease(id: String, work: String, owner: String): Boolean
     fun requeueSnapshot(id: String): Boolean
@@ -37,6 +39,16 @@ data class WorldPrepStatus(
 )
 
 data class PrepJobPage(val ids: List<String>, val total: Long)
+
+/** World `prep-snapshot` 응답(#71). status는 World 원값(만료 보정 없음). */
+data class PrepSnapshot(
+    val versions: List<ManuscriptBuildVersion>,
+    val status: String,
+    val expiredLease: Boolean,
+    val done: Int = 0,
+    val failedEpisodes: List<Int> = emptyList(),
+    val failureCode: String? = null,
+)
 
 data class FailedPrepJob(
     val id: String,

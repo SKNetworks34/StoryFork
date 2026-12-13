@@ -2,16 +2,16 @@
 
 [메인 README](../../../README.md) · [문서 목록](../../README.md)
 
-STORYFORK는 Docker Compose로 앱 다섯 개(web·Core·Content·운영·AI)와 Celery 워커, 저장소(PostgreSQL·Neo4j·Elasticsearch·RabbitMQ·MinIO), Langfuse를 함께 띄웁니다. 각 서비스는 자기 저장소만 쓰며 설정은 루트 `.env` 하나로 관리합니다.
+STORYFORK는 Docker Compose로 앱 여섯 개(web·Core·Content·World·운영·AI)와 Celery 워커, 저장소(PostgreSQL·Neo4j·Elasticsearch·RabbitMQ·MinIO), Langfuse를 함께 띄웁니다. 각 서비스는 자기 저장소만 쓰며 설정은 루트 `.env` 하나로 관리합니다.
 실행 명령과 환경 변수는 [인프라 안내](../../../infrastructure/README.md), 서비스 간 통신은 [서비스 경계](../service-boundaries.md)를 봅니다.
 
 ## 한눈에 보기
 
 | 구성요소 | 역할 | 사용 서비스 | 이미지·버전(local) |
 |---|---|---|---|
-| PostgreSQL | 서비스별 정본 DB와 AI 대화 체크포인트, Langfuse DB | Core·Content·운영·AI·Langfuse | `postgres:17-alpine` |
-| Flyway | 서비스별 스키마·이력 | Core·Content·운영 | 앱 내장 |
-| Neo4j | 관계의 유일 정본(회차별 연결, DEC-51) | Content만 | `neo4j:5.26.0-community` |
+| PostgreSQL | 서비스별 정본 DB와 AI 대화 체크포인트, Langfuse DB | Core·Content·World·운영·AI·Langfuse | `postgres:17-alpine` |
+| Flyway | 서비스별 스키마·이력 | Core·Content·World·운영 | 앱 내장 |
+| Neo4j | 관계의 유일 정본(회차별 연결, DEC-51) | World | `neo4j:5.26.0-community` |
 | Elasticsearch | 원고 색인·검색(항상 켬). 작품·세계관·카드 검색 색인은 선택(기본 끔) | Content | `elasticsearch:9.5.6` 단일 노드 |
 | RabbitMQ | 알림 사건(`storyfork.events`)과 Celery 브로커 | Core·Content·운영·AI | `rabbitmq:4.1.0-alpine` |
 | MinIO(S3 호환) | 설정 이미지·첨부·표지·회차 이미지, 생성 이미지, Langfuse 이벤트(`langfuse/` 접두어) | Content·image-worker·Langfuse | 소스 빌드 `storyfork-minio:RELEASE.2025-10-15T17-29-55Z` |
@@ -38,11 +38,13 @@ flowchart TB
     Ops --> AI
     Core --> PG[("PostgreSQL")]
     Content --> PG
+    WorldSvc["world-service :8083"] --> PG
     Ops --> PG
     AI --> PG
-    Content --> Neo[("Neo4j")]
+    WorldSvc --> Neo[("Neo4j")]
     Content --> ES[("Elasticsearch")]
     Content --> S3[("MinIO / S3")]
+    WorldSvc --> S3
     Core <--> MQ[("RabbitMQ")]
     Content --> MQ
     Ops --> MQ
@@ -75,16 +77,16 @@ flowchart TB
 
 | 환경 | 배치 |
 |---|---|
-| local/dev | 인스턴스 하나에 `storyfork_core`·`storyfork_content`·`storyfork_operation`·`storyfork_ai`·`langfuse` DB(빈 volume 첫 시작에 생성) |
-| prod | 서비스별 외부 인스턴스. 서비스마다 자격 증명이 달라도 됨 |
-| 시연 서버 | 외부 RDS의 기존 `storyfork` 주소를 세 `*_DATABASE_URL`에 모두 써 기존 데이터를 유지 |
+| local/dev | 인스턴스 하나에 `storyfork_core`·`storyfork_content`·`storyfork_world`·`storyfork_operation`·`storyfork_ai`·`langfuse` DB(빈 volume 첫 시작에 생성) |
+| prod | 서비스별 외부 인스턴스(`WORLD_DATABASE_URL` 포함). 서비스마다 자격 증명이 달라도 됨 |
+| 시연 서버 | 외부 RDS에 Core·Content·World·Operations URL. World는 `WORLD_DATABASE_URL`(권장 `storyfork_world`) |
 
-- 같은 서버라도 서비스별 쓰기·DB 권한·Flyway 이력을 나눕니다. 다른 서비스 테이블을 직접 UPDATE하거나 공유 JPA 트랜잭션에 의존하지 않습니다.
+- 같은 서버라도 서비스별 쓰기·DB 권한·Flyway 이력을 나눕니다. 다른 서비스 테이블을 직접 UPDATE하거나 공유 JPA 트랜잭션에 의존하지 않습니다(DEC-71).
 - 기존 SQL·체크섬·이력을 보존합니다. 실제 기존 데이터 이관은 범위 밖입니다.
 
 ## 관계 저장(Neo4j)
 
-- Content가 Neo4j Java Driver로 world·card·relation UUID를 연결합니다. 접속 설정(`NEO4J_*`)은 Content에만 전달합니다.
+- World가 Neo4j Java Driver로 world·card·relation UUID를 연결합니다. 접속 설정(`NEO4J_*`)은 World에 전달합니다.
 - 쓰기는 PG prepare receipt → 트랜잭션 밖 Neo4j CAS → PG finalization 순서이며, 미완료는 원래 요청으로 재시도합니다.
 - 관계는 회차별 연결로 기록해 회차 시점 조회를 지원합니다([계약](../worldstudio-independent-schema.md#회차별-관계--dec-51)).
 - 관계 이력 복원과 관계 전체 체크포인트·Fork 복원은 지원하지 않습니다. 이는 DEC-27·33의 관계 한정 예외이며 인물·설정·원고 버전은 PostgreSQL에 그대로 둡니다([상세](../worldstudio-independent-schema.md#현재-관계-mvp-계약--132)).
@@ -106,7 +108,7 @@ flowchart TB
 - 브라우저는 nginx 단일 주소의 `/api`만 씁니다. API 404는 SPA HTML로 바꾸지 않고 UI deep link만 `index.html`로 보냅니다.
 - 내부 API는 서비스 토큰(`CONTENT_CORE_AUTH_TOKEN`·`OPERATIONS_SERVICE_TOKEN`·`INTERNAL_TOKEN`)으로 확인합니다. 비공개 포트는 인증이 아닙니다.
 - 환경설정은 루트 `.env` 한 곳에서 관리하고 `.env.example`만 공유합니다. 실제 `.env`는 커밋하지 않습니다.
-- 각 프로세스에는 필요한 값만 전달합니다: 모델 API 키는 AI 런타임(과 image-worker)에만, Neo4j 설정은 Content에만 둡니다. Frontend·build ARG에는 키를 넣지 않습니다.
+- 각 프로세스에는 필요한 값만 전달합니다: 모델 API 키는 AI 런타임(과 image-worker)에만, Neo4j 설정은 World에만 둡니다. Frontend·build ARG에는 키를 넣지 않습니다.
 - MinIO 버킷은 Content 시작 시 만들고 비공개 버킷에 UUID key로 저장합니다. AWS 인프라는 자동 생성하지 않습니다.
 
 ## 범위 밖·미정

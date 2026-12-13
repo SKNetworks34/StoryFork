@@ -6,6 +6,7 @@ configs:
     content: |
       CREATE DATABASE storyfork_core;
       CREATE DATABASE storyfork_content;
+      CREATE DATABASE storyfork_world;
       CREATE DATABASE storyfork_operation;
       CREATE DATABASE storyfork_ai;
       CREATE DATABASE langfuse;

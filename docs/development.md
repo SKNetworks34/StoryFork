@@ -56,7 +56,7 @@ docker compose down
 
 | 구성 요소 | 비고 |
 |---|---|
-| WorldStudio(Neo4j) | schema는 Content 시작 시 Flyway가 적용. 관계 계약은 [현재 관계 계약](design/worldstudio-independent-schema.md#현재-관계-mvp-계약--132) |
+| WorldStudio(Neo4j) | schema는 world-service 시작 시 `storyfork_world`에 Flyway가 적용. 관계 계약은 [현재 관계 계약](design/worldstudio-independent-schema.md#현재-관계-mvp-계약--132) |
 | 알림 사건(RabbitMQ) | `CORE_RABBITMQ_PASSWORD` 필요 |
 | 원고 색인(Elasticsearch) | 끄는 플래그 없음. Content가 healthy를 기다림. 원고 Q&A와 AI 자율 연재의 관련 장면 검색이 사용. 호스트 포트 9200([인프라 문서](../infrastructure/README.md#원고-색인용-elasticsearch-56-항상-켬)) |
 | Langfuse(LLMOps) | PostgreSQL·MinIO는 앱 스택 것(`langfuse` DB, 첨부 버킷의 `langfuse/` 접두어). 웹 화면 포트는 열지 않음 |
@@ -136,9 +136,10 @@ docker compose down
 | OpenAI 키 | AI만 |
 | Auth/JWT/SMTP, `CREDIT_SIGNUP_TRIAL_AMOUNT`(가입 체험 크레딧 지급량, 기본 0) | Core만 |
 | Content DB·S3/생성 설정 | Content만 |
+| World DB·Neo4j | World만(`storyfork_world`, compose는 `DATABASE_*`에 world 값 주입) |
 | Operations DB 자격 | Operations만 |
 | `OPERATIONS_SERVICE_TOKEN` | Operations와 신뢰하는 호출 서버만. Core/Content 토큰과 재사용하거나 브라우저에 전달하지 않음 |
-| `DATABASE_URL` | 프로세스마다 Core `storyfork_core`, Content `storyfork_content`, Operations `storyfork_operation` |
+| `DATABASE_URL` | 프로세스마다 Core `storyfork_core`, Content `storyfork_content`, World `storyfork_world`, Operations `storyfork_operation` |
 
 - 네이티브 Core의 AI 기본 주소는 `http://127.0.0.1:8000`, Compose는 `http://ai-service:8000`을 고정 사용합니다.
 - [Content](../backend/content-service/README.md)는 loopback 8081의 업무 앱입니다. 콘텐츠/Studio가 모두 비활성이면 DB 없이 시작하고, 활성화에는 DB·Core 인증 설정이 필요합니다.

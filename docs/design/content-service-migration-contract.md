@@ -100,12 +100,12 @@ Core는 회원·인증·세션·크레딧·정산·회원 알림을 유지한다
 
 ## 5. DB·Flyway·이전 순서
 
-1. local/dev는 하나의 PostgreSQL 인스턴스에 Core·Content·Operations 별도 DB를 쓰고, prod는 서비스별 인스턴스를 쓴다. 시연 서버는 외부 RDS의 기존 `storyfork` 주소를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 모두 사용해 기존 데이터를 유지하며 서비스별 DB 분리를 적용하지 않는다. Content는 콘텐츠·첨부·WorldStudio migration과 writer를 소유하며 다른 서비스 Entity·Repository를 스캔하지 않는다.
+1. local/dev는 하나의 PostgreSQL 인스턴스에 Core·Content·World(`storyfork_world`)·Operations 별도 DB를 쓰고, prod는 서비스별 인스턴스(`WORLD_DATABASE_URL` 포함)를 쓴다(DEC-71). 시연은 외부 RDS에 Core·Content·World·Operations URL을 두고, World는 `WORLD_DATABASE_URL`(권장 `storyfork_world`)을 쓴다. Content는 콘텐츠·첨부 migration과 writer만 소유하며 다른 서비스 Entity·Repository를 스캔하지 않는다. WorldStudio·옛 설정집 migration은 world-service가 `storyfork_world`에 소유한다.
 2. Content 초기 스키마는 사용자가 승인한 개발용 fresh 기준이다. `db/migration/work` V1 → `episode` V2 → `world` V3 → `episode_version` V4 → `publication` V5 → `fork` V6 → `proposal` V7 → `work` V8 view → `episode` V9 view 순서다. 명시 7개 leaf와 단일 `content_schema_history`에서 전역 버전·FK 순서를 보장한다. root 직하 SQL 및 `db/migration/content` 폴더는 없으며 JSONB `content_work`·V5 importer·전용 legacy runtime 모델/Repository도 제거했다.
-3. 과거 Content checksum/이력은 새 소스와 호환되지 않으며 자동 repair/clean하지 않는다. 담당자는 정확한 개발 DB·보존 범위·백업/복구·중단 시간·같은 build-tree의 앱 이미지를 별도로 승인해야 한다. 같은 DB라는 이유로 Auth·WorldStudio·첨부 데이터/이력을 일괄 삭제하지 않는다. Auth 3개 SQL과 첨부/독립 WorldStudio SQL은 원본 바이트·이력을 유지한다.
-4. Content는 명시 기능 Entity/Repository와 `contentTransactionManager`를 사용한다. WorldStudio는 같은 `contentDataSource`와 studio-only EntityManager/TransactionManager를 사용하고 서버 시작 시 migrate·validate한다. V1의 구 이력 검사는 해당 Content DB 안에서만 수행한다. credential-free member 참조는 인증 정본이 아니다.
+3. 과거 Content checksum/이력은 새 소스와 호환되지 않으며 자동 repair/clean하지 않는다. 담당자는 정확한 개발 DB·보존 범위·백업/복구·중단 시간·같은 build-tree의 앱 이미지를 별도로 승인해야 한다. 같은 인스턴스라는 이유로 Auth·World(`storyfork_world`)·첨부 데이터/이력을 일괄 삭제하지 않는다. Auth 3개 SQL과 첨부 SQL은 원본 바이트·이력을 유지한다. WorldStudio SQL/이력은 world-service DB에 둔다.
+4. Content는 명시 기능 Entity/Repository와 `contentTransactionManager`를 사용한다. WorldStudio는 world-service 전용 DataSource(`storyfork_world`)와 studio-only EntityManager/TransactionManager를 사용하고 world-service 시작 시 migrate·validate한다(DEC-71). credential-free member 참조는 인증 정본이 아니다.
 5. nginx/Vite는 Content 소유 경로(`infrastructure/nginx.dev.conf`·`frontend/nginx.conf`의 `content-service` location)를 Content로, 나머지 API를 Core로 보낸다. Compose는 Core Health 이후 Content를 시작한다.
-6. CD 배포는 develop CI 성공 시 실행되고, WorldStudio schema는 Content 시작 시 적용한다. 실패하면 ingress를 멈춘 채 자동 rollback/repair하지 않으며 호환되는 스냅샷·바이너리 복구는 담당자가 결정한다.
+6. CD 배포는 develop CI 성공 시 실행되고, WorldStudio schema는 world-service 시작 시 `storyfork_world`에 적용한다. 실패하면 ingress를 멈춘 채 자동 rollback/repair하지 않으며 호환되는 스냅샷·바이너리 복구는 담당자가 결정한다.
 
 서비스 간 HTTP 호출은 단일 DB 트랜잭션으로 묶이지 않는다. 변경 요청의 응답 유실은 미처리를 뜻하지 않으므로 작업 ID·멱등성·처리 상태 조회·필요한 보상으로 복구한다. 원격 호출 동안 DB 잠금을 유지하지 않도록 기존 원자성과 기준 버전 검증을 함께 설계한다.
 

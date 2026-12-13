@@ -11,7 +11,7 @@ DEC-41에 따라 백엔드는 Core·Content·World·운영·AI로 나뉜다. Wor
 |---|---|---|---|
 | Core | `backend/core-service`, Kotlin·Spring Boot, 8080 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달(SSE·Android 푸시) | 회원·인증·세션·크레딧 원장·사용자 알림. DB `storyfork_core` |
 | Content | `backend/content-service`, Kotlin·Spring Boot, 8081 | 작품·회차·원고·플롯·버전·체크포인트·Fork·발행·독서·검색·랭킹·큐레이션·댓글·작품 피드백·수정 제안·콘텐츠 파일, Content MCP(세계관 도구는 World HTTP 위임) | 콘텐츠·소유권·이용 조건·발행 상태·버전·독서 기록·댓글·제보·제안 반영 결과·파일 참조·`work.world_studio_id` 연결 정본. DB `storyfork_content` |
-| World | `backend/world-service`, 8083 | WorldStudio·관계(Neo4j)·공개 세계관·카드 카테고리·원고 구축·옛 설정집(`world`·`setting_*`·`world_checkpoint`, `world_legacy_schema_history`) | 세계관·설정 카드·관계·옛 설정집. 같은 DB 인스턴스 — [계약](world-service-extraction-contract.md) |
+| World | `backend/world-service`, 8083 | WorldStudio·관계(Neo4j)·공개 세계관·카드 카테고리·원고 구축·옛 설정집(`world`·`setting_*`·`world_checkpoint`, `world_legacy_schema_history`) | 세계관·설정 카드·관계·옛 설정집. DB `storyfork_world` — [계약](world-service-extraction-contract.md)·[DEC-71](decisions.md) |
 | 운영 | `backend/operations-service`, Kotlin·Spring Boot, 8082 | 고객지원·공지·이벤트·권리/유해 신고·소명·운영 판단·운영 권한·감사(관리자 활동)·작업 감시·LLMOps | 문의·답변·공지·이벤트·신고 사건·운영 판단·조치 요청/결과·감사·관측 기록. DB `storyfork_operation` |
 | AI | `backend/ai-service`, Python·FastAPI, 8000(내부 전용) | 집필·추출·시뮬레이션·검토·심의·이미지 생성·댓글 분류 등 요청된 모델 실행 | 실행 상태만(대화 체크포인트 DB `storyfork_ai`). 콘텐츠·회원·정산·운영 판단 정본은 바꾸지 않음 |
 
@@ -125,11 +125,11 @@ nginx(`frontend/nginx.conf`)와 Vite 개발 프록시가 같은 규칙으로 보
 
 | 환경 | PostgreSQL 배치 |
 |---|---|
-| local/dev Compose | 인스턴스 하나에 `storyfork_core`·`storyfork_content`·`storyfork_operation`·`storyfork_ai`·`langfuse` DB 분리 |
-| prod | 서비스별 외부 인스턴스(`CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`) |
-| 시연 서버 | 외부 RDS의 기존 `storyfork` 주소를 세 URL에 모두 써 기존 데이터를 유지한다. 서비스별 DB 분리는 적용하지 않는다 |
+| local/dev Compose | 인스턴스 하나에 `storyfork_core`·`storyfork_content`·`storyfork_world`·`storyfork_operation`·`storyfork_ai`·`langfuse` DB 분리 |
+| prod | 서비스별 외부 인스턴스(`CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`WORLD_DATABASE_URL`·`OPERATIONS_DATABASE_URL`) |
+| 시연 서버 | 외부 RDS에 Core·Content·World·Operations URL을 둔다. World는 `WORLD_DATABASE_URL`(권장 `storyfork_world`) |
 
-- 각 서비스는 자기 테이블과 Flyway migration·이력을 소유한다. WorldStudio는 Content DB를 쓴다.
+- 각 서비스는 자기 테이블과 Flyway migration·이력을 소유한다. WorldStudio는 World DB(`storyfork_world`)를 쓴다.
 - 다른 서비스 DB를 직접 UPDATE하거나 교차 소유 JPA Entity·트랜잭션에 의존하지 않는다. HTTP 호출의 원자성을 가정하지 않는다.
 - Content는 업무 leaf별 SQL을 전역 버전·`content_schema_history`로 적용한다. 초기 V1~V9는 사용자가 승인한 개발용 fresh 재작성이라 과거 Content 이력과 호환되지 않는다. Auth·첨부·독립 WorldStudio SQL 바이트와 이력은 그대로다.
 - 대상·보존 범위·복구·중단 시간을 승인받기 전에는 실제 DB·volume 삭제나 자동 repair/clean을 하지 않는다.
@@ -156,7 +156,7 @@ nginx(`frontend/nginx.conf`)와 Vite 개발 프록시가 같은 규칙으로 보
 | 전체 기동 | Compose가 Core Health 뒤에 Content·운영을 띄운다. native 실행은 서비스별 기본 명령 |
 | 별도 Start 서버·공통 starter | 두지 않는다. 인증·DTO·DB 코드를 복제하거나 범용 프레임워크를 만들지 않는다 |
 | 환경설정 | 루트 `.env` 한 곳, 공유는 루트 `.env.example`. 각 프로세스에 필요한 값만 전달한다 |
-| CI/CD | 서비스별 변경 영향·계약·HTTP 시스템 검사와 이미지 게시. develop CI가 성공하면 개발 서버에 배포하고 WorldStudio schema는 Content 시작 시 적용한다. 실패 시 자동 rollback·repair는 없다 |
+| CI/CD | 서비스별 변경 영향·계약·HTTP 시스템 검사와 이미지 게시. develop CI가 성공하면 개발 서버에 배포하고 WorldStudio schema는 world-service 시작 시 `storyfork_world`에 적용한다. 실패 시 자동 rollback·repair는 없다 |
 
 ## 미정
 

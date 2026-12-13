@@ -75,7 +75,7 @@ class HttpManuscriptBuildClient(private val client: RestClient) : ManuscriptBuil
             )
         }
 
-    override fun frozenVersions(id: String, work: String, owner: String): List<ManuscriptBuildVersion> =
+    override fun prepSnapshot(id: String, work: String, owner: String): PrepSnapshot? =
         callWorld {
             client.get()
                 .uri(
@@ -83,21 +83,23 @@ class HttpManuscriptBuildClient(private val client: RestClient) : ManuscriptBuil
                     id, work, owner,
                 )
                 .retrieve().body(PrepSnapshotBody::class.java)
-                ?.versions?.map { ManuscriptBuildVersion(it.number, it.versionId) }
-                .orEmpty()
+                ?.let {
+                    PrepSnapshot(
+                        versions = it.versions.map { v -> ManuscriptBuildVersion(v.number, v.versionId) },
+                        status = it.status,
+                        expiredLease = it.expiredLease,
+                        done = it.done,
+                        failedEpisodes = it.failedEpisodes,
+                        failureCode = it.failureCode,
+                    )
+                }
         }
 
+    override fun frozenVersions(id: String, work: String, owner: String): List<ManuscriptBuildVersion> =
+        prepSnapshot(id, work, owner)?.versions.orEmpty()
+
     override fun hasExpiredLease(id: String, work: String, owner: String): Boolean =
-        callWorld {
-            client.get()
-                .uri(
-                    "/internal/v1/content-port/manuscript-build/{id}/prep-snapshot?work={work}&owner={owner}",
-                    id, work, owner,
-                )
-                .retrieve().body(PrepSnapshotBody::class.java)
-                ?.expiredLease
-                ?: false
-        }
+        prepSnapshot(id, work, owner)?.expiredLease ?: false
 
     override fun requeueSnapshot(id: String): Boolean =
         try {
@@ -142,7 +144,14 @@ class HttpManuscriptBuildClient(private val client: RestClient) : ManuscriptBuil
         val reflectedVersions: List<VersionBody>,
         val failedUpdateVersions: List<VersionBody>,
     )
-    private data class PrepSnapshotBody(val versions: List<VersionBody>, val status: String, val expiredLease: Boolean)
+    private data class PrepSnapshotBody(
+        val versions: List<VersionBody>,
+        val status: String,
+        val expiredLease: Boolean,
+        val done: Int = 0,
+        val failedEpisodes: List<Int> = emptyList(),
+        val failureCode: String? = null,
+    )
     private data class ExistsBody(val exists: Boolean)
     private data class RequiredBody(val required: Boolean)
     private data class LoadReviewBody(val workWorldStudioId: UUID?, val failed: List<FailedPrepJob>)

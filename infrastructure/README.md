@@ -142,17 +142,18 @@ docker compose down
 | DB | 소유 |
 |---|---|
 | `storyfork_core` | Core |
-| `storyfork_content` | Content(첨부·WorldStudio 포함) |
+| `storyfork_content` | Content(첨부 포함) |
+| `storyfork_world` | World(WorldStudio·옛 설정집) |
 | `storyfork_operation` | Operations |
 | `storyfork_ai` | AI 체크포인트 |
 | `langfuse` | Langfuse |
 
-- local/dev는 PostgreSQL 인스턴스 하나에 위 다섯 DB를 둡니다. 빈 volume은 Compose의 초기 SQL로 다섯 DB를 생성합니다.
-- 서비스별 Flyway 이력과 SQL은 그대로입니다. Content의 WorldStudio 이력 검사는 새 Content DB만 검색하므로 기존 공유 DB의 과거 이력은 찾지 못합니다.
-- Content 초기 SQL은 승인된 개발용 fresh 이력이며 과거 Content history와 호환되지 않습니다. 대상 DB·보존/복구 범위·중단 시간 확인 전에는 기존 DB에 배포하지 않습니다. Auth·첨부·독립 WorldStudio의 SQL/이력은 유지합니다.
-- local/dev의 새 DB에는 기존 `storyfork` 데이터를 복사하지 않습니다. 시연 서버는 기존 RDS `storyfork`를 계속 쓰므로 서비스별 DB 분리를 적용하지 않습니다.
+- local/dev는 PostgreSQL 인스턴스 하나에 위 여섯 DB를 둡니다. 빈 volume은 Compose의 초기 SQL로 여섯 DB를 생성합니다.
+- 서비스별 Flyway 이력과 SQL은 그대로입니다. local/dev compose는 `WORLD_DATABASE_*`를 읽지 않고 world-service에 `jdbc:postgresql://postgres:5432/storyfork_world`와 `DATABASE_*`를 고정으로 넣습니다. prod·시연만 `WORLD_DATABASE_URL`(및 선택 `WORLD_DATABASE_USER`/`PASSWORD`)을 씁니다.
+- Content 초기 SQL은 승인된 개발용 fresh 이력이며 과거 Content history와 호환되지 않습니다. 대상 DB·보존/복구 범위·중단 시간 확인 전에는 기존 DB에 배포하지 않습니다.
+- local/dev의 새 DB에는 기존 `storyfork` 데이터를 복사하지 않습니다. prod·시연은 `WORLD_DATABASE_URL`을 별도로 둡니다.
 
-기존 PostgreSQL volume은 초기 SQL이 다시 실행되지 않습니다. 없는 DB마다 해당 스택의 Compose 명령으로 다음을 실행하고, DB 이름을 `storyfork_content`·`storyfork_operation`(필요하면 `storyfork_ai`·`langfuse`)으로 바꿔 반복합니다. 기존 데이터는 삭제되지 않습니다.
+기존 PostgreSQL volume은 초기 SQL이 다시 실행되지 않습니다. 없는 DB마다 해당 스택의 Compose 명령으로 다음을 실행하고, DB 이름을 `storyfork_content`·`storyfork_world`·`storyfork_operation`(필요하면 `storyfork_ai`·`langfuse`)으로 바꿔 반복합니다. 기존 데이터는 삭제되지 않습니다.
 
 ```bash
 docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "$1"' _ storyfork_core
@@ -160,30 +161,30 @@ docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" "$1"' _ stor
 
 ### P3-3 옛 설정집 이관 후 DB 재적재(로컬·시연)
 
-Content V3·V6·V7·V15·V16·첨부 V1 체크섬이 바뀌고 Content V26이 삭제됐다. 옛 설정집 표는 `worldlegacy` 스키마·`world_legacy_schema_history`로 옮겼다. **기존 개발·시연 DB는 다시 적재한다(데이터 폐기 승인).**
+World DB 분리(#71) 후 `worldstudio`·`worldlegacy`는 `storyfork_world`에만 있다. **기존 로컬 데이터는 옮기지 않고 Content·World DB와 Neo4j·ES 볼륨을 비운 뒤 다시 시드한다(데이터 폐기 승인).**
 
-Core(`storyfork_core`)·운영(`storyfork_operation`)·AI(`storyfork_ai`)·Langfuse(`langfuse`)도 같은 `core-postgres` 볼륨에 있으므로 **볼륨은 지우지 않고 `storyfork_content` DB만 다시 만든다.**
-`worldstudio`·`worldlegacy` 스키마도 이 DB 안에 있어 함께 비워진다.
+Core(`storyfork_core`)·운영(`storyfork_operation`)·AI(`storyfork_ai`)·Langfuse(`langfuse`)도 같은 `core-postgres` 볼륨에 있으므로 **볼륨은 지우지 않고 `storyfork_content`·`storyfork_world` DB만 다시 만든다.**
 
 절차(로컬 Compose 프로젝트 `storyfork-local`, 저장소 루트에서):
 
 ```bash
-# 1) Content DB를 쓰는 앱만 멈춘다(postgres·neo4j·elasticsearch는 둔다)
+# 1) Content·World를 멈춘다(postgres·neo4j·elasticsearch는 둔다)
 docker compose --env-file .env stop content-service world-service
 
-# 2) Content DB만 지우고 빈 DB로 다시 만든다(다른 DB는 그대로)
+# 2) Content·World DB만 지우고 빈 DB로 다시 만든다(다른 DB는 그대로)
 docker compose --env-file .env exec postgres sh -c \
   'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
      -c "DROP DATABASE IF EXISTS storyfork_content WITH (FORCE)" \
-     -c "CREATE DATABASE storyfork_content"'
+     -c "CREATE DATABASE storyfork_content" \
+     -c "DROP DATABASE IF EXISTS storyfork_world WITH (FORCE)" \
+     -c "CREATE DATABASE storyfork_world"'
 
-# 3) Neo4j·원고 색인을 비운다 — 둘 다 storyfork_content의 세계관·작품 id만 담아, 남기면 없는 id를 가리킨다
+# 3) Neo4j·원고 색인을 비운다 — 세계관·작품 id만 담아, 남기면 없는 id를 가리킨다
 docker compose --env-file .env stop neo4j elasticsearch
 docker compose --env-file .env rm -f neo4j elasticsearch
 docker volume rm storyfork-local_worldstudio-neo4j storyfork-local_manuscript-index
 
-# 4) 다시 기동 — Flyway가 content_schema_history·world_studio_schema_history·
-#    world_legacy_schema_history(V1~V3)·첨부 이력을 빈 DB에 적용하고, 시더가 옛 설정집 샘플을 넣는다
+# 4) 다시 기동 — Content·World Flyway와 시더가 빈 DB에 적용한다
 docker compose --env-file .env up -d --build --wait
 ```
 
@@ -191,7 +192,7 @@ docker compose --env-file .env up -d --build --wait
 - Elasticsearch(`manuscript-index`): 원고·검색 색인으로 지워진 작품을 가리킨다. 볼륨째 비우면 Content가 기동 시 `ensureIndex`로 빈 색인(`storyfork-manuscript-v1`·`storyfork-search-v1`)을 다시 만들고 새 원고부터 색인한다.
 - 샘플 데이터가 필요하면 위 4) 뒤에 [샘플 데이터](sample-data/README.md) 적재를 다시 실행한다.
 
-시연 서버(RDS `storyfork` 하나를 Core·Content·운영이 공유, `storyfork_content` DB 없음): DB를 지우지 않고 **Content·World 소유 객체만** 지운다. Core(`auth_*`·`credit_*`·`notification*`·`api_key`·`member_plan`, `flyway_schema_history`)와 운영 표는 건드리지 않는다. 실행은 재배포 때 담당자가 백업·중단 시간을 확인하고 별도 승인을 받은 뒤 한다.
+시연 서버: Core·Content·운영·World URL을 두고, World는 `WORLD_DATABASE_URL`(가능하면 `storyfork_world`)을 쓴다. RDS 등 외부 DB에는 Compose 초기 SQL이 돌지 않으므로 `storyfork_world`를 직접 만든 뒤 아래처럼 Content·World를 재적재한다. 공유 RDS를 비울 때는 **Content·World 소유 객체만** 지운다. Core(`auth_*`·`credit_*`·`notification*`·`api_key`·`member_plan`, `flyway_schema_history`)와 운영 표는 건드리지 않는다. 실행은 재배포 때 담당자가 백업·중단 시간을 확인하고 별도 승인을 받은 뒤 한다.
 
 ```bash
 # Content·World 중지 후. 표 목록은 content-service db/migration의 CREATE TABLE 전체와 P3-3 전 옛 설정집 표(로컬 옛 Content DB에서 남는 객체 0개로 확인)
@@ -324,7 +325,7 @@ prod는 **`:main` runtime 이미지와 서비스별 외부 PostgreSQL·외부 SM
 - SMTP 인증은 기본 `CORE_SMTP_AUTH=true`이며 제공사가 요구하는 `CORE_SMTP_USERNAME/PASSWORD`를 설정합니다. 인증 없는 신뢰 relay라면 정책 확인 뒤 `CORE_SMTP_AUTH=false`로 명시합니다.
 - STARTTLS를 지원하지 않는 제공사와의 호환성은 별도 결정이 필요합니다.
 - `OPENAI_API_KEY/MODEL`은 AI에만 전달합니다(local·dev에서 `OPENAI_API_KEY`는 필수).
-- Neo4j·RabbitMQ는 local·개발 배포에서 항상 뜨며 `NEO4J_PASSWORD`·`CORE_RABBITMQ_PASSWORD`가 필요합니다. WorldStudio schema는 Content 시작 시 적용됩니다.
+- Neo4j·RabbitMQ는 local·개발 배포에서 항상 뜨며 `NEO4J_PASSWORD`·`CORE_RABBITMQ_PASSWORD`가 필요합니다. WorldStudio schema는 world-service 시작 시 `storyfork_world`에 적용됩니다.
 - prod의 `AUTH_COOKIE_SECURE`는 **항상 true**이므로 로컬 HTTP용 `AUTH_COOKIE_SECURE=false`가 있어도 약화되지 않습니다.
 - HTTPS ingress·DNS·인증/메일·백업 복원·관측·운영 수용 검증은 이 파일이 제공하지 않습니다(범위 밖).
 - **운영 차단 위험**: 기본 Auth `V4__sample_member.sql`은 공개 비밀번호의 일반 샘플 계정을 모든 프로필에 생성합니다. prod 이미지에도 포함되므로 운영 배포 전 별도 승인된 샘플 계정 처리와 검증이 필요합니다.

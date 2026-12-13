@@ -2,7 +2,8 @@
 
 근거: 원본 #896 · 사용자 결정 2026-12-11 · [DEC-65](decisions.md)(제안) · [서비스 경계](service-boundaries.md)
 
-고정 제약: 공개 API 경로·응답 유지 · 같은 PostgreSQL·`DATABASE_URL` 계열 · Flyway 이력 표로 소유 분리 · 분산 트랜잭션·새 브로커·새 production 의존성 금지 · AI 무변경 목표.
+고정 제약: 공개 API 경로·응답 유지 · Flyway 이력 표로 소유 분리 · 분산 트랜잭션·새 브로커·새 production 의존성 금지 · AI 무변경 목표.
+**DB:** 같은 PostgreSQL·`DATABASE_URL` 공유 제약은 [DEC-71](decisions.md)로 대체한다. World는 `storyfork_world`·`WORLD_DATABASE_*`(프로세스에는 기존처럼 `DATABASE_*`)를 쓴다.
 
 상태: **P3-7 Content 잔여 world 코드·허용 목록 정리 완료(브랜치 `refactor/world-content-cleanup`)**. WorldStudio(P3-2b)·옛 설정집(P3-3) 이관 뒤 Content에 남던 미사용 정본 코드·중복 테스트를 지웠다. Content는 `worldclient` HTTP·공개 경로 프록시·샘플 예약·연결 오케스트레이션만 남긴다.
 
@@ -401,21 +402,23 @@ World를 부르는 Content 진입점(회차 삭제·순서 후보, 작품 생성
 
 #### P3-3 재적재 명령
 
-Content 이력 체크섬이 바뀌어 기존 DB는 다시 적재한다. 볼륨 전체가 아니라 `storyfork_content` DB만 다시 만들고(Core·운영·AI·Langfuse DB 보존), 같은 id를 담는 Neo4j·Elasticsearch 볼륨은 비운다. 로컬:
+Content·World DB 분리(#71) 뒤 기존 로컬 데이터는 옮기지 않는다. 볼륨 전체가 아니라 `storyfork_content`·`storyfork_world` DB만 다시 만들고(Core·운영·AI·Langfuse DB 보존), 같은 id를 담는 Neo4j·Elasticsearch 볼륨은 비운다. 로컬:
 
 ```bash
 docker compose --env-file .env stop content-service world-service
 docker compose --env-file .env exec postgres sh -c \
   'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
      -c "DROP DATABASE IF EXISTS storyfork_content WITH (FORCE)" \
-     -c "CREATE DATABASE storyfork_content"'
+     -c "CREATE DATABASE storyfork_content" \
+     -c "DROP DATABASE IF EXISTS storyfork_world WITH (FORCE)" \
+     -c "CREATE DATABASE storyfork_world"'
 docker compose --env-file .env stop neo4j elasticsearch
 docker compose --env-file .env rm -f neo4j elasticsearch
 docker volume rm storyfork-local_worldstudio-neo4j storyfork-local_manuscript-index
 docker compose --env-file .env up -d --build --wait
 ```
 
-로컬·분리 DB는 `storyfork_content`만 다시 만든다. 시연 서버는 RDS `storyfork` 하나를 Core와 공유하므로 DB를 지우지 않고 백업·중단 시간 확인과 별도 승인 뒤 같은 순서(Content 소유 표·뷰·함수·이력 3종과 `worldstudio`·`worldlegacy` 스키마만 삭제, Core·운영 표 보존, Neo4j `MATCH (n) DETACH DELETE n`, 색인 `storyfork-manuscript-v1`·`storyfork-search-v1` 삭제, Content → World 재기동)로 한다. 명령 전문은 [infrastructure README](../../infrastructure/README.md#p3-3-옛-설정집-이관-후-db-재적재로컬시연)다. 기동 시 world-service Flyway가 `world_legacy_schema_history` V1~V3을 적용하고 시더가 샘플을 넣는다.
+로컬은 `storyfork_content`·`storyfork_world`를 다시 만든다. 시연은 `WORLD_DATABASE_URL`을 두고 백업·중단 시간 확인과 별도 승인 뒤 Content·World 소유 객체만 비운다(Core·운영 표 보존, Neo4j·색인 정리, Content → World 재기동). 명령 전문은 [infrastructure README](../../infrastructure/README.md#p3-3-옛-설정집-이관-후-db-재적재로컬시연)다. 기동 시 world-service Flyway가 `storyfork_world`에 이력을 적용하고 시더가 샘플을 넣는다.
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
 

@@ -71,7 +71,23 @@ class PreprocessingJobEntity(
     }
 
     /**
+     * World prep-snapshot으로 OPEN 행만 갱신한다(#71 pull-refresh). `unknown`은 `loading`으로 저장하고,
+     * `started_at`은 queued가 아니면 비어 있을 때만, `finished_at`은 completed·failed가 될 때 관측 시각을 쓴다.
+     */
+    fun applyWorldSnapshot(status: String, done: Int, failedEpisodes: List<Int>, failureCode: String?, now: Instant) {
+        if (this.status !in PreprocessingStatus.OPEN) return
+        val mapped = if (status == "unknown") PreprocessingStatus.LOADING else status
+        this.status = mapped
+        this.done = done
+        this.failedEpisodes = if (status == "failed") failedEpisodes.sorted() else emptyList()
+        this.failedReason = failureCode
+        if (mapped != PreprocessingStatus.QUEUED && startedAt == null) startedAt = now
+        if (mapped == PreprocessingStatus.COMPLETED || mapped == PreprocessingStatus.FAILED) finishedAt = now
+    }
+
+    /**
      * 실패한 작업만 다시 접수하려고 대기로 되돌린다(그 밖은 409). 끝 상태는 지우고 진행 수·실패 회차는 AI의 다음 보고가 바꿀 때까지 둔다.
+     * World requeue 성공 뒤 Content가 자기 트랜잭션에서 queued로 쓴다(#71, 트리거 미러 없음).
      */
     fun requeue() {
         checkContent(status == PreprocessingStatus.FAILED, 409, "실패한 작업만 다시 실행할 수 있어요.")

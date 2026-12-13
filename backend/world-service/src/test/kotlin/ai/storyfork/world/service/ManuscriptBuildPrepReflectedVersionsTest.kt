@@ -3,6 +3,7 @@ package ai.storyfork.world.service
 import ai.storyfork.world.studio.entity.ManuscriptBuildJob
 import ai.storyfork.world.studio.repository.ManuscriptBuildJobRepository
 import ai.storyfork.world.studio.repository.ManuscriptBuildLoadStepRepository
+import ai.storyfork.world.studio.repository.ManuscriptBuildResultRepository
 import ai.storyfork.world.studio.repository.SettingCardRepository
 import ai.storyfork.world.studio.repository.StudioWorldRepository
 import ai.storyfork.world.studio.repository.WorldRelationshipStateRepository
@@ -21,6 +22,7 @@ class ManuscriptBuildPrepReflectedVersionsTest {
         mock(StudioWorldRepository::class.java),
         mock(SettingCardRepository::class.java),
         mock(WorldRelationshipStateRepository::class.java),
+        mock(ManuscriptBuildResultRepository::class.java),
     )
     private val world = UUID.randomUUID()
     private val owner = UUID.randomUUID()

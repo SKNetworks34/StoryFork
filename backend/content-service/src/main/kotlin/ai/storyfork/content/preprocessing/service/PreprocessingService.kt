@@ -28,6 +28,7 @@ import ai.storyfork.content.world.service.ManuscriptBuildSnapshot
 import ai.storyfork.content.world.service.ManuscriptBuildVersion
 import ai.storyfork.content.worldclient.FailedPrepJob
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
+import ai.storyfork.content.worldclient.PrepSnapshot
 import ai.storyfork.content.world.service.blocks
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import java.math.BigDecimal
@@ -36,8 +37,6 @@ import java.util.UUID
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -74,7 +73,7 @@ class PreprocessingService(
         val work = ownedWork(workId, owner)
         if (request != null) checkContent(request.consent && request.key.matches(Regex("[A-Za-z0-9:_-]{1,200}")), 422, "작가 동의와 요청 키가 필요해요.")
         val actor = UUID.fromString(owner)
-        val last = jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.INITIAL)
+        val last = jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.INITIAL)?.let { refreshOpen(it) }
         if (last != null) guardQueuedSnapshot(last, frozenNumbers(last.id, workId, owner))
         if (last != null && request != null && build.matches(last.id, actor, request)) {
             val current = build.status(UUID.fromString(last.id), actor) ?: throw missing()
@@ -131,6 +130,7 @@ class PreprocessingService(
 
     fun completedInitialBuild(workId: String, world: UUID): Boolean =
         jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.INITIAL)
+            ?.let { refreshOpen(it) }
             ?.let { it.status == PreprocessingStatus.COMPLETED && it.worldId == world } == true
 
     /**
@@ -184,6 +184,7 @@ class PreprocessingService(
                 ?: throw ContentFailure(404, "작품을 찾을 수 없어요.", "NO_WORK")
             val world = peek.worldStudioId?.takeIf { expectedWorld == null || it == expectedWorld }
                 ?: throw ContentFailure(409, "연결된 세계관을 확인해 주세요.", NO_WORLD)
+            refreshOpenJobs(workId)
             if (!completedInitialBuild(workId, world))
                 throw ContentFailure(409, "세계관의 최초 구축이 끝나야 해요.", INITIAL_NOT_COMPLETED)
             val prep = worldPrep(workId, world)
@@ -250,9 +251,11 @@ class PreprocessingService(
      */
     fun latest(workId: String, owner: String): PreprocessingJobResponse {
         ownedWork(workId, owner)
-        val job = jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.INITIAL) ?: throw ContentFailure(404, "전처리 작업이 없어요.", "PREPROCESSING_NOT_STARTED")
+        val job = refreshOpen(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.INITIAL)
+            ?: throw ContentFailure(404, "전처리 작업이 없어요.", "PREPROCESSING_NOT_STARTED"))
         val update = (jobs.findFirstByWorkIdAndKindAndStatusInOrderByCreatedAtDesc(workId, PreprocessingKind.UPDATE, PreprocessingStatus.OPEN)
-            ?: jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.UPDATE))?.let(::updateView)
+            ?: jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(workId, PreprocessingKind.UPDATE))
+            ?.let { refreshOpen(it) }?.let(::updateView)
         return ownerView(job, inspectQueued = true).copy(update = update)
     }
 
@@ -280,20 +283,19 @@ class PreprocessingService(
     }
 
     /**
-     * 운영 감시용 목록이다. V15 작업 행(manuscript_build_job)이 있는 작업만 최신 접수 순으로 보인다. [status]는 소문자 상태 이름, [page]는 0부터, [size]는 1~100(기본 20)이며 틀린 값은 422다.
+     * 운영 감시용 목록이다. World 작업 행(manuscript_build_job)이 있는 작업만 최신 접수 순으로 보인다. [status]는 소문자 상태 이름, [page]는 0부터, [size]는 1~100(기본 20)이며 틀린 값은 422다.
      * 작업 행의 `unknown`(적재 결과 확인 대기)은 운영 화면이 모르는 상태라 `loading`으로 보이고, `loading` 필터는 둘 다 찾는다.
      */
     fun list(status: String?, page: String?, size: String?): PreprocessingJobListResponse {
         checkContent(status == null || status in PreprocessingStatus.ALL, 422, "status 값을 확인해 주세요.")
         // page를 채워 부르면 workPage는 항상 값을 준다(기본 size는 그쪽 기본값).
         val window = requireNotNull(workPage(page ?: "0", size))
-        val request = PageRequest.of(window.page, window.size, NEWEST_FIRST)
         val statuses = if (status == null) null
             else if (status == PreprocessingStatus.LOADING) listOf(status, UNCONFIRMED) else listOf(status)
         val page = build.prepJobIds(statuses, window.page, window.size)
         val byId = jobs.findAllById(page.ids).associateBy { it.id }
-        val rows = page.ids.mapNotNull { byId[it] }
-        // ponytail: 행 선택·상태 필터는 V15 작업 행이 정하고 표시값(진행 수·실패 회차·시각·사유)은 V15 트리거가 같은 id의 V41 행에 미러링한 것이다. 골격 preprocessing_job 정리는 후속이다.
+        // ponytail: OPEN 행만 한 건씩 prep-snapshot(#71). 느리면 prep-jobs에 행 데이터 추가가 승급 경로.
+        val rows = page.ids.mapNotNull { byId[it] }.map(::refreshOpen)
         return PreprocessingJobListResponse(rows.map(::view), page.total)
     }
 
@@ -303,7 +305,9 @@ class PreprocessingService(
      */
     fun retry(jobId: String, ownerDetail: Boolean = false): PreprocessingJobResponse {
         // World 읽기·requeue는 Content 트랜잭션 밖. claim 안에서는 Content 행만 다시 확인한다(#52).
-        val existing = jobs.findById(jobId).orElse(null) ?: throw missing()
+        val peek = jobs.findById(jobId).orElse(null) ?: throw missing()
+        refreshOpenJobs(peek.workId)
+        val existing = refreshOpen(jobs.findById(jobId).orElse(null) ?: throw missing())
         val versions = build.frozenVersions(existing.id, existing.workId, existing.memberId)
         guardQueuedSnapshot(existing, versions.map { it.number })
         val expired = existing.status == PreprocessingStatus.RUNNING &&
@@ -351,6 +355,7 @@ class PreprocessingService(
         }
         if (replacement != null) return prepareAndHandOffUpdate(job, "retry:${job.id}", replacement, ownerDetail)
         checkContent(build.requeueSnapshot(job.id), 409, "스냅샷의 실행 상태를 확인해 주세요.")
+        // World requeue 뒤 queued 전환은 Content 트랜잭션에서 직접 쓴다(#71, 트리거 없음).
         val queued = claim {
             val locked = jobs.lock(job.id) ?: throw missing()
             if (expired) locked.status = PreprocessingStatus.FAILED
@@ -376,7 +381,7 @@ class PreprocessingService(
             // Core는 열린 같은 키를 그대로 돌려주므로 새 키 전에 이전 키를 해제한다.
             releaseQuietly(credits, member, job.creditKey ?: legacyCreditKey(job.id))
             newCreditKey(job.id).also { next ->
-                // 트랜잭션 밖 엔티티 saveAndFlush는 World 트리거가 바꾼 status·done을 덮을 수 있어 lock 후 creditKey만 저장한다.
+                // 트랜잭션 밖 엔티티 saveAndFlush는 pull-refresh가 쓴 status·done을 덮을 수 있어 lock 후 creditKey만 저장한다.
                 claim {
                     val locked = jobs.lock(job.id) ?: throw missing()
                     locked.creditKey = next
@@ -438,7 +443,7 @@ class PreprocessingService(
     private fun view(job: PreprocessingJobEntity) = PreprocessingJobResponse(job.id,job.workId,job.status,job.done,job.total,
         job.failedEpisodes,job.failedReason,job.startedAt?.toString(),job.finishedAt?.toString())
 
-    /** 업데이트 작업 요약이다. 상태·사유는 build 응답과 같은 값(만료된 실행은 unknown)이고 V15 작업 행이 없으면 미러 행의 값이다. */
+    /** 업데이트 작업 요약이다. 상태·사유는 build 응답과 같은 값(만료된 실행은 unknown)이고 World 작업 행이 없으면 Content 행의 값이다. */
     private fun updateView(job: PreprocessingJobEntity): PreprocessingUpdateResponse {
         val detail = runCatching { UUID.fromString(job.id) to UUID.fromString(job.memberId) }.getOrNull()?.let { (id, owner) -> build.status(id, owner) }
         return PreprocessingUpdateResponse(job.id, detail?.status ?: job.status, frozenNumbers(job.id, job.workId, job.memberId), detail?.failureCode ?: job.failedReason)
@@ -454,6 +459,31 @@ class PreprocessingService(
         return view(job).copy(build=detail,recovery=recovery)
     }
 
+    /** 작품의 OPEN(initial·update) 행을 한곳에서 pull-refresh한다(#71). */
+    private fun refreshOpenJobs(workId: String) {
+        PreprocessingStatus.OPEN.forEach { status ->
+            jobs.findByWorkIdAndStatus(workId, status).forEach { refreshOpen(it) }
+        }
+    }
+
+    /**
+     * World prep-snapshot을 Content 트랜잭션·잠금 밖에서 읽고, OPEN 행만 관측 시각으로 갱신한다(#71).
+     * World를 못 읽으면 저장된 값을 그대로 둔다(판단용 World HTTP는 원래처럼 503).
+     */
+    private fun refreshOpen(job: PreprocessingJobEntity): PreprocessingJobEntity {
+        if (job.status !in PreprocessingStatus.OPEN) return job
+        val snap = runCatching { build.prepSnapshot(job.id, job.workId, job.memberId) }.getOrNull() ?: return job
+        return applySnapshot(job, snap)
+    }
+
+    private fun applySnapshot(job: PreprocessingJobEntity, snap: PrepSnapshot): PreprocessingJobEntity =
+        claim {
+            val locked = jobs.lock(job.id) ?: return@claim job
+            if (locked.status !in PreprocessingStatus.OPEN) return@claim locked
+            locked.applyWorldSnapshot(snap.status, snap.done, snap.failedEpisodes, snap.failureCode, Instant.now())
+            jobs.saveAndFlush(locked)
+        }
+
     companion object {
         /** AI가 접수하지 않았을 때 작업에 남기는 고정 사유다. 호출 오류의 내용은 담지 않는다. */
         const val AI_CALL_FAILED = "AI 서비스가 전처리 요청을 받지 못했어요."
@@ -464,9 +494,8 @@ class PreprocessingService(
         private const val INITIAL_NOT_COMPLETED = "INITIAL_NOT_COMPLETED"
         // ponytail: 원고 전처리 최초 구축 실측 전 상한. 실측 뒤 WORLD_PREPROCESSING_CREDIT_LIMIT을 맞춘다.
         val WORLD_PREPROCESSING_CREDIT_LIMIT: BigDecimal = BigDecimal("100")
-        /** V15 작업 행에만 있는 상태다(적재 결과 확인 대기). V41 미러·운영 화면에서는 loading이다. */
+        /** World 작업 행에만 있는 상태다(적재 결과 확인 대기). Content·운영 화면에서는 loading이다. */
         private const val UNCONFIRMED = "unknown"
-        private val NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))
     }
     private fun frozenNumbers(id: String, work: String, owner: String) =
         build.frozenVersions(id, work, owner).map { it.number }
