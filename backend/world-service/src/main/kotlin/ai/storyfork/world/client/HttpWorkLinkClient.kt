@@ -7,6 +7,7 @@ import org.springframework.core.ParameterizedTypeReference
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
+import tools.jackson.databind.json.JsonMapper
 
 class HttpWorkLinkClient(private val client: RestClient) : WorkLinkClient {
     override fun link(workId: String, owner: String, worldId: UUID?): WorkWorldLinkResponse =
@@ -47,16 +48,35 @@ class HttpWorkLinkClient(private val client: RestClient) : WorkLinkClient {
 internal fun contentPortFailure(error: ResourceAccessException): Nothing =
     throw ContentFailure(502, "Content 연동에 실패했습니다.")
 
+/**
+ * Content HTTP 상태 매핑. 401·403(서비스 토큰)은 502.
+ * 그 밖은 상태 유지하고 body의 detail·code를 살린다(평문 body는 detail만).
+ */
 internal fun mapStatus(status: Int, body: String?): Nothing {
     val mapped = when (status) {
         401, 403 -> 502
         else -> status
     }
-    val detail = body?.takeIf { it.isNotBlank() && mapped == status } ?: when (mapped) {
+    if (mapped == 502) throw ContentFailure(502, "Content 연동에 실패했습니다.")
+    val parsed = parseContentError(body)
+    val detail = parsed?.detail?.takeIf { it.isNotBlank() } ?: when (mapped) {
         404 -> "찾을 수 없습니다."
         409 -> "충돌이 발생했습니다."
-        502 -> "Content 연동에 실패했습니다."
+        422 -> "입력을 확인해 주세요."
         else -> "Content 연동에 실패했습니다."
     }
-    throw ContentFailure(mapped, detail)
+    throw ContentFailure(mapped, detail, parsed?.code)
+}
+
+private data class ContentErrorBody(val detail: String? = null, val code: String? = null)
+
+private val contentErrorMapper = JsonMapper.builder().build()
+
+private fun parseContentError(body: String?): ContentErrorBody? {
+    if (body.isNullOrBlank()) return null
+    return try {
+        contentErrorMapper.readValue(body, ContentErrorBody::class.java)
+    } catch (_: Exception) {
+        ContentErrorBody(detail = body.takeIf { !it.trimStart().startsWith("{") })
+    }
 }

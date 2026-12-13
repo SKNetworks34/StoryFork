@@ -178,6 +178,36 @@ class InternalWorldStudioServiceD7Test {
         verifyNoMoreInteractions(worlds)
     }
 
+    @Test fun `restrict succeeds even when linked-work lookup fails after commit`() {
+        val owner = UUID.randomUUID()
+        val world = StudioWorld(id = worldId, ownerSubject = owner)
+        `when`(worlds.lockLive(worldId)).thenReturn(world)
+        `when`(worlds.saveAndFlush(any())).thenAnswer { (it.arguments[0] as StudioWorld) }
+        `when`(drafts.findById(worldId)).thenReturn(java.util.Optional.empty())
+        `when`(events.save(anyEvent())).thenReturn(ContentEventResponse(UUID.randomUUID(), true))
+        `when`(links.linkedWorkIds(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenThrow(ContentFailure(502, "Content 연동에 실패했습니다."))
+
+        val response = service.restrict(worldId, true)
+
+        assertEquals(true, response.restricted)
+        assertEquals(worldId, response.worldId)
+        assertNull(response.linkedWorkId)
+        assertTrue(world.restricted)
+    }
+
+    @Test fun `list surfaces Content failure from linked-work lookup`() {
+        val world = StudioWorld(id = worldId, ownerSubject = UUID.randomUUID())
+        `when`(worlds.listForOperations()).thenReturn(listOf(world))
+        `when`(revisions.findAllById(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(emptyList())
+        `when`(drafts.findAllById(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(emptyList())
+        `when`(links.linkedWorkIds(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenThrow(ContentFailure(502, "Content 연동에 실패했습니다."))
+
+        val error = assertThrows(ContentFailure::class.java) { service.list() }
+        assertEquals(502, error.status)
+    }
+
     @Test fun `definitive 4xx restores prior notify metadata when change id matches`() {
         val changeId = UUID.randomUUID()
         val priorKey = "world-restriction:$worldId:unrestricted:1"
