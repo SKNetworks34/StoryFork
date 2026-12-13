@@ -71,7 +71,7 @@ function ForkForm({id}:{id:string}) {
         {d.historyConsentNeeded && <label className="field"><span><input type="checkbox" id="forkHistoryConsent" checked={vm.historyConsent} onChange={(e) => vm.setHistoryConsent(e.target.checked)} /> 회차별 설정 이력이 없어 현재 공개 설정이 포함되며 이후 회차 내용이 섞일 수 있음을 확인했어요.</span></label>}
         <section className="tcard fstep"><h2><i>2</i>무엇이 달라지나요?</h2><input className="tinp" id="fdir" value={vm.dir} onChange={(e) => vm.setDir(e.target.value)} placeholder="한 줄로 적어 주세요" maxLength={60} aria-label="무엇이 달라지나요?" /></section>
         <section className="tcard fstep"><h2><i>3</i>제목</h2><input className="tinp" id="ftit" value={vm.title} onChange={(e) => vm.setTitle(e.target.value)} maxLength={40} aria-label="제목" /></section>
-        <p className="bm">포크 생성과 직접 쓰기는 무료예요. AI 도움의 과금 기준은 아직 정해지지 않았어요. 원작 링크가 함께 표시되고, 현금 수익 배분은 없어요.</p>
+        <p className="bm">포크 생성과 직접 쓰기는 무료예요. AI 도움은 1 크레딧 = 1,000 토큰으로 차감돼요. 원작 링크가 함께 표시되고, 현금 수익 배분은 없어요.</p>
         {vm.error && <p role="alert">{vm.error}</p>}
         <button type="button" className="tbtn pri" style={{ width: '100%', height: 56, fontSize: 16 }} id="startFork" disabled={vm.submitting || vm.reading || vm.previewFailed} onClick={vm.start}>{vm.submitting?'포크 생성 중…':'포크 소설 시작하기 →'}</button>
       </main>

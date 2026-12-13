@@ -17,17 +17,29 @@ const num = (n: number) => n.toLocaleString('ko-KR')
 
 function jumpTo(id: string) {
   const el = document.getElementById(id.replace(/^#/, ''))
-  el?.scrollIntoView?.({ block: 'start' })
+  if (!el) return
+  el.scrollIntoView?.({ block: 'start' })
+  if (!el.hasAttribute('tabindex')) el.tabIndex = -1
+  el.focus({ preventScroll: true })
 }
 
 /** 공개 사용 안내·FAQ. 정적 상수만 쓰고 API는 없다. */
 export function DocsPage() {
   useDocumentTitle('사용 안내')
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
   const [query, setQuery] = useState('')
   const faq = useMemo(() => filterFaq(DOCS_FAQ, query), [query])
   const mcpUrl = `${typeof location !== 'undefined' ? location.origin : ''}/mcp`
-  const example = JSON.stringify({
+  // Claude Desktop은 stdio만 받으므로 mcp-remote로 HTTP MCP를 감싼다. Cursor는 url/headers도 된다.
+  const claudeExample = JSON.stringify({
+    mcpServers: {
+      storyfork: {
+        command: 'npx',
+        args: ['-y', 'mcp-remote', mcpUrl, '--header', 'Authorization: Bearer sfk_...'],
+      },
+    },
+  }, null, 2)
+  const cursorExample = JSON.stringify({
     mcpServers: {
       storyfork: {
         url: mcpUrl,
@@ -38,7 +50,7 @@ export function DocsPage() {
 
   useEffect(() => {
     if (hash) jumpTo(hash)
-  }, [hash])
+  }, [hash, key])
 
   return (
     <>
@@ -48,7 +60,7 @@ export function DocsPage() {
           <ul className="docs-toc">
             {TOC.map((item) => (
               <li key={item.id}>
-                <button type="button" onClick={() => jumpTo(item.id)}>{item.title}</button>
+                <Go to={`#${item.id}`}>{item.title}</Go>
               </li>
             ))}
           </ul>
@@ -85,8 +97,10 @@ export function DocsPage() {
                       ))}
                     </tbody>
                   </table>
-                  <h3>Claude Desktop·Cursor 설정 예시</h3>
-                  <pre className="small">{example}</pre>
+                  <h3>Claude Desktop 설정 예시 (stdio)</h3>
+                  <pre className="small">{claudeExample}</pre>
+                  <h3>Cursor 설정 예시</h3>
+                  <pre className="small">{cursorExample}</pre>
                   <h3>외부 키로 못 쓰는 도구</h3>
                   <p>삭제 · 발행 · 예약 · 공개 전환 · 연결 변경(세계관 연결·변경) · 확정 버전 저장 · Fork 정책 변경 도구는 API Key로 호출할 수 없어요.</p>
                 </>
