@@ -191,13 +191,33 @@ docker compose --env-file .env up -d --build --wait
 - Elasticsearch(`manuscript-index`): 원고·검색 색인으로 지워진 작품을 가리킨다. 볼륨째 비우면 Content가 기동 시 `ensureIndex`로 빈 색인(`storyfork-manuscript-v1`·`storyfork-search-v1`)을 다시 만들고 새 원고부터 색인한다.
 - 샘플 데이터가 필요하면 위 4) 뒤에 [샘플 데이터](sample-data/README.md) 적재를 다시 실행한다.
 
-시연/공유 RDS: 담당자가 백업·중단 시간을 확인한 뒤 같은 순서로 실행한다.
+시연 서버(RDS `storyfork` 하나를 Core·Content·운영이 공유, `storyfork_content` DB 없음): DB를 지우지 않고 **Content·World 소유 객체만** 지운다. Core(`auth_*`·`credit_*`·`notification*`·`api_key`·`member_plan`, `flyway_schema_history`)와 운영 표는 건드리지 않는다. 실행은 재배포 때 담당자가 백업·중단 시간을 확인하고 별도 승인을 받은 뒤 한다.
 
 ```bash
-# Content·World 중지 후, RDS 관리자 계정으로
-psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -c "DROP DATABASE IF EXISTS storyfork_content WITH (FORCE)" \
-  -c "CREATE DATABASE storyfork_content OWNER $DATABASE_USER"
+# Content·World 중지 후. 표 목록은 content-service db/migration의 CREATE TABLE 전체(옛 schema 표는 world-service worldlegacy로 옮겨 여기 없다)
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+DROP SCHEMA IF EXISTS worldstudio CASCADE;
+DROP SCHEMA IF EXISTS worldlegacy CASCADE;
+DROP VIEW IF EXISTS work_current, episode_current CASCADE;
+DROP TABLE IF EXISTS
+  ai_evidence, ai_input_snapshot, ai_job, ai_model_call, ai_proposal, ai_serial,
+  checkpoint, checkpoint_episode, checkpoint_setting, comment_feedback_multi_result, comment_feedback_version_history, content_event_outbox,
+  content_image, edit_suggestion, episode, episode_comment, episode_comment_feedback, episode_comment_like,
+  episode_draft, episode_version, feedback_report, feedback_report_amendment, feedback_report_response, fork,
+  fork_change_application, fork_change_decision, fork_policy_episode, fork_policy_history, fork_source_change, fork_source_setting,
+  fork_world_reference, genre, image_generation_job, member, preprocessing_job, proposal_application,
+  proposal_decision, proposal_episode_change, proposal_evidence, publication_event, publication_schedule, reading_episode,
+  reading_record, sample_world_reservation, serial_board, serial_choice, serial_episode_summary, serial_proposal,
+  serial_proposal_like, serial_vote, setting_attachment, story_plan, story_plan_character, story_plan_place,
+  work, work_automation_version, work_genre, work_hashtag, work_interest, work_like,
+  work_notice, work_publication_history, work_rights_declaration, work_view, work_world_history
+  CASCADE;
+DROP FUNCTION IF EXISTS archive_hidden_comment_feedback, preserve_comment_feedback_version,
+  queue_comment_feedback, reject_content_history_mutation, reset_comment_feedback_multi_pointer CASCADE;
+DROP TABLE IF EXISTS content_schema_history, setting_attachment_schema_history, content_image_schema_history;
+COMMIT;
+SQL
 # Neo4j는 세계관 그래프만 비운다(다른 데이터 없음)
 cypher-shell -a "$NEO4J_URI" -u "$NEO4J_USERNAME" -p "$NEO4J_PASSWORD" 'MATCH (n) DETACH DELETE n'
 # Elasticsearch 원고·검색 색인 삭제(Content가 기동 시 다시 만든다)
@@ -205,6 +225,10 @@ curl -fsS -X DELETE "$MANUSCRIPT_INDEX_URL/${MANUSCRIPT_INDEX_NAME:-storyfork-ma
 curl -fsS -X DELETE "$SEARCH_INDEX_URL/storyfork-search-v1"
 # 이후 Content → World 순서로 재기동
 ```
+
+- 옛 Content 이력이 남은 시연 DB는 Content SQL 체크섬이 달라 그대로는 기동하지 못하므로 위 정리가 필요하다.
+- 첨부 표를 지우면 MinIO 객체는 고아로 남는다(지우지 않아도 기능에는 영향 없음).
+- 다른 서비스가 같은 이름의 표를 만들면 위 목록을 다시 확인한다.
 
 Auth(`storyfork_core`)·운영·AI·Langfuse DB는 이 이관만으로 재적재하지 않는다.
 

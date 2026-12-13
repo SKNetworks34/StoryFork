@@ -415,7 +415,7 @@ docker volume rm storyfork-local_worldstudio-neo4j storyfork-local_manuscript-in
 docker compose --env-file .env up -d --build --wait
 ```
 
-공유 RDS는 백업·중단 시간 확인 뒤 같은 순서(관리자 계정 `DROP/CREATE DATABASE storyfork_content`, Neo4j `MATCH (n) DETACH DELETE n`, 색인 `storyfork-manuscript-v1`·`storyfork-search-v1` 삭제, Content → World 재기동)로 한다. 명령 전문은 [infrastructure README](../../infrastructure/README.md#p3-3-옛-설정집-이관-후-db-재적재로컬시연)다. 기동 시 world-service Flyway가 `world_legacy_schema_history` V1~V3을 적용하고 시더가 샘플을 넣는다.
+로컬·분리 DB는 `storyfork_content`만 다시 만든다. 시연 서버는 RDS `storyfork` 하나를 Core와 공유하므로 DB를 지우지 않고 백업·중단 시간 확인과 별도 승인 뒤 같은 순서(Content 소유 표·뷰·함수·이력 3종과 `worldstudio`·`worldlegacy` 스키마만 삭제, Core·운영 표 보존, Neo4j `MATCH (n) DETACH DELETE n`, 색인 `storyfork-manuscript-v1`·`storyfork-search-v1` 삭제, Content → World 재기동)로 한다. 명령 전문은 [infrastructure README](../../infrastructure/README.md#p3-3-옛-설정집-이관-후-db-재적재로컬시연)다. 기동 시 world-service Flyway가 `world_legacy_schema_history` V1~V3을 적용하고 시더가 샘플을 넣는다.
 
 병합은 매번 사용자 확인. push/PR은 코디네이터.
 
