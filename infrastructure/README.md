@@ -194,7 +194,7 @@ docker compose --env-file .env up -d --build --wait
 시연 서버(RDS `storyfork` 하나를 Core·Content·운영이 공유, `storyfork_content` DB 없음): DB를 지우지 않고 **Content·World 소유 객체만** 지운다. Core(`auth_*`·`credit_*`·`notification*`·`api_key`·`member_plan`, `flyway_schema_history`)와 운영 표는 건드리지 않는다. 실행은 재배포 때 담당자가 백업·중단 시간을 확인하고 별도 승인을 받은 뒤 한다.
 
 ```bash
-# Content·World 중지 후. 표 목록은 content-service db/migration의 CREATE TABLE 전체(옛 schema 표는 world-service worldlegacy로 옮겨 여기 없다)
+# Content·World 중지 후. 표 목록은 content-service db/migration의 CREATE TABLE 전체와 P3-3 전 옛 설정집 표(로컬 옛 Content DB에서 남는 객체 0개로 확인)
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 BEGIN;
 DROP SCHEMA IF EXISTS worldstudio CASCADE;
@@ -213,6 +213,14 @@ DROP TABLE IF EXISTS
   work, work_automation_version, work_genre, work_hashtag, work_interest, work_like,
   work_notice, work_publication_history, work_rights_declaration, work_view, work_world_history
   CASCADE;
+-- P3-3 전 Content가 public에 만들던 옛 설정집 표(지금은 world-service worldlegacy 소유)
+DROP TABLE IF EXISTS
+  world, world_checkpoint, setting_document, setting_visibility_history, setting_visibility_range, setting_version,
+  setting_category, setting_draft, setting_tag, setting_document_tag, setting_version_tag, setting_knowledge_scope,
+  setting_origin, setting_reading_detail, setting_reading_property, setting_reading_alias, setting_reading_participant,
+  setting_reading_link, setting_reading_knowledge
+  CASCADE;
+DROP FUNCTION IF EXISTS validate_setting_visibility_range CASCADE;
 DROP FUNCTION IF EXISTS archive_hidden_comment_feedback, preserve_comment_feedback_version,
   queue_comment_feedback, reject_content_history_mutation, reset_comment_feedback_multi_pointer CASCADE;
 DROP TABLE IF EXISTS content_schema_history, setting_attachment_schema_history, content_image_schema_history;
