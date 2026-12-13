@@ -110,7 +110,7 @@ export function useImageGeneration(input: Omit<ImageRequest,'prompt'|'visualSett
   const signature=JSON.stringify([prompt,visualSettings,reference])
   controller.current?.abort();const abort=new AbortController();controller.current=abort
   pollController.current?.abort()
-  setBusy(true);setError('');setPreview('');file.current=undefined
+  setBusy(true);setError('');setInsufficientCredit(false);setPreview('');file.current=undefined
   if(!pending.current || pending.current.signature!==signature || pending.current.file!==upload) {
    pending.current={key:crypto.randomUUID(),signature,file:upload}
   }
