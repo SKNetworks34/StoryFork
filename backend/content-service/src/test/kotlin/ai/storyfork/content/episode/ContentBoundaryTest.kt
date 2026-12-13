@@ -187,7 +187,7 @@ class ContentBoundaryTest {
         // V46 adds the operator's episode restriction (episode leaf), V47 adds image generation jobs (proposal leaf, #332),
         // and V48 adds the notice detail columns to content_event_outbox (work leaf, #941).
         // V54: Content 전용 sample_world_reservation (worldstudio 행은 World 시더가 만듦).
-        assertEquals((1..23) + listOf(25) + (27..31) + (36..54), versions.sorted())
+        assertEquals((1..23) + listOf(25) + (27..31) + (36..55), versions.sorted())
         assertTrue(leaves.contains("classpath:db/migration/sample"))
         assertFalse(Files.readString(Path.of("src/main/kotlin/ai/storyfork/content/_common/config/ContentPersistenceConfig.kt")).contains("outOfOrder"))
         Files.list(migration).use { paths ->

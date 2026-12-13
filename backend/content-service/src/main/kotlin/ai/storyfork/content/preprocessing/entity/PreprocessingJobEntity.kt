@@ -45,6 +45,9 @@ class PreprocessingJobEntity(
     /** initial: 빈 세계관의 최초 구축, update: 발행 회차를 세계관 초안에 더하는 작업(2026-11-22). 접수 때 정한다. */
     @field:Column(name = "kind")
     var kind: String = PreprocessingKind.INITIAL,
+    /** 회원 시작 최초 구축의 Core 예약 operationKey. 재시도마다 새로 쓴다(#52). */
+    @field:Column(name = "credit_key")
+    var creditKey: String? = null,
 ) {
     /**
      * AI가 보고한 단계·진행을 기록한다. 종료한 작업은 409, 값 오류는 422다. [failed]가 있으면 그 고정 사유로 작업을 끝낸다.

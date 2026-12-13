@@ -31,7 +31,8 @@ class _CreditLimit(Exception):
 
 
 def callback(job: str, action: str, data: dict) -> dict:
-    base = os.environ["CONTENT_SERVICE_BASE_URL"].rstrip("/")
+    """회차 결과·구조화·적재는 World manuscript-build 콜백으로 기록한다(#52)."""
+    base = os.environ["WORLD_SERVICE_BASE_URL"].rstrip("/")
     response = httpx.post(
         f"{base}/internal/v1/ai/manuscript-build/{job}/{action}",
         json=data, headers={"X-Internal-Token": os.environ["INTERNAL_TOKEN"]},
@@ -42,7 +43,7 @@ def callback(job: str, action: str, data: dict) -> dict:
 
 
 def report_credits(job: str, *, credits: float | None = None, failed: str | None = None) -> None:
-    """회원 시작 작업의 확정/해제를 InternalPreprocessingController progress로 보고한다(#9). 새 콜백을 만들지 않는다."""
+    """회원 시작 작업의 확정/해제를 Content InternalPreprocessingController progress로 보고한다(#9·#52)."""
     if credits is None and failed is None:
         return
     base = os.environ["CONTENT_SERVICE_BASE_URL"].rstrip("/")
@@ -76,7 +77,6 @@ def run(request: JobRequest) -> None:
     job = request.jobId
     credit = agent_runtime.CreditMiddleware(request.creditLimit, _CreditLimit) if request.creditLimit is not None else None
     token = agent_runtime.credit_hold.set(credit) if credit is not None else None
-    finished = False
     try:
         with tracing.request("manuscript_extraction", session_id=job, work_id=request.workId) as trace:
             claim = callback(job, "claim", {"workId": request.workId})
@@ -96,12 +96,10 @@ def run(request: JobRequest) -> None:
                 return True
 
             def fail(episodes: list[int], reason: str) -> None:
-                nonlocal finished
                 trace.status = "failed"
                 post("failed", {"episodes": episodes, "reason": reason})  # 거절되면 Content가 이미 실패로 기록한 것이라(원고·연결 변경) 남길 것이 없다
                 if credit is not None:
                     report_credits(job, failed=reason)
-                finished = True
 
             def send(action: str, data: dict, episodes: list[int]) -> bool:
                 accepted = post(action, data)
@@ -153,7 +151,6 @@ def run(request: JobRequest) -> None:
                         return
             if send("load", {}, []) and credit is not None:
                 report_credits(job, credits=credit.credits)
-                finished = True
     finally:
         # 확정 실패(fail())만 report_credits로 해제한다. claim 거절·일시 오류로 빠지면 예약을 유지해 재시도한다.
         if token is not None:

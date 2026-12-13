@@ -108,6 +108,13 @@ class PreprocessingServiceTest {
         `when`(jobs.saveAndFlush(anyJob())).thenAnswer { call ->
             (call.arguments[0] as PreprocessingJobEntity).also { savedStates += it.status to it.failedReason }
         }
+        `when`(jobs.findById(anyString() ?: "")).thenReturn(Optional.empty())
+    }
+
+    /** progress·retry가 트랜잭션 밖에서 같은 행을 읽도록 lock stub과 함께 findById도 연결한다. */
+    private fun lockJob(job: PreprocessingJobEntity) {
+        `when`(jobs.lock(job.id)).thenReturn(job)
+        `when`(jobs.findById(job.id)).thenReturn(Optional.of(job))
     }
 
     // ---- start ----
@@ -209,7 +216,7 @@ class PreprocessingServiceTest {
 
     @Test fun `progress applies the report to the locked open job and answers its new state`() {
         val queued = job(QUEUED)
-        `when`(jobs.lock("job")).thenReturn(queued)
+        lockJob(queued)
 
         val response = service.progress("job", PreprocessingProgressRequest("extracting", 1, 3, emptyList()))
 
@@ -219,7 +226,7 @@ class PreprocessingServiceTest {
     }
 
     @Test fun `progress with a failure reason fails the job and keeps the reported episodes`() {
-        `when`(jobs.lock("job")).thenReturn(job(RUNNING))
+        lockJob(job(RUNNING))
 
         val response = service.progress("job", PreprocessingProgressRequest("extracting", 1, 3, listOf(2), "전처리 로직 미구현"))
 
@@ -228,9 +235,10 @@ class PreprocessingServiceTest {
     }
 
     @Test fun `progress of an unknown job is 404 and of a finished job 409 without saving`() {
+        `when`(jobs.findById("none")).thenReturn(Optional.empty())
         assertEquals(404, rejected { service.progress("none", PreprocessingProgressRequest("extracting", 0, 3, emptyList())) }.status)
         for (status in listOf(COMPLETED, FAILED)) {
-            `when`(jobs.lock("done")).thenReturn(job(status, "done"))
+            lockJob(job(status, "done"))
             assertEquals(409, rejected { service.progress("done", PreprocessingProgressRequest("extracting", 0, 3, emptyList())) }.status, status)
         }
         verify(jobs, never()).saveAndFlush(anyJob())
@@ -267,7 +275,7 @@ class PreprocessingServiceTest {
 
     @Test fun `restarted service quarantines a queued job with no snapshot on read retry and new admission`() {
         val orphan = job(QUEUED, UUID.randomUUID().toString())
-        `when`(jobs.lock(orphan.id)).thenReturn(orphan)
+        lockJob(orphan)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(orphan)
         val response = service.latest("work", work.ownerId)
         assertEquals(QUEUED, response.status)
@@ -286,7 +294,7 @@ class PreprocessingServiceTest {
 
     @Test fun `legacy retry without an immutable input returns 409 and preserves the failed row`() {
         val old = failedJob(listOf(2))
-        `when`(jobs.lock(old.id)).thenReturn(old)
+        lockJob(old)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc(old.workId, "initial")).thenReturn(old)
         `when`(build.frozenVersions(old.id, old.workId, old.memberId)).thenReturn(emptyList())
         val error = rejected { service.retry(old.id) }
@@ -314,78 +322,100 @@ class PreprocessingServiceTest {
 
     // ---- retry ----
 
-    @Test fun `retry requeues the latest failed job and sends its failed episodes or else all saved ones`() {
-        `when`(build.frozenVersions("job", "work", "00000000-0000-0000-0000-000000000001")).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
-        val withFailures = failedJob(listOf(2, 5))
-        `when`(jobs.lock("job")).thenReturn(withFailures)
-        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(withFailures)
+    private fun initialFailed(id: String = UUID.randomUUID().toString(), failedEpisodes: List<Int> = emptyList()) =
+        failedJob(failedEpisodes).apply { this.id = id }
 
-        val response = service.retry("job")
+    private fun stubPublishStatus(id: String) {
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId))).thenReturn(
+            ManuscriptBuildResponse(UUID.fromString(id), world, "queued", 0, 3, null, null, emptyList(), 0, "publish:x"))
+    }
+
+    @Test fun `retry requeues the latest failed job and sends its failed episodes or else all saved ones`() {
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val withFailures = initialFailed(id, listOf(2, 5))
+        lockJob(withFailures)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(withFailures)
+        stubPublishStatus(id)
+
+        val response = service.retry(id)
 
         assertEquals(listOf<Any?>(QUEUED, null, null, null), listOf(response.status, response.error, response.startedAt, response.finishedAt))
-        assertEquals(listOf(PreprocessingAiRequest("job", "work", listOf(2, 5))), aiRequests())
+        assertEquals(listOf(PreprocessingAiRequest(id, "work", listOf(2, 5))), aiRequests())
         assertEquals(listOf<Pair<String, String?>>(QUEUED to null), savedStates)
 
-        val withoutFailures = failedJob()
-        `when`(jobs.lock("job")).thenReturn(withoutFailures)
+        val withoutFailures = initialFailed(id)
+        lockJob(withoutFailures)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(withoutFailures)
-        service.retry("job")
+        service.retry(id)
         assertEquals(listOf(1, 2, 5), aiRequests().last().episodes)
     }
 
     @Test fun `retry of an unknown job is 404 of a job that is not failed 409 and of an older job 409`() {
         assertEquals(404, rejected { service.retry("none") }.status)
         for (status in listOf(QUEUED, RUNNING, LOADING, COMPLETED)) {
-            `when`(jobs.lock("job")).thenReturn(job(status))
-            assertEquals(409, rejected { service.retry("job") }.status, status)
+            val row = job(status, UUID.randomUUID().toString())
+            lockJob(row)
+            `when`(build.frozenVersions(row.id, "work", ownerId)).thenReturn(listOf(1).map { ManuscriptBuildVersion(it, "v$it") })
+            assertEquals(409, rejected { service.retry(row.id) }.status, status)
         }
-        `when`(jobs.lock("job")).thenReturn(failedJob())
+        val old = initialFailed()
+        lockJob(old)
+        `when`(build.frozenVersions(old.id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(job(RUNNING, "newer"))
-        assertEquals(409, rejected { service.retry("job") }.status, "더 새로운 작업이 있으면 옛 작업은 다시 실행하지 않는다")
+        assertEquals(409, rejected { service.retry(old.id) }.status, "더 새로운 작업이 있으면 옛 작업은 다시 실행하지 않는다")
         verify(jobs, never()).saveAndFlush(anyJob())
         verifyNoInteractions(ai)
     }
 
     @Test fun `an unconfirmed retry delivery keeps the same claim and answers 502`() {
-        `when`(build.frozenVersions("job", "work", "00000000-0000-0000-0000-000000000001")).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
-        val failed = failedJob(listOf(2))
-        `when`(jobs.lock("job")).thenReturn(failed)
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val failed = initialFailed(id, listOf(2))
+        lockJob(failed)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        stubPublishStatus(id)
         doThrow(PreprocessingAiFailure("AI_TIMEOUT")).`when`(ai).accept(anyRequest())
 
-        assertEquals(502, rejected { service.retry("job") }.status)
+        assertEquals(502, rejected { service.retry(id) }.status)
 
         assertEquals(listOf<Pair<String, String?>>(QUEUED to null), savedStates)
         assertEquals(listOf(2), failed.failedEpisodes, "실패 회차 기록은 AI의 다음 보고 전까지 지우지 않는다")
     }
 
     @Test fun `retry that loses the unique index race is 409 and the AI service is not called`() {
-        `when`(build.frozenVersions("job", "work", "00000000-0000-0000-0000-000000000001")).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
-        val failed = failedJob()
-        `when`(jobs.lock("job")).thenReturn(failed)
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val failed = initialFailed(id)
+        lockJob(failed)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
         doThrow(DataIntegrityViolationException("duplicate")).`when`(jobs).saveAndFlush(anyJob())
 
-        assertEquals(409, rejected { service.retry("job") }.status)
-        verify(build).requeueSnapshot("job")
+        assertEquals(409, rejected { service.retry(id) }.status)
+        verify(build).requeueSnapshot(id)
         verifyNoInteractions(ai)
     }
 
     @Test fun `world requeue failure leaves content failed so retry can converge`() {
-        `when`(build.frozenVersions("job", "work", "00000000-0000-0000-0000-000000000001")).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
-        val failed = failedJob(listOf(2))
-        `when`(jobs.lock("job")).thenReturn(failed)
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        val failed = initialFailed(id, listOf(2))
+        lockJob(failed)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
-        `when`(build.requeueSnapshot("job")).thenReturn(false)
+        `when`(build.requeueSnapshot(id)).thenReturn(false)
+        stubPublishStatus(id)
 
-        assertEquals(409, rejected { service.retry("job") }.status)
+        assertEquals(409, rejected { service.retry(id) }.status)
         assertEquals(FAILED, failed.status)
         verify(jobs, never()).saveAndFlush(anyJob())
         verifyNoInteractions(ai)
 
-        `when`(build.requeueSnapshot("job")).thenReturn(true)
-        assertEquals(QUEUED, service.retry("job").status)
-        assertEquals(listOf(PreprocessingAiRequest("job", "work", listOf(2))), aiRequests())
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        assertEquals(QUEUED, service.retry(id).status)
+        assertEquals(listOf(PreprocessingAiRequest(id, "work", listOf(2))), aiRequests())
     }
 
     // ---- 입력 준비 실패 ----
@@ -513,16 +543,123 @@ class PreprocessingServiceTest {
         `when`(build.frozenVersions(anyString() ?: "", anyString() ?: "", anyString() ?: ""))
             .thenReturn(listOf(ManuscriptBuildVersion(1, "v1")))
         `when`(jobs.lock(anyString())).thenAnswer { call ->
-            job(QUEUED, call.arguments[0] as String).apply { memberId = owner }
+            savedJobs().lastOrNull()?.takeIf { it.id == call.arguments[0] }
+                ?: job(QUEUED, call.arguments[0] as String).apply { memberId = owner }
+        }
+        `when`(jobs.findById(anyString() ?: "")).thenAnswer { call ->
+            Optional.ofNullable(savedJobs().lastOrNull { it.id == call.arguments[0] })
         }
         service.start("work", owner)
-        verify(credits).reserve(eq(owner) ?: "", startsWith("world-preprocessing:") ?: "", eq(BigDecimal("100")) ?: BigDecimal.ONE)
+        val reservedKey = mockingDetails(credits).invocations.single { it.method.name == "reserve" }.arguments[1] as String
+        assertTrue(reservedKey.startsWith("world-preprocessing:"))
+        assertEquals(savedJobs().single().creditKey, reservedKey)
         reset(credits)
-        service.progress("job", PreprocessingProgressRequest("loading", 0, 0, emptyList(), credits = BigDecimal("12.5")))
-        verify(credits).settle(eq(owner) ?: "", eq("world-preprocessing:job") ?: "", eq(BigDecimal("12.5")) ?: BigDecimal.ZERO)
+        service.progress(savedJobs().single().id, PreprocessingProgressRequest("loading", 0, 0, emptyList(), credits = BigDecimal("12.5")))
+        verify(credits).settle(eq(owner) ?: "", eq(reservedKey) ?: "", eq(BigDecimal("12.5")) ?: BigDecimal.ZERO)
         reset(credits)
-        service.progress("job", PreprocessingProgressRequest("loading", 0, 0, emptyList(), failed = "AI_TIMEOUT"))
-        verify(credits).release(eq(owner) ?: "", eq("world-preprocessing:job") ?: "")
+        service.progress(savedJobs().single().id, PreprocessingProgressRequest("loading", 0, 0, emptyList(), failed = "AI_TIMEOUT"))
+        verify(credits).release(eq(owner) ?: "", eq(reservedKey) ?: "")
+    }
+
+    @Test fun `retry after a closed reservation uses a new credit key`() {
+        // 해제·정산으로 닫힌 예약 키를 재쓰면 Core 409 RESERVATION_CLOSED → Content 502. 재시도마다 새 키(#52).
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val failed = failedJob(listOf(2)).apply { this.id = id; creditKey = "world-preprocessing:$id:old" }
+        lockJob(failed)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId)))
+            .thenReturn(ManuscriptBuildResponse(UUID.fromString(id), world, "queued", 0, 3, null, null, emptyList(), 0, "member-key"))
+
+        service.retry(id)
+
+        val reservedKey = mockingDetails(credits).invocations.single { it.method.name == "reserve" }.arguments[1] as String
+        verify(credits).release(eq(ownerId) ?: "", eq("world-preprocessing:$id:old") ?: "")
+        assertNotEquals("world-preprocessing:$id:old", reservedKey)
+        assertNotEquals("world-preprocessing:$id", reservedKey)
+        assertEquals(failed.creditKey, reservedKey)
+        assertTrue(reservedKey.startsWith("world-preprocessing:$id:"))
+        assertEquals(listOf(PreprocessingAiRequest(id, "work", listOf(2), BigDecimal("100"), "res")), aiRequests())
+    }
+
+    @Test fun `retry with null creditKey releases the legacy key before a new reservation`() {
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val failed = failedJob(listOf(2)).apply { this.id = id; creditKey = null }
+        lockJob(failed)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId)))
+            .thenReturn(ManuscriptBuildResponse(UUID.fromString(id), world, "queued", 0, 3, null, null, emptyList(), 0, "member-key"))
+
+        service.retry(id)
+
+        verify(credits).release(eq(ownerId) ?: "", eq("world-preprocessing:$id") ?: "")
+        val reservedKey = mockingDetails(credits).invocations.single { it.method.name == "reserve" }.arguments[1] as String
+        assertNotEquals("world-preprocessing:$id", reservedKey)
+        assertTrue(reservedKey.startsWith("world-preprocessing:$id:"))
+    }
+
+    @Test fun `queued resume with null creditKey reuses the legacy key without releasing`() {
+        val id = UUID.randomUUID().toString()
+        val queued = job(QUEUED, id).apply { creditKey = null }
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(queued)
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.matches(eq(id) ?: "", eq(UUID.fromString(ownerId)) ?: UUID.randomUUID(), any(ManuscriptBuildRequest::class.java) ?: ManuscriptBuildRequest(world, "k", true)))
+            .thenReturn(true)
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId)))
+            .thenReturn(ManuscriptBuildResponse(UUID.fromString(id), world, "queued", 0, 3, null, null, emptyList(), 0, "member-key"))
+
+        service.start("work", ownerId, ManuscriptBuildRequest(world, "member-key", true))
+
+        val reservedKey = mockingDetails(credits).invocations.single { it.method.name == "reserve" }.arguments[1] as String
+        assertEquals("world-preprocessing:$id", reservedKey)
+        verify(credits, never()).release(anyString(), anyString())
+        assertNull(queued.creditKey)
+    }
+
+    @Test fun `retry renews credit key from a fresh lock so world status is not overwritten`() {
+        // 트랜잭션 밖 엔티티를 saveAndFlush하면 World 트리거가 바꾼 status·done을 덮는다. 새 키는 lock 후 creditKey만 저장(#52).
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val failed = failedJob(listOf(2)).apply { this.id = id; creditKey = "world-preprocessing:$id:old" }
+        val afterWorld = job(RUNNING, id).apply { done = 2; creditKey = "world-preprocessing:$id:old"; failedEpisodes = listOf(2) }
+        var locks = 0
+        `when`(jobs.lock(id)).thenAnswer {
+            locks += 1
+            // 1=검증 claim, 2=requeue claim, 3=creditKey 갱신 claim(World가 바꾼 행).
+            if (locks <= 2) failed else afterWorld
+        }
+        `when`(jobs.findById(id)).thenReturn(Optional.of(failed))
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId)))
+            .thenReturn(ManuscriptBuildResponse(UUID.fromString(id), world, "queued", 0, 3, null, null, emptyList(), 0, "member-key"))
+
+        service.retry(id)
+
+        assertEquals(RUNNING, afterWorld.status)
+        assertEquals(2, afterWorld.done)
+        assertTrue(afterWorld.creditKey!!.startsWith("world-preprocessing:$id:"))
+        assertNotEquals("world-preprocessing:$id:old", afterWorld.creditKey)
+        verify(credits).release(eq(ownerId) ?: "", eq("world-preprocessing:$id:old") ?: "")
+    }
+
+    @Test fun `retry fails when world status lookup fails instead of running free`() {
+        val id = UUID.randomUUID().toString()
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.requeueSnapshot(id)).thenReturn(true)
+        val failed = failedJob(listOf(2)).apply { this.id = id }
+        lockJob(failed)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(failed)
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId)))
+            .thenThrow(ContentFailure(502, "World 연동에 실패했습니다."))
+
+        val error = rejected { service.retry(id) }
+        assertEquals(502, error.status)
+        verify(credits, never()).reserve(anyString(), anyString(), any(BigDecimal::class.java) ?: BigDecimal.ONE)
+        verifyNoInteractions(ai)
     }
 
     @Test fun `publish auto intake does not reserve credit`() {
@@ -744,10 +881,10 @@ class PreprocessingServiceTest {
 
         val saved = savedJobs().single()
         assertEquals(listOf(PreprocessingAiRequest(saved.id, "work", listOf(6))), aiRequests())
-        val order = inOrder(works, jobs, snapshot, build)
-        order.verify(works).lockAll(listOf("work"))
+        val order = inOrder(build, snapshot, works, jobs)
         order.verify(build).worldPrep("work", world)
         order.verify(snapshot).readPublished(anyString(), anyWanted())
+        order.verify(works).lockAll(listOf("work"))
         order.verify(build).prepareUpdate(UUID.fromString(saved.id), "work", UUID.fromString(ownerId),
             ManuscriptBuildRequest(world, "continue:${finished.jobId}:2", true), newEpisodes)
 
@@ -772,7 +909,7 @@ class PreprocessingServiceTest {
 
     @Test fun `an older failed update can be retried after the newer update ends`() {
         val old = updateJob(FAILED, listOf(6, 7)).apply { failedEpisodes = listOf(7) }
-        `when`(jobs.lock(old.id)).thenReturn(old)
+        lockJob(old)
         val newer = updateJob(COMPLETED, listOf(8))
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "update")).thenReturn(newer)
         `when`(build.requeueSnapshot(old.id)).thenReturn(true)
@@ -780,7 +917,6 @@ class PreprocessingServiceTest {
         assertEquals(409, rejected { service.retry(old.id) }.status)
         verifyNoInteractions(ai)
 
-        `when`(build.worldPrep("work", world)).thenReturn(WorldPrepStatus(false, buildVersions(1, 2, 5), emptySet()))
         `when`(build.worldPrep("work", world)).thenReturn(WorldPrepStatus(false, buildVersions(1, 2, 5, 8) + ManuscriptBuildVersion(7, "v7-before"), emptySet()))
         assertEquals(QUEUED, service.retry(old.id).status)
         assertEquals(listOf(listOf(7)), aiRequests().map { it.episodes })
@@ -791,7 +927,7 @@ class PreprocessingServiceTest {
     @Test fun `retrying a source changed update freezes the current published versions in a new job`() {
         val old = updateJob(FAILED, listOf(6, 7)).apply { failedReason = "SOURCE_CHANGED" }
         val current = ManuscriptBuildInput(listOf(ManuscriptBuildSource(6, "e6", "v6-replaced", "6화", "새 발행본")))
-        `when`(jobs.lock(old.id)).thenReturn(old)
+        lockJob(old)
         `when`(build.worldPrep("work", world)).thenReturn(WorldPrepStatus(false, buildVersions(1, 2, 5, 7), emptySet()))
         stubPublished(current, buildVersions(1, 2, 5, 7), only = setOf(6, 7))
 
@@ -807,7 +943,9 @@ class PreprocessingServiceTest {
 
     @Test fun `retrying a source changed update without remaining current published sources refuses intake`() {
         val old = updateJob(FAILED, listOf(6)).apply { failedReason = "SOURCE_CHANGED" }
-        `when`(jobs.lock(old.id)).thenReturn(old)
+        lockJob(old)
+        `when`(build.worldPrep("work", world)).thenReturn(WorldPrepStatus(false, buildVersions(1, 2, 5), emptySet()))
+        stubPublished(null, buildVersions(1, 2, 5), only = setOf(6))
 
         val failure = rejected { service.retry(old.id) }
         assertEquals(409, failure.status)
@@ -817,7 +955,7 @@ class PreprocessingServiceTest {
 
     @Test fun `retrying an update job whose episodes another completed job already holds is 409`() {
         val old = updateJob(FAILED, listOf(6, 7)).apply { failedEpisodes = listOf(7) }
-        `when`(jobs.lock(old.id)).thenReturn(old)
+        lockJob(old)
         `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "update")).thenReturn(old)
         `when`(build.requeueSnapshot(old.id)).thenReturn(true)
         `when`(build.worldPrep("work", world)).thenReturn(WorldPrepStatus(false, buildVersions(7), emptySet()))
