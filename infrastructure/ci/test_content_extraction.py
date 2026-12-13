@@ -144,6 +144,24 @@ class ContentExtractionTest(unittest.TestCase):
         self.assertIn('"validate"', source)
         self.assertFalse((ROOT / 'backend/content-service/src/main/kotlin/ai/storyfork/content/world/WorldStudioConfig.kt').exists())
 
+    def test_content_main_has_no_world_canon_persistence(self):
+        # P3-7: Content main에 세계관 정본(Entity·Repository·Neo4j)이 없다. HTTP 클라이언트·프록시·DTO만 남긴다.
+        world = ROOT / "backend/content-service/src/main/kotlin/ai/storyfork/content/world"
+        self.assertFalse((world / "entity").exists())
+        self.assertFalse((world / "repository").exists())
+        self.assertFalse((ROOT / "backend/content-service/src/main/resources/db/migration/worldstudio").exists())
+        self.assertFalse((ROOT / "backend/content-service/src/main/kotlin/ai/storyfork/content/world/WorldStudioConfig.kt").exists())
+        names = {p.name for p in (ROOT / "backend/content-service/src/main").rglob("*.kt")}
+        for name in ("WorldStudioService.kt", "PublicWorldService.kt", "StudioWorldRepository.kt",
+                     "Neo4jRelationshipRepository.kt", "WorldCoverService.kt", "ManuscriptBuildService.kt"):
+            self.assertNotIn(name, names)
+        for path in (ROOT / "backend/content-service/src/main").rglob("*.kt"):
+            text = path.read_text()
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertNotIn("import org.neo4j", text)
+                self.assertNotIn("import ai.storyfork.content.world.repository.", text)
+                self.assertIsNone(re.search(r"(?m)^import ai\.storyfork\.content\.world\.service\.(WorldStudioService|PublicWorldService)\b", text))
+
     def test_content_image_and_runtime_are_connected(self):
         for relative in ('infrastructure/docker-compose.yaml', 'infrastructure/docker-compose.local.yaml', 'infrastructure/docker-compose.prod.yaml', 'infrastructure/docker-compose.dev.yaml', 'infrastructure/ci/compose.test.yaml'):
             with self.subTest(compose=relative):

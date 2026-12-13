@@ -91,8 +91,7 @@ def select(paths, full=False):
                 scopes["web"].add("all")
                 scopes["ai"].add("all")
                 scenarios.update(SCENARIOS)
-            infra |= ("Dockerfile" in path or path == 'backend/content-service/src/main/resources/genre-templates.json'
-                      or path.startswith('backend/content-service/src/main/resources/sample-worlds-expanded/'))
+            infra |= "Dockerfile" in path
         elif path.startswith("backend/operations-service/"):
             scopes["operations"].add("all")
         elif path.startswith("backend/world-service/"):
@@ -101,7 +100,8 @@ def select(paths, full=False):
                 scopes["content"].add("all")
                 scopes["web"].add("all")
                 scenarios.update(("health", "world"))
-            infra |= "Dockerfile" in path
+            infra |= ("Dockerfile" in path or path == 'backend/world-service/src/main/resources/genre-templates.json'
+                      or path.startswith('backend/world-service/src/main/resources/sample-worlds-expanded/'))
         elif path.startswith("backend/ai-service/"):
             scopes["ai"].add("all")
             if "/tests/" not in path:
