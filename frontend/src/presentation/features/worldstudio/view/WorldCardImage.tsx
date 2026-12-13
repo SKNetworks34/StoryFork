@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { PlusIcon } from '../../../shared/icons'
 import { useCardImageUrl, type CardImages } from '../../../shared/useCardImages'
@@ -29,7 +29,8 @@ export function CardImageControl({ vm, cardId, title, imageId, portrait }: { vm:
   const input = useRef<HTMLInputElement>(null)
   const refocus = useRef(false)
   const shown = useCardImageUrl(vm.cardImages, imageId)
-  useEffect(() => {
+  // 빼기·올리기 뒤 새 파일 칸이 마운트된 직후·다른 useEffect보다 먼저 초점을 옮긴다(useEffect면 같은 커밋의 다른 초점 이동에 지거나 body에 남을 수 있다).
+  useLayoutEffect(() => {
     if (!refocus.current || vm.busy) return
     refocus.current = false
     input.current?.focus()

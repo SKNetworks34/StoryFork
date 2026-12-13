@@ -19,6 +19,9 @@ import { AdminPage } from './AdminPage'
 // 운영자 콘텐츠 관리(2026-11-23): 작품 상세 드로어(회차 제한·연결 세계관)·세계관 탭·카드 카테고리 탭·신고 대상 종류를 화면에서 따라간다.
 afterEach(() => { cleanup(); vi.restoreAllMocks(); document.title = 'STORYFORK' })
 
+// jsdom에는 scrollIntoView가 없다(신고 상세 제목 스크롤, AdminPage Rights). 테스트 finally에서 지우면 지연된 effect가 터질 수 있어 파일 수명 동안 둔다.
+Element.prototype.scrollIntoView = vi.fn()
+
 // 파이프라인 캔버스(react-force-graph, d3·canvas)는 jsdom에서 그리지 않는다.
 vi.mock('react-force-graph-2d', () => ({ default: () => null }))
 
@@ -343,37 +346,34 @@ const report = (patch: Partial<Report>): Report => ({
 })
 
 it('신고 표는 대상과 대상 종류(작품·회차·세계관)를 보이고, 상세·제한 버튼도 그 종류의 이름을 쓴다', async () => {
-  Element.prototype.scrollIntoView = vi.fn()
-  try {
-    const rows = [
-      report({ id: 'rep-1' }),
-      report({ id: 'rep-2', targetType: 'episode', episodeNumber: 3 }),
-      report({ id: 'rep-3', targetType: 'world', workId: null, workTitle: null, workOwnerId: null, worldId: 'wd1', worldName: '달빛 세계', contentRestricted: true }),
-    ]
-    const reports = appContainer.resolve('reportUseCase')
-    vi.spyOn(reports, 'listAll').mockResolvedValue(rows)
-    const restrict = vi.spyOn(reports, 'setContentRestriction').mockResolvedValue(undefined)
-    vi.spyOn(reports, 'get').mockImplementation(async (id) => ({ ...(rows.find((r) => r.id === id) as Report), history: [] }))
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    renderAdmin('rights')
-    const table = await screen.findByRole('region', { name: '운영 신고 표' })
-    expect(bodyRows(table).map(cells).map((row) => row.slice(0, 6))).toEqual([
-      ['달빛 도서관', '작품', '권리 침해', '권리 침해', '접수', '공개 유지'],
-      ['달빛 도서관 3화', '회차', '권리 침해', '권리 침해', '접수', '공개 유지'],
-      ['달빛 세계', '세계관', '권리 침해', '권리 침해', '접수', '제한 중'],
-    ])
+  const rows = [
+    report({ id: 'rep-1' }),
+    report({ id: 'rep-2', targetType: 'episode', episodeNumber: 3 }),
+    report({ id: 'rep-3', targetType: 'world', workId: null, workTitle: null, workOwnerId: null, worldId: 'wd1', worldName: '달빛 세계', contentRestricted: true }),
+  ]
+  const reports = appContainer.resolve('reportUseCase')
+  vi.spyOn(reports, 'listAll').mockResolvedValue(rows)
+  const restrict = vi.spyOn(reports, 'setContentRestriction').mockResolvedValue(undefined)
+  vi.spyOn(reports, 'get').mockImplementation(async (id) => ({ ...(rows.find((r) => r.id === id) as Report), history: [] }))
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  renderAdmin('rights')
+  const table = await screen.findByRole('region', { name: '운영 신고 표' })
+  expect(bodyRows(table).map(cells).map((row) => row.slice(0, 6))).toEqual([
+    ['달빛 도서관', '작품', '권리 침해', '권리 침해', '접수', '공개 유지'],
+    ['달빛 도서관 3화', '회차', '권리 침해', '권리 침해', '접수', '공개 유지'],
+    ['달빛 세계', '세계관', '권리 침해', '권리 침해', '접수', '제한 중'],
+  ])
 
-    fireEvent.click(bodyRows(table)[1])
-    await screen.findByRole('heading', { name: '신고 상세 · 달빛 도서관 3화' })
-    expect(screen.getByText('대상 종류', { selector: 'dt' }).nextElementSibling?.textContent).toBe('회차')
-    fireEvent.click(screen.getByRole('button', { name: '회차 제한' }))
-    expect(confirm).toHaveBeenCalledWith('「달빛 도서관 3화」을(를) 제한할까요? 해제 전까지 독자에게 보이지 않아요.')
-    await waitFor(() => expect(restrict).toHaveBeenCalledWith('rep-2', true))
-    await screen.findByText('신고 대상을 제한했어요.')
+  fireEvent.click(bodyRows(table)[1])
+  await screen.findByRole('heading', { name: '신고 상세 · 달빛 도서관 3화' })
+  expect(screen.getByText('대상 종류', { selector: 'dt' }).nextElementSibling?.textContent).toBe('회차')
+  fireEvent.click(screen.getByRole('button', { name: '회차 제한' }))
+  expect(confirm).toHaveBeenCalledWith('「달빛 도서관 3화」을(를) 제한할까요? 해제 전까지 독자에게 보이지 않아요.')
+  await waitFor(() => expect(restrict).toHaveBeenCalledWith('rep-2', true))
+  await screen.findByText('신고 대상을 제한했어요.')
 
-    fireEvent.click(bodyRows(table)[2])
-    await screen.findByRole('heading', { name: '신고 상세 · 달빛 세계' })
-    expect(screen.getByText('접수 · 세계관 제한 중')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '세계관 제한 해제' })).toBeTruthy()
-  } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView') }
+  fireEvent.click(bodyRows(table)[2])
+  await screen.findByRole('heading', { name: '신고 상세 · 달빛 세계' })
+  expect(screen.getByText('접수 · 세계관 제한 중')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '세계관 제한 해제' })).toBeTruthy()
 })

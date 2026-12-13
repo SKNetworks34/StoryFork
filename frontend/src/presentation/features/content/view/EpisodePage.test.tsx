@@ -1227,9 +1227,11 @@ it('links and unlinks my world from the world tab and shows the server reason wh
   // 결과는 연결한 카드 안에서 알린다(화면 맨 위 알림 줄은 스크롤해 내려온 이 자리에서 보이지 않는다).
   expect(panel().getByRole('status').textContent).toBe('세계관을 연결했어요.')
   expect(document.querySelector('.ep-notice')?.textContent).toBe('')
-  // 해제는 확인을 받고 보낸다.
+  // 해제는 확인을 받고 보낸다. 연결 직후 busy·목록 재조회(isLoading)면 버튼이 잠겨 click이 무시되므로, 풀린 뒤 누르고 연결 양식이 돌아올 때까지 기다린다.
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-  fireEvent.click(panel().getByRole('button', { name: '연결 해제' }))
+  const unlink = () => panel().getByRole<HTMLButtonElement>('button', { name: '연결 해제' })
+  await waitFor(() => expect(unlink().disabled).toBe(false))
+  fireEvent.click(unlink())
   await panel().findByRole('button', { name: '세계관 연결' })
   expect(confirm).toHaveBeenCalledTimes(1)
   expect(panel().getByRole('status').textContent).toBe('세계관 연결을 해제했어요.')
@@ -1542,7 +1544,8 @@ it('공개 세계관이 연결된 작품은 취소할 수 있고, 공개를 유�
   const dialog = () => screen.findByRole('alertdialog', { name: '「옛 제목」 작품을 삭제할까요?' })
   const warning = within(await dialog())
   expect(warning.getByText(/작가 전용이던 설정 카드까지/)).toBeTruthy()
-  expect(document.activeElement).toBe(warning.getByRole('button', { name: '세계관을 비공개로 바꾸고 삭제' }))
+  // Sheet가 effect에서 data-autofocus로 초점을 옮기므로 동기 단언은 body에 남을 수 있다.
+  await waitFor(() => expect(document.activeElement).toBe(warning.getByRole('button', { name: '세계관을 비공개로 바꾸고 삭제' })))
   fireEvent.click(warning.getByRole('button', { name: '취소' }))
   expect(remove).not.toHaveBeenCalled()
   fireEvent.click(button)
