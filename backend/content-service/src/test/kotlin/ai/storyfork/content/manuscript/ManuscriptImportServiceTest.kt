@@ -22,9 +22,6 @@ import ai.storyfork.content.work.service.WorkAccessService
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
-import ai.storyfork.content.world.domain.WorldConflict
-import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import java.time.Instant
 import java.util.UUID
@@ -225,14 +222,14 @@ class ManuscriptImportServiceTest {
 
     @Test fun `WorldStudio failures are reported with the code and text the start API answers`() {
         val handler = WorldStudioExceptionHandler()
-        val unavailable = WorldStudioFailure(WorldStudioFailure.Reason.UNAVAILABLE)
         for ((failure, answer) in listOf(
-            WorldConflict() to handler.conflict(), WorldNotFound() to handler.missing(), unavailable to handler.failure(unavailable),
-            IllegalArgumentException("input") to handler.invalid(), DataAccessResourceFailureException("db down") to handler.persistence(),
+            ContentFailure(503, "관계 저장소에 연결하지 못했습니다.", "RELATIONSHIP_STORE_UNAVAILABLE") to
+                ManuscriptImportWorldBuild("rejected", null, "RELATIONSHIP_STORE_UNAVAILABLE", "관계 저장소에 연결하지 못했습니다."),
+            IllegalArgumentException("input") to ManuscriptImportWorldBuild("rejected", null, handler.invalid().body!!.code, handler.invalid().body!!.detail),
+            DataAccessResourceFailureException("db down") to ManuscriptImportWorldBuild("rejected", null, handler.persistence().body!!.code, handler.persistence().body!!.detail),
         )) {
             startResult = { throw failure }
-            val body = answer.body!!
-            assertEquals(ManuscriptImportWorldBuild("rejected", null, body.code, body.detail), confirm(novel(1), item(1, 1)).worldBuild)
+            assertEquals(answer, confirm(novel(1), item(1, 1)).worldBuild)
         }
     }
 

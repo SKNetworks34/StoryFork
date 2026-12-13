@@ -2,13 +2,6 @@ package ai.storyfork.content.mcp
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.service.WorkWorldService
-import ai.storyfork.content.world.domain.CARD_METADATA_KEYS
-import ai.storyfork.content.world.domain.RELATION_METADATA_KEYS
-import ai.storyfork.content.world.domain.WorldConflict
-import ai.storyfork.content.world.domain.WorldMetadataInvalid
-import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.domain.WorldStudioFailure
-import ai.storyfork.content.world.domain.WorldStudioFailure.Reason
 import ai.storyfork.content.world.service.dto.InitialWorldBasis
 import ai.storyfork.content.world.service.dto.*
 import ai.storyfork.content.worldclient.InitialWorldAnalysisRead
@@ -191,8 +184,10 @@ class WorldStudioMcpToolsTest {
         val tool = specs.single { it.tool().name() == "world_studio_edit_draft" }.tool()
         val schema = tool.inputSchema().toString()
 
-        // 허용 키가 바뀌면 도구 설명도 같이 바뀌어야 한다(검증은 world/domain/SemanticMetadata.kt).
-        for (key in (CARD_METADATA_KEYS + RELATION_METADATA_KEYS).distinct()) assertTrue(key in schema, key)
+        // 허용 키가 바뀌면 도구 설명도 같이 바뀌어야 한다(EDIT_DRAFT_INPUT과 같은 목록).
+        for (key in listOf("studio", "preprocessing", "manuscriptBuild", "characterDocs", "revealFromEpisode", "importedFrom", "imageId", "evidence")) {
+            assertTrue(key in schema, key)
+        }
         assertTrue("semanticMetadata" in tool.description() && "통째로 덮어쓴다" in tool.description(), tool.description())
     }
 
@@ -531,21 +526,20 @@ class WorldStudioMcpToolsTest {
         verifyNoInteractions(studio, links, publicWorlds)
     }
 
-    // WorldStudioExceptionHandler가 모든 WorldStudio 계열 Controller에 적용하는 매핑이다(상태·code·detail 모두 같아야 한다).
+    // World HTTP는 ContentFailure로, 로컬 입력·DB는 WorldStudioExceptionHandler 매핑으로 도구 오류가 된다.
     private val sharedFailures: List<Pair<Throwable, List<String>>> = listOf(
-        WorldNotFound() to listOf("HTTP 404 WORLD_NOT_FOUND", "세계관을 찾을 수 없습니다."),
-        WorldConflict() to listOf("HTTP 409 WORLD_CONFLICT", "다른 편집본 또는 저장 요청과 충돌했습니다. 입력을 보존하고 상태를 확인하세요."),
+        ContentFailure(404, "세계관을 찾을 수 없습니다.", "WORLD_NOT_FOUND") to listOf("HTTP 404 WORLD_NOT_FOUND", "세계관을 찾을 수 없습니다."),
+        ContentFailure(409, "다른 편집본 또는 저장 요청과 충돌했습니다. 입력을 보존하고 상태를 확인하세요.", "WORLD_CONFLICT") to
+            listOf("HTTP 409 WORLD_CONFLICT", "다른 편집본 또는 저장 요청과 충돌했습니다. 입력을 보존하고 상태를 확인하세요."),
+        ContentFailure(422, "카드 $worldId: semanticMetadata 키 'color'는 허용되지 않습니다.", "WORLD_INPUT_INVALID") to
+            listOf("HTTP 422 WORLD_INPUT_INVALID", "카드 $worldId: semanticMetadata 키 'color'는 허용되지 않습니다."),
         // 입력 원문이 섞일 수 있는 예외 메시지는 되돌려 주지 않는다.
         IllegalArgumentException("원고 본문 일부") to listOf("HTTP 422 WORLD_INPUT_INVALID", "이름·내용 길이, 카드·관계 ID와 입력 값을 확인하세요."),
-        // semanticMetadata 입력 오류(#541)는 카드/관계 id·키 이름·고정 이유만 담았으므로 그대로 알린다.
-        WorldMetadataInvalid("카드 $worldId: semanticMetadata 키 'color'는 허용되지 않습니다.") to listOf("HTTP 422 WORLD_INPUT_INVALID", "카드 $worldId: semanticMetadata 키 'color'는 허용되지 않습니다."),
         DataAccessResourceFailureException("jdbc 원고 본문 일부") to listOf("HTTP 503 WORLD_WRITE_UNCONFIRMED", "저장 완료를 확인하지 못했습니다. 입력을 보존하고 동일 요청으로 다시 시도하세요."),
         TransactionSystemException("tx 원고 본문 일부") to listOf("HTTP 503 WORLD_WRITE_UNCONFIRMED", "저장 완료를 확인하지 못했습니다. 입력을 보존하고 동일 요청으로 다시 시도하세요."),
         IllegalStateException("원고 본문 일부") to listOf("HTTP 500", "요청을 처리하지 못했어요."),
-    ) + Reason.entries.map { reason ->
-        val status = mapOf(Reason.MIGRATION to 409, Reason.REJECTED to 409, Reason.MISMATCH to 409, Reason.HISTORY to 409, Reason.LINKED to 409, Reason.APPLIED to 409, Reason.INCOMPLETE to 503, Reason.UNAVAILABLE to 503).getValue(reason)
-        WorldStudioFailure(reason) to listOf("HTTP $status ${reason.code}", reason.detail)
-    } + (ContentFailure(404, "작품을 찾을 수 없어요.") to listOf("HTTP 404", "작품을 찾을 수 없어요."))
+        ContentFailure(404, "작품을 찾을 수 없어요.") to listOf("HTTP 404", "작품을 찾을 수 없어요."),
+    )
 
     // 모든 Service 호출이 같은 예외를 던지게 해 도구마다 예외 → 도구 오류 변환이 적용되는지 본다.
     private fun everyToolFailsWith(error: Throwable): Map<String, List<String>> {

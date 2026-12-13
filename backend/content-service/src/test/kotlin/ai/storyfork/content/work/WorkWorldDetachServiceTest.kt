@@ -12,9 +12,6 @@ import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.domain.Setting
-import ai.storyfork.content.world.domain.WorldConflict
-import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.worldclient.PublicWorldClient
 import ai.storyfork.content.world.service.WorldService
 import ai.storyfork.content.worldclient.WorldStudioClient
@@ -224,14 +221,10 @@ class WorkWorldDetachServiceTest {
     @Test fun `a WorldStudio failure while making the new world comes out as the world studio API's status and code and the new world is discarded`() {
         forking()
         readable()
-        // WorldStudioExceptionHandler와 같은 대답이다. 이 컨트롤러는 그 처리기 대상이 아니라서(기존 API 응답을 바꾸지 않는다) 독립 경로가 직접 옮긴다.
+        // World HTTP 포트는 ContentFailure로 이미 맞추고, 로컬 IllegalArgument·DB만 핸들러로 옮긴다.
         val expected = listOf(
-            WorldStudioFailure.unavailable() to Pair(503, "RELATIONSHIP_STORE_UNAVAILABLE"),
-            WorldStudioFailure.incomplete() to Pair(503, "RELATIONSHIP_WRITE_INCOMPLETE"),
-            WorldStudioFailure.mismatch() to Pair(409, "RELATIONSHIP_VERSION_MISMATCH"),
-            WorldStudioFailure.rejected() to Pair(409, "WORLD_WRITE_REJECTED"),
-            WorldConflict() to Pair(409, "WORLD_CONFLICT"),
-            WorldNotFound() to Pair(404, "WORLD_NOT_FOUND"),
+            ContentFailure(503, "관계 저장소에 연결하지 못했습니다.", "RELATIONSHIP_STORE_UNAVAILABLE") to Pair(503, "RELATIONSHIP_STORE_UNAVAILABLE"),
+            ContentFailure(404, "세계관을 찾을 수 없습니다.", "WORLD_NOT_FOUND") to Pair(404, "WORLD_NOT_FOUND"),
             IllegalArgumentException("카드 한도") to Pair(422, "WORLD_INPUT_INVALID"),
             DataAccessResourceFailureException("db") to Pair(503, "WORLD_WRITE_UNCONFIRMED"),
             CannotCreateTransactionException("tx") to Pair(503, "WORLD_WRITE_UNCONFIRMED"),
@@ -243,14 +236,14 @@ class WorkWorldDetachServiceTest {
             val failure = failure { service.detachInheritedWorld("fork", ownerId) }
 
             assertEquals(answer, Pair(failure.status, failure.code), cause.javaClass.simpleName)
-            (cause as? WorldStudioFailure)?.let { assertEquals(it.detail, failure.message) }
+            (cause as? ContentFailure)?.let { assertEquals(it.message, failure.message) }
             assertEquals(listOf("create", "edit", "delete"), calls())
             assertEquals(call("create").getArgument<CreateWorldRequest>(1).id, call("delete").getArgument<UUID>(0))
             clearInvocations(worldStudio)
         }
         // 만들기 단계의 실패도 같다(편집은 부르지 않고 지우기만 시도한다).
         failEdit = null
-        failCreate = WorldStudioFailure.unavailable()
+        failCreate = ContentFailure(503, "관계 저장소에 연결하지 못했습니다.", "RELATIONSHIP_STORE_UNAVAILABLE")
         val creating = failure { service.detachInheritedWorld("fork", ownerId) }
 
         assertEquals(Pair(503, "RELATIONSHIP_STORE_UNAVAILABLE"), Pair(creating.status, creating.code))

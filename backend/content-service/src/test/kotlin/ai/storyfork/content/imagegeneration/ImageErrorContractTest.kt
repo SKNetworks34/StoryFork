@@ -6,7 +6,6 @@ import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.imagegeneration.controller.ImageJobController
 import ai.storyfork.content.imagegeneration.controller.ImageJobInternalController
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
-import ai.storyfork.content.world.domain.WorldNotFound
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -41,7 +40,7 @@ class ImageErrorContractTest {
         assertHandled(ContentExceptionHandler(), AttachmentFailure(503, "ATTACHMENT_STORAGE_FAILURE", "저장소 오류"), 503)
     }
 
-    @Test fun `an inaccessible world remains not found`() {
-        assertHandled(WorldStudioExceptionHandler(), WorldNotFound(), 404)
+    @Test fun `world studio advice still covers image controllers for input errors`() {
+        assertHandled(WorldStudioExceptionHandler(), IllegalArgumentException("bad"), 422)
     }
 }

@@ -8,7 +8,6 @@ import ai.storyfork.content.episode.repository.EpisodeRepository
 import ai.storyfork.content.episode.service.EpisodeWorldBasisService
 import ai.storyfork.content.episode.service.dto.EpisodeWorldBasisRequest
 import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.worldclient.WorldStudioClient
 import ai.storyfork.content.world.service.dto.WorldRevisionSummaryResponse
 import java.util.UUID
@@ -57,15 +56,17 @@ class EpisodeWorldBasisServiceTest {
 
     @Test fun `rejects inherited episodes and never links an inaccessible version`() {
         prepare(true)
-        `when`(worlds.revisionSummary(world, owner, version)).thenThrow(WorldNotFound())
+        `when`(worlds.revisionSummary(world, owner, version)).thenThrow(ContentFailure(404, "찾을 수 없습니다."))
         assertEquals(403, assertThrows(ContentFailure::class.java) {
             service.choose("work", owner, 2, EpisodeWorldBasisRequest(world, version, 0))
         }.status)
         verifyNoInteractions(worlds)
         prepare()
-        assertEquals(404, assertThrows(ContentFailure::class.java) {
+        val missing = assertThrows(ContentFailure::class.java) {
             service.choose("work", owner, 2, EpisodeWorldBasisRequest(world, version, 0))
-        }.status)
+        }
+        assertEquals(404, missing.status)
+        assertEquals("소유한 세계관의 확정 버전을 찾을 수 없어요.", missing.message)
         assertNull(row.basisWorldRevisionId)
     }
 
