@@ -32,11 +32,11 @@
 | `GET /api/v1/me/credits` | `{ total: number, items: [{ kind, remaining: number, expiresAt }] }` — items는 소멸이 빠른 순 |
 | `GET /api/v1/me/credits/history` | `{ items: [{ type: 'grant' \| 'spend' \| 'expire' \| 'revoke', kind, amount: number, occurredAt, operation: string \| null, sources: [{ kind, amount: number }] }] }` — 최신순 |
 | `GET /api/v1/credit-products` | `[{ code, priceKrw, credits }]` — 상수 상품 `credit-100`(1,000원=100)·`credit-550`(5,000원=550)·`credit-1200`(10,000원=1,200) |
-| `POST /api/v1/me/credit-purchases` | body `{ productCode, orderKey }` → 주문 `{ id, productCode, priceKrw, credits, status:'paid', orderKey, createdAt }` (201). 같은 `orderKey`는 처음 결과. 없는 상품 400 `UNKNOWN_CREDIT_PRODUCT` |
+| `POST /api/v1/me/credit-purchases` | body `{ productCode, orderKey }` → 주문 `{ id, productCode, priceKrw, credits, status:'paid', orderKey, createdAt }` (201). 같은 `orderKey`는 처음 결과. 같은 키가 다른 상품(구독·다른 충전)에 쓰였으면 409 `CREDIT_ORDER_KEY_CONFLICT`. 없는 상품 400 `UNKNOWN_CREDIT_PRODUCT` |
 | `GET /api/v1/me/credit-purchases` | 위 주문 배열, 최신순 |
 | `GET /api/v1/plans` | `[{ code, name, priceKrw, credits, mcpPerMinute, mcpPerDay }]` — Free·Pro·Max 상수 |
 | `GET /api/v1/me/plan` | `{ plan, startedAt, expiresAt, mcpUsedToday }` — 없거나 만료면 `plan:'free'`, 날짜 null. `mcpUsedToday`는 오늘(KST) MCP API Key 호출 수 |
-| `POST /api/v1/me/plan-subscriptions` | body `{ plan, orderKey }` → 위 현재 요금제(201). 같은 `orderKey`는 처음 결과. 같은/하위 409 `PLAN_CHANGE_NOT_ALLOWED`, 없는 요금제 400 `UNKNOWN_PLAN` |
+| `POST /api/v1/me/plan-subscriptions` | body `{ plan, orderKey }` → 위 현재 요금제(201). 같은 `orderKey`는 처음 결과. 같은 키가 다른 상품(충전·다른 요금제)에 쓰였으면 409 `PLAN_ORDER_KEY_CONFLICT`. 같은/하위 409 `PLAN_CHANGE_NOT_ALLOWED`, 없는 요금제 400 `UNKNOWN_PLAN` |
 
 ### 모의 결제·주문(DEC-67, #8)
 

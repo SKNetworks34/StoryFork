@@ -59,6 +59,9 @@ class McpRateLimitService(private val plans: PlanSubscriptionService) {
             if (minutes.size > PURGE_THRESHOLD) {
                 minutes.entries.removeIf { (_, b) -> b.isFull(now) }
             }
+            if (days.size > PURGE_THRESHOLD) {
+                days.entries.removeIf { (_, d) -> d.day != day }
+            }
             return McpRateLimitDecision.Allowed
         }
     }

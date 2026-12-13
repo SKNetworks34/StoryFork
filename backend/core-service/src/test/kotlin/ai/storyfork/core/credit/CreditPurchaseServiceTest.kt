@@ -3,6 +3,7 @@ package ai.storyfork.core.credit
 import ai.storyfork.core.credit.domain.CreditKind
 import ai.storyfork.core.credit.entity.CreditOrderEntity
 import ai.storyfork.core.credit.repository.CreditOrderRepository
+import ai.storyfork.core.credit.service.CreditOrderKeyConflictException
 import ai.storyfork.core.credit.service.CreditPurchaseService
 import ai.storyfork.core.credit.service.CreditService
 import ai.storyfork.core.credit.service.UnknownCreditProductException
@@ -20,9 +21,8 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
-import org.springframework.dao.DataIntegrityViolationException
 
-/** 모의 결제 구매: 잔액 반영·orderKey 멱등·없는 상품 거절. */
+/** 모의 결제 구매: 잔액 반영·orderKey 멱등·없는 상품 거절·교차 상품 409. */
 class CreditPurchaseServiceTest {
     private val me = UUID.randomUUID()
     private val now = Instant.parse("2026-12-11T01:00:00Z")
@@ -92,17 +92,27 @@ class CreditPurchaseServiceTest {
     }
 
     @Test
-    fun `concurrent same orderKey UNIQUE violation retries and returns the existing order once granted`() {
-        val existing = CreditOrderEntity(UUID.randomUUID(), me, "credit-100", 1000, 100, "paid", "race", now)
-        `when`(orders.findByMemberIdAndOrderKey(me, "race"))
-            .thenReturn(Optional.empty(), Optional.of(existing))
-        `when`(orders.save(ArgumentMatchers.any(CreditOrderEntity::class.java)))
-            .thenThrow(DataIntegrityViolationException("duplicate order_key"))
+    fun `same orderKey with a subscription product is rejected`() {
+        val existing = CreditOrderEntity(
+            UUID.randomUUID(), me, "plan-pro", 9_900, 1_100, "paid", "ord-plan", now.minusSeconds(60),
+        )
+        `when`(orders.findByMemberIdAndOrderKey(me, "ord-plan")).thenReturn(Optional.of(existing))
 
-        val result = service.purchaseIdempotent(me, CreditPurchaseRequest("credit-100", "race"), now)
+        assertThrows(CreditOrderKeyConflictException::class.java) {
+            service.purchase(me, CreditPurchaseRequest("credit-100", "ord-plan"), now)
+        }
+        verify(credits, never()).grant(eq(me), eq(CreditKind.PURCHASE), anyAmount(), anyTime())
+        verify(orders, never()).save(ArgumentMatchers.any(CreditOrderEntity::class.java))
+    }
 
-        assertEquals(existing.id, result.id)
-        assertEquals("race", result.orderKey)
-        verify(credits, times(1)).grant(eq(me), eq(CreditKind.PURCHASE), eq(BigDecimal("100")), eq(now))
+    @Test
+    fun `same orderKey with a different credit product is rejected`() {
+        val existing = CreditOrderEntity(UUID.randomUUID(), me, "credit-550", 5000, 550, "paid", "ord-mix", now)
+        `when`(orders.findByMemberIdAndOrderKey(me, "ord-mix")).thenReturn(Optional.of(existing))
+
+        assertThrows(CreditOrderKeyConflictException::class.java) {
+            service.purchase(me, CreditPurchaseRequest("credit-100", "ord-mix"), now)
+        }
+        verify(credits, never()).grant(eq(me), eq(CreditKind.PURCHASE), anyAmount(), anyTime())
     }
 }
