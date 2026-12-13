@@ -97,7 +97,7 @@ class InternalCreditApiIntegrationTest {
     }
 
     @Test fun `전용 예외가 아닌 IllegalStateException은 닫힌 예약 409로 바꾸지 않고 서버 오류로 남긴다`() {
-        `when`(reservations.settle(eq(member),eq("broken"),eq(BigDecimal.ONE),anyTime())).thenThrow(IllegalStateException("예약해 둔 지급분이 정산 금액보다 적습니다."))
+        `when`(reservations.settle(eq(member),eq("broken"),eq(BigDecimal.ONE),anyTime())).thenThrow(IllegalStateException("정산 중 예상치 못한 상태입니다."))
         // 처리하지 않은 예외라 MockMvc는 응답 대신 ServletException으로 그대로 올린다(실제 서버에서는 500).
         val error=assertThrows(jakarta.servlet.ServletException::class.java) {
             mvc.perform(call(paths[1],"""{"memberId":"$member","operationKey":"broken","actual":1}"""))

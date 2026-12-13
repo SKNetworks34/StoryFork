@@ -22,6 +22,7 @@ const OPERATION_LABEL: Record<string, string> = {
   'serial-sim': 'AI 자율 연재 · 시뮬레이션 미리보기',
   'writing-proposal': 'AI 이어쓰기 제안',
   'operator-revoke': '운영자 회수',
+  'debt-settle': '미납 크레딧 정산',
   'writing-chat': '집필 AI 채팅',
   'image-generation': 'AI 이미지 생성',
   'tag-suggestion': 'AI 장르·태그 추천',

@@ -51,11 +51,15 @@ class CreditReservationIntegrationTest {
     }
 
     @Test
-    fun `reserving more than the usable balance fails and reserves nothing`() {
+    fun `reserving more than the usable balance holds what remains and allows settle into debt`() {
         val m = funded("10")
-        assertThrows(InsufficientCreditException::class.java) { reservations.reserve(m, BigDecimal("11"), "job-b", now) }
-        same("10", total(m))
-        assertEquals(0, count("credit_reservation", m))
+        val reserved = reservations.reserve(m, BigDecimal("50"), "job-b", now)
+        assertEquals("RESERVED", reserved.status)
+        same("50", reserved.reservedAmount)
+        same("0", total(m))
+        reservations.settle(m, "job-b", BigDecimal("30"), now)
+        same("-20", total(m))
+        assertThrows(InsufficientCreditException::class.java) { reservations.reserve(m, BigDecimal("1"), "job-b2", now) }
     }
 
     @Test

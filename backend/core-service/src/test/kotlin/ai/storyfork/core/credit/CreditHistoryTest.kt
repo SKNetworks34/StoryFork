@@ -2,6 +2,7 @@ package ai.storyfork.core.credit
 
 import ai.storyfork.core.credit.entity.CreditGrantEntity
 import ai.storyfork.core.credit.entity.CreditLedgerEntryEntity
+import ai.storyfork.core.credit.repository.CreditDebtRepository
 import ai.storyfork.core.credit.repository.CreditGrantRepository
 import ai.storyfork.core.credit.repository.CreditLedgerEntryRepository
 import ai.storyfork.core.credit.repository.CreditReservationLineRepository
@@ -24,7 +25,7 @@ class CreditHistoryTest {
     private val me = UUID.randomUUID()
     private val grants = mock(CreditGrantRepository::class.java)
     private val ledger = mock(CreditLedgerEntryRepository::class.java)
-    private val service = CreditService(grants, ledger, mock(CreditReservationLineRepository::class.java), mock(CreditReservationRepository::class.java), BigDecimal.ZERO)
+    private val service = CreditService(grants, ledger, mock(CreditReservationLineRepository::class.java), mock(CreditReservationRepository::class.java), mock(CreditDebtRepository::class.java), BigDecimal.ZERO)
 
     private fun grant(kind: String, amount: String, at: String) =
         CreditGrantEntity(UUID.randomUUID(), me, kind, BigDecimal(amount), Instant.parse(at), Instant.parse("2026-12-31T00:00:00Z"))

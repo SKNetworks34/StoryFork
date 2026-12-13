@@ -5,6 +5,7 @@ import ai.storyfork.core.credit.domain.CreditKind
 import ai.storyfork.core.credit.domain.InsufficientCreditException
 import ai.storyfork.core.credit.entity.CreditGrantEntity
 import ai.storyfork.core.credit.entity.CreditLedgerEntryEntity
+import ai.storyfork.core.credit.repository.CreditDebtRepository
 import ai.storyfork.core.credit.repository.CreditGrantRepository
 import ai.storyfork.core.credit.repository.CreditLedgerEntryRepository
 import ai.storyfork.core.credit.repository.CreditReservationLineRepository
@@ -12,6 +13,7 @@ import ai.storyfork.core.credit.repository.CreditReservationRepository
 import ai.storyfork.core.credit.service.CreditService
 import java.math.BigDecimal
 import java.time.Instant
+import java.util.Optional
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -32,7 +34,8 @@ class CreditRevokeTest {
     private val grants = mock(CreditGrantRepository::class.java)
     private val ledger = mock(CreditLedgerEntryRepository::class.java)
     private val lines = mock(CreditReservationLineRepository::class.java)
-    private val service = CreditService(grants, ledger, lines, mock(CreditReservationRepository::class.java), BigDecimal.ZERO)
+    private val debts = mock(CreditDebtRepository::class.java)
+    private val service = CreditService(grants, ledger, lines, mock(CreditReservationRepository::class.java), debts, BigDecimal.ZERO)
     private val saved = mutableListOf<CreditLedgerEntryEntity>()
 
     init {
@@ -40,6 +43,10 @@ class CreditRevokeTest {
             saved += call.getArgument<List<CreditLedgerEntryEntity>>(0)
             call.arguments[0]
         }
+        `when`(ledger.usedByGrant(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(emptyList())
+        `when`(lines.heldByGrant(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(emptyList())
+        `when`(debts.findById(me)).thenReturn(Optional.empty())
+        `when`(debts.lock(me)).thenReturn(null)
     }
 
     private fun grant(amount: String, expiresAt: String) =

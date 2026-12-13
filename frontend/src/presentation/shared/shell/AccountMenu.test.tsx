@@ -80,6 +80,7 @@ it('프로필 바로 아래에 보유 크레딧 줄을 두고, 읽히면 합계�
 it.each([
   [99921.009, '보유 크레딧 99,921.0'],
   [5.96, '보유 크레딧 5.9'],
+  [-20.96, '보유 크레딧 -20.9'],
 ])('보유 크레딧은 소수 첫째 자리까지 버림으로 보인다: %s', async (total, name) => {
   open('user', creditsOf(async () => balanceOf(total)))
   expect((await screen.findByRole('menuitem', { name })).textContent).toBe(name)
