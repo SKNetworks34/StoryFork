@@ -120,20 +120,23 @@ def test_health(web):
 
 
 def test_health_worldstudio_startup_migration():
-    """Content와 Core가 각 DB에서 자기 Flyway 이력을 적용했는지 확인한다."""
-    assert scalar("storyfork_content", "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'") == "27"
-    assert scalar("storyfork_content", "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20"
-    assert scalar("storyfork_content", "SELECT count(*) FROM worldlegacy.world_legacy_schema_history WHERE success AND type='SQL'") == "3"
+    """Core·Content·World가 각 DB에서 자기 Flyway 이력을 적용했는지 확인한다."""
+    assert scalar("storyfork_content", "SELECT count(*) FROM pg_tables WHERE schemaname IN ('worldstudio','worldlegacy')") == "0"
+    assert scalar("storyfork_world", "SELECT count(*) FROM pg_tables WHERE schemaname='worldstudio' AND tablename <> 'world_studio_schema_history'") == "27"
+    assert scalar("storyfork_world", "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM worldstudio.world_studio_schema_history WHERE success AND type='SQL'") == "1,2,3,4,5,6,7,8,9,10,11,12,14,15,16,17,18,19,20,21"
+    assert scalar("storyfork_world", "SELECT count(*) FROM worldlegacy.world_legacy_schema_history WHERE success AND type='SQL'") == "3"
     # 옛 설정집 샘플은 마이그레이션이 아니라 World 시더가 Content 샘플 예약을 보고 넣는다(world-service는 content-service healthy 뒤 기동).
     # 시더는 ApplicationReadyEvent에서 돌고 health는 그 전에 200이라 잠시 기다린다.
     sample = "SELECT count(*) FROM worldlegacy.world WHERE description LIKE '저장소 데모 텍스트 이관%'"
     deadline = time.monotonic() + 60
-    while scalar("storyfork_content", sample) != "11" and time.monotonic() < deadline:
+    while scalar("storyfork_world", sample) != "11" and time.monotonic() < deadline:
         time.sleep(1)
-    assert scalar("storyfork_content", sample) == "11"
-    for database, table in (("storyfork_core", "flyway_schema_history"), ("storyfork_content", "content_schema_history")):
-        assert scalar(database, f"SELECT count(*) FROM public.{table} WHERE NOT success") == "0"
-        assert int(scalar(database, f"SELECT count(*) FROM public.{table} WHERE success")) > 0
+    assert scalar("storyfork_world", sample) == "11"
+    for database, table in (("storyfork_core", "flyway_schema_history"), ("storyfork_content", "content_schema_history"),
+                            ("storyfork_world", "world_studio_schema_history")):
+        schema = "worldstudio" if database == "storyfork_world" else "public"
+        assert scalar(database, f"SELECT count(*) FROM {schema}.{table} WHERE NOT success") == "0"
+        assert int(scalar(database, f"SELECT count(*) FROM {schema}.{table} WHERE success")) > 0
 
 
 def test_legacy_world_via_content(signed_in):
@@ -254,7 +257,7 @@ def test_world_initial_build(draft_work, signed_in):
     assert created.status_code == 200
     draft = created.json()
     world = str(uuid.UUID(draft["worldId"]))
-    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.world_draft WHERE world_id='{world}'") == "1"
+    assert scalar("storyfork_world", f"SELECT count(*) FROM worldstudio.world_draft WHERE world_id='{world}'") == "1"
     refresh_csrf(client)
     linked = client.put(f"/api/v1/works/{work_id}/world-studio", json={"worldId": world})
     assert linked.status_code == 200
@@ -270,7 +273,7 @@ def test_world_initial_build(draft_work, signed_in):
     assert job["status"] in {"queued", "running", "loading"}
     assert scalar("storyfork_content", f"SELECT count(*) FROM preprocessing_job WHERE id='{job_id}' AND work_id='{work_id}'") == "1"
     assert scalar("storyfork_content", f"SELECT world_id::text FROM preprocessing_job WHERE id='{job_id}'") == world
-    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.manuscript_build_job WHERE id='{job_id}' AND world_id='{world}'") == "1"
+    assert scalar("storyfork_world", f"SELECT count(*) FROM worldstudio.manuscript_build_job WHERE id='{job_id}' AND world_id='{world}'") == "1"
     latest = client.get(f"/api/v1/works/{work_id}/world-preprocessing")
     assert latest.status_code == 200
     body = latest.json()
@@ -331,8 +334,8 @@ def test_content_initial_world_analysis_failure_is_persistent_without_reexecutio
     refresh_csrf(client)
     assert client.post(path, json={**request, "expectedDraftRevision": draft["draftRevision"] + 1}).status_code == 409
     assert client.get(f"/api/v1/world-studios/{world}").json() == draft
-    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.initial_analysis WHERE world_id='{world}'") == "1"
-    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.initial_candidate WHERE world_id='{world}'") == "0"
+    assert scalar("storyfork_world", f"SELECT count(*) FROM worldstudio.initial_analysis WHERE world_id='{world}'") == "1"
+    assert scalar("storyfork_world", f"SELECT count(*) FROM worldstudio.initial_candidate WHERE world_id='{world}'") == "0"
     assert client.get(path + "/" + str(uuid.uuid4())).status_code == 404
 
 
@@ -361,9 +364,9 @@ def test_content_initial_world_review_survives_relogin_and_keeps_original(signed
     output = {"schemaVersion": "initial-world.v1", "candidates": [content], "diagnostics": []}
     def sql_json(value):
         return json.dumps(value, ensure_ascii=False).replace("'", "''")
-    scalar("storyfork_content", "INSERT INTO worldstudio.initial_analysis(id,world_id,request_key,request_hash,draft_revision,relationship_version,input_snapshot,execution_token,deadline,execution_status,output) "
+    scalar("storyfork_world", "INSERT INTO worldstudio.initial_analysis(id,world_id,request_key,request_hash,draft_revision,relationship_version,input_snapshot,execution_token,deadline,execution_status,output) "
            f"VALUES ('{analysis}','{world}','review-fixture',repeat('a',64),{basis['draftRevision']},{basis['relationshipVersion']},'{sql_json(snapshot)}','{uuid.uuid4()}',now()+interval '90 seconds','completed','{sql_json(output)}')")
-    scalar("storyfork_content", "INSERT INTO worldstudio.initial_candidate(id,world_id,analysis_id,local_ref,content) "
+    scalar("storyfork_world", "INSERT INTO worldstudio.initial_candidate(id,world_id,analysis_id,local_ref,content) "
            f"VALUES ('{candidate}','{world}','{analysis}','fact-1','{sql_json(content)}')")
     path = f"/api/v1/world-studios/{world}/analyses/{analysis}"
     endpoint = path + f"/candidates/{candidate}/decisions"
@@ -392,7 +395,7 @@ def test_content_initial_world_review_survives_relogin_and_keeps_original(signed
     assert [d["sequence"] for d in detail["decisions"]] == [1, 2, 3]
     assert detail["decisions"][-1] == approved_edit.json()
     assert client.get(f"/api/v1/world-studios/{world}").json() == draft
-    assert scalar("storyfork_content", f"SELECT count(*) FROM worldstudio.initial_decision WHERE candidate_id='{candidate}'") == "3"
+    assert scalar("storyfork_world", f"SELECT count(*) FROM worldstudio.initial_decision WHERE candidate_id='{candidate}'") == "3"
     # Separate application request persists approved author content; approval alone did not change draft.
     application_request = {"key": "apply-reviewed", "expectedDraftRevision": draft["draftRevision"],
                            "candidates": [{"candidateId": candidate, "decisionSequence": 3}]}
@@ -444,7 +447,7 @@ def test_content_initial_world_review_survives_relogin_and_keeps_original(signed
     assert len(client.get(revisions_url).json()) == 2
     assert client.get(revisions_url + "/" + frozen["revisionId"]).json() == frozen
     assert frozen["cards"][0]["card"]["body"] == "작가 수정"
-    scalar("storyfork_content", f"UPDATE worldstudio.world_draft SET draft_revision=draft_revision+1 WHERE world_id='{world}'")
+    scalar("storyfork_world", f"UPDATE worldstudio.world_draft SET draft_revision=draft_revision+1 WHERE world_id='{world}'")
     refresh_csrf(client)
     stale = client.post(endpoint, json={**approve, "key": "stale", "expectedDecisionSequence": 3})
     assert stale.status_code == 409 and stale.json()["code"] == "ANALYSIS_STALE"

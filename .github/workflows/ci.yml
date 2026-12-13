@@ -190,6 +190,7 @@ jobs:
       DATABASE_PASSWORD: synthetic-config-password
       CORE_DATABASE_URL: jdbc:postgresql://core-db.invalid:5432/storyfork_core
       CONTENT_DATABASE_URL: jdbc:postgresql://content-db.invalid:5432/storyfork_content
+      WORLD_DATABASE_URL: jdbc:postgresql://world-db.invalid:5432/storyfork_world
       OPERATIONS_DATABASE_URL: jdbc:postgresql://operations-db.invalid:5432/storyfork_operation
       AUTH_PUBLIC_ORIGIN: https://production-config.invalid
       AUTH_MAIL_FROM: ci@example.invalid

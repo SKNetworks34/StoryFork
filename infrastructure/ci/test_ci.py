@@ -647,7 +647,7 @@ class ComposeSplitTest(unittest.TestCase):
         for forbidden in ('build:', 'volumes:', '  postgres:', '  mailpit:', 'env_file:', ':develop', 'PROD_'):
             self.assertNotIn(forbidden, source)
         # Production receives a separate external JDBC address for each owner.
-        for variable in ('CORE_DATABASE_URL', 'CONTENT_DATABASE_URL', 'OPERATIONS_DATABASE_URL',
+        for variable in ('CORE_DATABASE_URL', 'CONTENT_DATABASE_URL', 'OPERATIONS_DATABASE_URL', 'WORLD_DATABASE_URL',
                          'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
@@ -688,7 +688,7 @@ class ComposeSplitTest(unittest.TestCase):
         prod = read('infrastructure/docker-compose.prod.yaml')
         demo = read('infrastructure/docker-compose.demo.yaml')
         ci_overlay = read('infrastructure/ci/compose.test.yaml')
-        for database in ('storyfork_core', 'storyfork_content', 'storyfork_operation', 'storyfork_ai', 'langfuse'):
+        for database in ('storyfork_core', 'storyfork_content', 'storyfork_world', 'storyfork_operation', 'storyfork_ai', 'langfuse'):
             self.assertIn(f'CREATE DATABASE {database};', base)
         self.assertIn('target: /docker-entrypoint-initdb.d/01-databases.sql', service_block(local, 'postgres'))
         self.assertIn('service: postgres', service_block(dev, 'postgres'))
@@ -701,6 +701,7 @@ class ComposeSplitTest(unittest.TestCase):
         self.assertNotRegex(demo, r'(?m)^ {4,}(?:-\s+)?postgres(?::|\s*$)')
         for service, owner, database in (('core-service', 'CORE', 'storyfork_core'),
                                          ('content-service', 'CONTENT', 'storyfork_content'),
+                                         ('world-service', 'WORLD', 'storyfork_world'),
                                          ('operations-service', 'OPERATIONS', 'storyfork_operation')):
             for source in (local, dev):
                 self.assertIn(f'DATABASE_URL: jdbc:postgresql://postgres:5432/{database}', service_block(source, service))
@@ -866,7 +867,7 @@ class SystemContractTest(unittest.TestCase):
         namespace = {'os': os, 'compose': compose}
         exec(compile(ast.Module(body=[function], type_ignores=[]), '<scalar-contract>', 'exec'), namespace)
         with patch.dict(os.environ, {'DATABASE_USER': 'ci-user'}, clear=True):
-            for database in ('storyfork_core', 'storyfork_content'):
+            for database in ('storyfork_core', 'storyfork_content', 'storyfork_world'):
                 self.assertEqual('1', namespace['scalar'](database, 'SELECT 1'))
                 compose.assert_called_with('exec', '-T', 'postgres', 'psql', '--no-psqlrc', '-U', 'ci-user',
                                            '-d', database, '-v', 'ON_ERROR_STOP=1', '-At', '-c', 'SELECT 1')
@@ -1052,14 +1053,15 @@ class ConfigurationTest(unittest.TestCase):
                 with self.subTest(route=route, forwarded=forwarded):
                     self.assertEqual('', key(route + '|' + forwarded))
 
-    def test_prod_world_shares_content_database_credentials_and_attachment_settings(self):
-        # world는 Content DB·첨부 저장소를 같이 쓴다. CONTENT_DATABASE_USER/PASSWORD 우선과 AWS_*·REGION을 content와 같게 둔다.
+    def test_prod_world_uses_world_database_and_shares_attachment_settings(self):
+        # world DB는 WORLD_DATABASE_*로 분리한다. USER/PASSWORD가 없으면 DATABASE_*로 대체. 첨부는 content와 같다.
         prod = read('infrastructure/docker-compose.prod.yaml')
         world = service_block(prod, 'world-service')
         content = service_block(prod, 'content-service')
+        self.assertIn('DATABASE_URL: ${WORLD_DATABASE_URL:?Set WORLD_DATABASE_URL to the external PostgreSQL JDBC URL}', world)
+        self.assertIn('DATABASE_USER: ${WORLD_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}', world)
+        self.assertIn('DATABASE_PASSWORD: ${WORLD_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}', world)
         for line in (
-            'DATABASE_USER: ${CONTENT_DATABASE_USER:-${DATABASE_USER:?Set DATABASE_USER}}',
-            'DATABASE_PASSWORD: ${CONTENT_DATABASE_PASSWORD:-${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}}',
             'ATTACHMENT_S3_REGION: ${ATTACHMENT_S3_REGION:-us-east-1}',
             'AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}',
             'AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}',
@@ -1076,7 +1078,7 @@ class ConfigurationTest(unittest.TestCase):
         self.assertRegex(world, r'ATTACHMENT_S3_ENDPOINT: \$\{ATTACHMENT_S3_ENDPOINT:-http://minio:9000\}')
 
     def test_world_waits_for_content_healthy_before_jpa_validate(self):
-        # world는 Flyway off·JPA validate라 Content 마이그레이션(healthy) 뒤에 기동한다.
+        # world DB는 분리됐지만 시더가 Content 샘플 예약을 보므로 content healthy 뒤에 기동한다.
         health = 'GET /api/v1/health HTTP/1.0'
         for path in (
             'infrastructure/docker-compose.yaml',

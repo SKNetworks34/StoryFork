@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate
 
 /**
  * 옛 설정집(worldlegacy 스키마). WorldStudio와 같이 빈 전용 스키마에서 이력을 시작해 baseline이 필요 없다.
- * 이력 표 world_legacy_schema_history. 같은 DB, 별도 EMF.
+ * 이력 표 world_legacy_schema_history. World 전용 DB 안에서 WorldStudio와 같은 DataSource·별도 EMF(#71).
  */
 @Configuration(proxyBeanMethods = false)
 @EnableJpaRepositories(

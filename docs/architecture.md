@@ -69,7 +69,7 @@ flowchart LR
 | Core → AI | `GET /internal/v1/health` | 없음 | 연결 1초·읽기 12초 |
 | Content → AI | `/internal/v1/proposals`, `/internal/v1/orchestrations`(`/stream`), `/internal/v1/preprocessing/jobs`, `/internal/v1/images/jobs` 등 | `X-Internal-Token`(`INTERNAL_TOKEN`) | 생성 읽기 75초, 집필 AI는 SSE |
 | Operations → AI | 회귀 평가·누설 판정·작업 접수 | `INTERNAL_TOKEN` | 읽기 30초 |
-| AI → Content MCP | Content `/mcp` | AI를 부른 사용자의 Bearer | 인가는 기존 Content Service가 판단(DEC-49) |
+| AI → Content MCP | Content `/mcp` | AI를 부른 사용자의 Bearer 또는 회원 API Key(`sfk_…`, DEC-69) | 인가는 기존 Content Service가 판단(DEC-49) |
 | Content → World | `/internal/v1/content-port/**` | `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN` | WorldStudio·공개·원고 구축 포트 |
 | World → Content | `/internal/v1/world-port/**` | `X-World-Service-Token`=`WORLD_SERVICE_TOKEN` | 연결·접근·이벤트 outbox·회차 원고 |
 | Operations → World | `/internal/v1/world-studios`, `/internal/v1/card-categories` | `X-Operations-Service-Token` | 세계관·카드 카테고리 운영 |
@@ -96,7 +96,7 @@ flowchart LR
 | `/assets/` | 정적 파일 | 없으면 404 |
 | 그 밖의 경로 | `index.html` | UI deep link만 SPA로 연결, `Cache-Control: no-cache` |
 
-- `/internal/**`, Content `/mcp`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다.
+- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이다(DEC-69).
 - API 404는 SPA HTML로 바꾸지 않습니다.
 - `proxy_read_timeout`은 90초입니다(브라우저 80초, AI 생성 75초보다 김).
 - 익명 인증 경로(login·signup·resend-verification·forgot-password·reset-password)는 `X-Forwarded-For` 마지막 값별로 분당 30회(burst 10)까지 받고 넘으면 429입니다(NV-14).
@@ -158,14 +158,14 @@ Spring Security OAuth2 Resource Server·CSRF·JWT 검증과 BCrypt를 쓰고, Hi
 
 ### Content
 
-패키지 `ai.storyfork.content`, 기본 주소 `127.0.0.1:8081`입니다. 콘텐츠·WorldStudio·첨부는 항상 켜져 있어 필수 설정이 없으면 기동이 실패합니다. 상세 API는 [Content README](../backend/content-service/README.md)입니다.
+패키지 `ai.storyfork.content`, 기본 주소 `127.0.0.1:8081`입니다. 콘텐츠·첨부는 항상 켜져 있어 필수 설정이 없으면 기동이 실패합니다. WorldStudio 정본은 World가 소유합니다. 상세 API는 [Content README](../backend/content-service/README.md)입니다.
 
 | 기능 | 책임 |
 |---|---|
 | `work` | 작품·정책 |
 | `episode` / `episode_version` | 회차 생성·조회·초안 수정 / 불변 버전·복원·부분 체크포인트 |
 | `publication` | 발행 사건과 공개 상태 |
-| `world` · `world.studio` | 옛 작품 설정집 / 독립 WorldStudio(카드 원문·버전·공개) |
+| `worldclient` | World HTTP 위임(옛 설정집·WorldStudio 공개/연결 오케스트레이션) |
 | `fork` | 분기 기준·원작 추적·독립 |
 | `proposal` · `context` | AI 접수·호출·승인·반영 이력 / 허용 문맥 구성 |
 | `writingai` · `mcp` | 집필 AI 진입점(`/api/v1/works/{id}/writing-ai/orchestrations`, `/chat/sessions…`) / AI용 MCP 창구 |
@@ -176,7 +176,7 @@ Spring Security OAuth2 Resource Server·CSRF·JWT 검증과 BCrypt를 쓰고, Hi
 
 | 트랜잭션 규칙 | 내용 |
 |---|---|
-| 영속성 단위 | Content: `contentTransactionManager`. World: `worldStudioTransactionManager`(같은 DB 인스턴스·worldstudio 스키마, Flyway `world_studio_schema_history`) |
+| 영속성 단위 | Content: `contentTransactionManager`(`storyfork_content`). World: `worldStudioTransactionManager`(`storyfork_world`·worldstudio 스키마, Flyway `world_studio_schema_history`) |
 | 잠금 | 작품·원작 행 잠금을 ID 순서로 획득하고 1차 캐시를 갱신한 뒤 revision 비교 |
 | 원자성 | 저장·복원·제안 반영은 각 유스케이스 트랜잭션에서 원자적으로 처리 |
 | AI 호출 | 짧은 준비 트랜잭션 → 트랜잭션 밖 AI 호출 → 결과 검증 트랜잭션. 외부 호출 동안 DB 트랜잭션을 잡지 않음 |
@@ -273,10 +273,11 @@ AI는 제안·사용량·실행 결과만 반환하고 Content가 제안 저장�
 | 저장소 | 소유 | 내용 |
 |---|---|---|
 | PostgreSQL `storyfork_core` | Core | 회원·가입 후보·refresh 세션·복구/이메일 변경 challenge·탈퇴·알림·크레딧 장부·푸시 기기. Flyway `db/migration/{auth,credit,notification}`, `flyway_schema_history` |
-| PostgreSQL `storyfork_content` | Content | 작품·회차·원고 버전·발행·Fork·댓글·제보·플롯 계획·자율 연재·카드 원문·버전. 업무 leaf는 `content_schema_history`, WorldStudio·설정 첨부·콘텐츠 이미지는 각자 history |
+| PostgreSQL `storyfork_content` | Content | 작품·회차·원고 버전·발행·Fork·댓글·제보·플롯 계획·자율 연재·전처리 작업. 업무 leaf는 `content_schema_history`, 설정 첨부·콘텐츠 이미지는 각자 history |
+| PostgreSQL `storyfork_world` | World | WorldStudio·옛 설정집(`worldstudio`·`worldlegacy`). Flyway `world_studio_schema_history`·`world_legacy_schema_history` |
 | PostgreSQL `storyfork_operation` | Operations | `operations` schema — 공지·이벤트·문의·신고·관리자 권한·활동 기록·작업 실행 기록 |
 | PostgreSQL `storyfork_ai` | AI | 오케스트레이션 체크포인트 |
-| Neo4j | Content | 회차별 관계(DEC-51) |
+| Neo4j | World | 회차별 관계(DEC-51) |
 | Elasticsearch | Content | 발행 원고 색인·Q&A(항상 켬, `MANUSCRIPT_INDEX_URL`). 작품·세계관·카드 검색 색인은 `SEARCH_INDEX_ENABLED`(기본 꺼짐)일 때 후보 ID만 |
 | MinIO / S3 | Content(이미지 생성은 `image-worker`도 기록) | 설정·카드 첨부, 작품·세계관 표지, 카드·회차 이미지 |
 | RabbitMQ | 공용 브로커 | Celery 큐 3개, 알림 사건 `storyfork.events` |
@@ -286,7 +287,7 @@ AI는 제안·사용량·실행 결과만 반환하고 Content가 제안 저장�
 - 각 서비스는 자기 테이블과 Flyway 이력만 소유하고 다른 서비스 DB를 직접 읽거나 고치지 않습니다. HTTP 호출의 원자성을 가정하지 않습니다.
 - Hibernate는 모든 서비스에서 스키마를 검증만 합니다.
 - 콘텐츠 변경은 기존 버전을 덮어쓰지 않습니다. 원문·버전·체크포인트·Fork는 PostgreSQL, 관계는 Neo4j 하나만 정본입니다. 물리 대응은 [콘텐츠 물리 대응](content-erd-migration.md)입니다.
-- local/dev는 PostgreSQL 한 인스턴스에 위 DB를 나누고, prod는 서비스별 외부 인스턴스를 씁니다. 시연 서버는 기존 RDS `storyfork`를 `CORE_DATABASE_URL`·`CONTENT_DATABASE_URL`·`OPERATIONS_DATABASE_URL`에 함께 써서 서비스별 DB 분리를 적용하지 않습니다([실행 설정](../infrastructure/README.md#시작과-설정)).
+- local/dev는 PostgreSQL 한 인스턴스에 위 DB를 나누고, prod는 서비스별 외부 인스턴스(`WORLD_DATABASE_URL` 포함)를 씁니다. 시연도 World는 별도 URL을 둡니다([실행 설정](../infrastructure/README.md#시작과-설정), [DEC-71](design/decisions.md)).
 
 ## 보안 경계
 

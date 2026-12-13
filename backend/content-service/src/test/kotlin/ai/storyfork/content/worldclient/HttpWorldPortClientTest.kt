@@ -151,6 +151,22 @@ class HttpWorldPortClientTest {
         server.verify()
     }
 
+    @Test fun `prepSnapshot reads done failedEpisodes and failureCode`() {
+        val owner = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+        val json = """{"versions":[{"number":1,"versionId":"v1"},{"number":2}],"status":"failed","expiredLease":false,"done":1,"failedEpisodes":[2],"failureCode":"MODEL_TIMEOUT"}"""
+        server.expect(requestTo("http://world.test/internal/v1/content-port/manuscript-build/job/prep-snapshot?work=work&owner=$owner"))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess(json, MediaType.APPLICATION_JSON))
+        val snap = builds.prepSnapshot("job", "work", owner.toString())!!
+        assertEquals("failed", snap.status)
+        assertEquals(1, snap.done)
+        assertEquals(listOf(2), snap.failedEpisodes)
+        assertEquals("MODEL_TIMEOUT", snap.failureCode)
+        assertEquals(listOf(ai.storyfork.content.world.service.ManuscriptBuildVersion(1, "v1"),
+            ai.storyfork.content.world.service.ManuscriptBuildVersion(2, null)), snap.versions)
+        server.verify()
+    }
+
     @Test fun `ResourceAccessException is 502`() {
         assertEquals(502, assertThrows(ContentFailure::class.java) {
             worldPortFailure(ResourceAccessException("timeout", SocketTimeoutException()))

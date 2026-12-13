@@ -3,6 +3,7 @@ package ai.storyfork.world.service
 import ai.storyfork.world.studio.entity.ManuscriptBuildJob
 import ai.storyfork.world.studio.repository.ManuscriptBuildJobRepository
 import ai.storyfork.world.studio.repository.ManuscriptBuildLoadStepRepository
+import ai.storyfork.world.studio.repository.ManuscriptBuildResultRepository
 import ai.storyfork.world.studio.repository.SettingCardRepository
 import ai.storyfork.world.studio.repository.StudioWorldRepository
 import ai.storyfork.world.studio.repository.WorldRelationshipStateRepository
@@ -20,6 +21,7 @@ class ManuscriptBuildPrepService(
     private val worlds: StudioWorldRepository,
     private val cards: SettingCardRepository,
     private val states: WorldRelationshipStateRepository,
+    private val results: ManuscriptBuildResultRepository,
 ) {
     data class VersionRef(val number: Int, val versionId: String?)
     data class WorldPrep(
@@ -27,7 +29,14 @@ class ManuscriptBuildPrepService(
         val reflectedVersions: List<VersionRef>,
         val failedUpdateVersions: List<VersionRef>,
     )
-    data class PrepSnapshot(val versions: List<VersionRef>, val status: String, val expiredLease: Boolean)
+    data class PrepSnapshot(
+        val versions: List<VersionRef>,
+        val status: String,
+        val expiredLease: Boolean,
+        val done: Int,
+        val failedEpisodes: List<Int>,
+        val failureCode: String?,
+    )
     data class PrepJobPage(val ids: List<String>, val total: Long)
     data class FailedJob(
         val id: String,
@@ -50,7 +59,10 @@ class ManuscriptBuildPrepService(
     fun snapshot(id: String, work: String, owner: String): PrepSnapshot? {
         val job = jobs.snapshot(UUID.fromString(id), work, UUID.fromString(owner)) ?: return null
         val expired = job.status == "running" && job.deadline != null && !job.deadline!!.isAfter(Instant.now())
-        return PrepSnapshot(manifestVersions(job), job.status, expired)
+        val versions = manifestVersions(job)
+        val extracted = results.findAllByJobIdOrderByEpisode(job.id).filter { it.kind == "extraction" }.map { it.episode }.toSet()
+        val missing = if (job.status == "failed") versions.map { it.number }.filter { it !in extracted }.sorted() else emptyList()
+        return PrepSnapshot(versions, job.status, expired, extracted.size, missing, job.failureCode)
     }
 
     /** failed·만료 running만 queued로 돌린다. 이미 queued면 멱등 성공(Content 재시도 수렴). */

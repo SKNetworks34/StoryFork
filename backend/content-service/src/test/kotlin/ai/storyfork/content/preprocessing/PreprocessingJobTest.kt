@@ -75,4 +75,22 @@ class PreprocessingJobTest {
         job.fail("고정 사유", t1)
         assertEquals(listOf<Any?>(FAILED, "고정 사유", t1), listOf(job.status, job.failedReason, job.finishedAt))
     }
+
+    @Test fun `world snapshot refreshes only an open job and maps unknown to loading`() {
+        val job = job(RUNNING).apply { startedAt = t0 }
+        job.applyWorldSnapshot("unknown", 2, emptyList(), null, t1)
+        assertEquals(listOf<Any?>(LOADING, 2, t0, null, null), listOf(job.status, job.done, job.startedAt, job.finishedAt, job.failedReason))
+        val finished = job(COMPLETED)
+        finished.applyWorldSnapshot("running", 1, emptyList(), null, t1)
+        assertEquals(listOf<Any?>(COMPLETED, 0), listOf(finished.status, finished.done))
+    }
+
+    @Test fun `world snapshot sets observed times and failed episode list`() {
+        val job = job(QUEUED)
+        job.applyWorldSnapshot("failed", 1, listOf(3, 2), "MODEL_TIMEOUT", t1)
+        assertEquals(listOf<Any?>(FAILED, 1, listOf(2, 3), "MODEL_TIMEOUT", t1, t1),
+            listOf(job.status, job.done, job.failedEpisodes, job.failedReason, job.startedAt, job.finishedAt))
+        job.applyWorldSnapshot("running", 2, emptyList(), null, t1.plusSeconds(1))
+        assertEquals(FAILED, job.status)
+    }
 }

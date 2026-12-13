@@ -22,6 +22,7 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.worldclient.ManuscriptBuildClient
 import ai.storyfork.content.worldclient.PrepJobPage
+import ai.storyfork.content.worldclient.PrepSnapshot
 import ai.storyfork.content.worldclient.WorldPrepStatus
 import ai.storyfork.content.preprocessing.ManuscriptBuildFinished
 import ai.storyfork.content.world.service.ManuscriptBuildInput
@@ -96,6 +97,7 @@ class PreprocessingServiceTest {
         `when`(build.requeueSnapshot("job")).thenReturn(true)
         `when`(build.frozenVersions(anyString() ?: "", anyString() ?: "", anyString() ?: "")).thenReturn(emptyList())
         `when`(build.hasExpiredLease(anyString() ?: "", anyString() ?: "", anyString() ?: "")).thenReturn(false)
+        `when`(build.prepSnapshot(anyString() ?: "", anyString() ?: "", anyString() ?: "")).thenReturn(null)
         `when`(build.requestKeyExists(anyString() ?: "", anyString() ?: "")).thenReturn(false)
         doReturn(false).`when`(build).requiresLoadReview(nullable(UUID::class.java), anyList() ?: emptyList())
         doReturn(WorldPrepStatus(false, buildVersions(1, 2, 5), emptySet())).`when`(build).worldPrep(anyString() ?: "", eq(world) ?: world)
@@ -206,6 +208,30 @@ class PreprocessingServiceTest {
         verify(jobs, times(1)).findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")
     }
 
+    @Test fun `latest pull-refreshes an open job from prep-snapshot before answering`() {
+        val running = job(RUNNING, "j2").apply { done = 0; startedAt = t0; worldId = world }
+        lockJob(running)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(running)
+        `when`(build.prepSnapshot("j2", "work", work.ownerId)).thenReturn(
+            PrepSnapshot(listOf(ManuscriptBuildVersion(1, "v1")), "completed", false, 1, emptyList(), null),
+        )
+
+        val response = service.latest("work", work.ownerId)
+
+        assertEquals(listOf<Any?>(COMPLETED, 1, t0.toString(), true), listOf(response.status, response.done, response.startedAt, response.finishedAt != null))
+        verify(build).prepSnapshot("j2", "work", work.ownerId)
+    }
+
+    @Test fun `latest keeps stored values when prep-snapshot cannot be read`() {
+        val running = job(RUNNING, "j2").apply { done = 2; startedAt = t0 }
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(running)
+        `when`(build.prepSnapshot("j2", "work", work.ownerId)).thenThrow(ContentFailure(503, "world down"))
+
+        assertEquals(PreprocessingJobResponse("j2", "work", RUNNING, 2, 3, emptyList(), null, t0.toString(), null),
+            service.latest("work", work.ownerId))
+        verify(jobs, never()).saveAndFlush(anyJob())
+    }
+
     @Test fun `latest without any job is 404 with its own code`() {
         val failure = rejected { service.latest("work", "00000000-0000-0000-0000-000000000001") }
         assertEquals(404, failure.status)
@@ -264,6 +290,22 @@ class PreprocessingServiceTest {
         `when`(jobs.findAllById(listOf(loading.id))).thenReturn(listOf(loading))
 
         assertEquals(listOf(LOADING), service.list("loading", null, null).items.map { it.status })
+    }
+
+    @Test fun `list pull-refreshes only open rows one snapshot at a time`() {
+        val open = job(RUNNING, "open").apply { done = 0 }
+        val closed = failedJob()
+        lockJob(open)
+        `when`(build.prepJobIds(isNull(), eq(0), eq(20))).thenReturn(PrepJobPage(listOf(open.id, closed.id), 2))
+        `when`(jobs.findAllById(listOf(open.id, closed.id))).thenReturn(listOf(open, closed))
+        `when`(build.prepSnapshot("open", "work", work.ownerId)).thenReturn(
+            PrepSnapshot(emptyList(), "running", false, 2, emptyList(), null),
+        )
+
+        val items = service.list(null, null, null).items
+        assertEquals(listOf(2, 1), items.map { it.done })
+        verify(build, times(1)).prepSnapshot("open", "work", work.ownerId)
+        assertEquals(1, mockingDetails(build).invocations.count { it.method.name == "prepSnapshot" })
     }
 
     @Test fun `list rejects an unknown status and bad paging with 422`() {
@@ -619,8 +661,33 @@ class PreprocessingServiceTest {
         assertNull(queued.creditKey)
     }
 
+    @Test fun `start uses refreshed loading status when world is unknown and content still shows running`() {
+        // lock이 다른 인스턴스를 주면 also는 갱신된 loading을 버리고 ownerView로 빠진다. let이면 handOff(#71).
+        val id = UUID.randomUUID().toString()
+        val stale = job(RUNNING, id).apply { worldId = world; done = 0 }
+        val locked = job(RUNNING, id).apply { worldId = world; done = 0 }
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(stale)
+        `when`(jobs.lock(id)).thenReturn(locked)
+        `when`(jobs.findById(id)).thenReturn(Optional.of(locked))
+        `when`(build.prepSnapshot(id, "work", ownerId)).thenReturn(
+            PrepSnapshot(listOf(ManuscriptBuildVersion(1, "v1")), "unknown", false, 1, emptyList(), null),
+        )
+        `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
+        `when`(build.matches(eq(id) ?: "", eq(UUID.fromString(ownerId)) ?: UUID.randomUUID(), any(ManuscriptBuildRequest::class.java) ?: ManuscriptBuildRequest(world, "k", true)))
+            .thenReturn(true)
+        `when`(build.status(UUID.fromString(id), UUID.fromString(ownerId)))
+            .thenReturn(ManuscriptBuildResponse(UUID.fromString(id), world, "unknown", 1, 3, null, null, emptyList(), 0, "member-key"))
+
+        val response = service.start("work", ownerId, ManuscriptBuildRequest(world, "member-key", true))
+
+        assertEquals(LOADING, locked.status)
+        assertEquals(RUNNING, stale.status)
+        assertEquals(1, aiRequests().size)
+        assertEquals(LOADING, response.status)
+    }
+
     @Test fun `retry renews credit key from a fresh lock so world status is not overwritten`() {
-        // 트랜잭션 밖 엔티티를 saveAndFlush하면 World 트리거가 바꾼 status·done을 덮는다. 새 키는 lock 후 creditKey만 저장(#52).
+        // 트랜잭션 밖 엔티티를 saveAndFlush하면 pull-refresh가 쓴 status·done을 덮는다. 새 키는 lock 후 creditKey만 저장(#52).
         val id = UUID.randomUUID().toString()
         `when`(build.frozenVersions(id, "work", ownerId)).thenReturn(listOf(1, 2, 5).map { ManuscriptBuildVersion(it, "v$it") })
         `when`(build.requeueSnapshot(id)).thenReturn(true)
@@ -891,6 +958,43 @@ class PreprocessingServiceTest {
         ready(openOnWorld = true)
         service.continueUpdate(finished)
         assertEquals(1, aiRequests().size)
+    }
+
+    @Test fun `continue-update pull-refreshes a stale open Content update so a successor can be accepted`() {
+        ready()
+        val stale = updateJob(RUNNING, listOf(6))
+        lockJob(stale)
+        `when`(jobs.findByWorkIdAndStatus("work", RUNNING)).thenReturn(listOf(stale))
+        `when`(build.prepSnapshot(stale.id, "work", ownerId)).thenReturn(
+            PrepSnapshot(listOf(ManuscriptBuildVersion(6, "v6")), "completed", false, 1, emptyList(), null),
+        )
+        `when`(jobs.saveAndFlush(anyJob())).thenAnswer { call ->
+            val row = call.arguments[0] as PreprocessingJobEntity
+            if (row !== stale && row.kind == "update" && row.status == QUEUED && stale.status == RUNNING)
+                throw DataIntegrityViolationException("open update unique")
+            savedStates += row.status to row.failedReason
+            row
+        }
+        val finished = ManuscriptBuildFinished(UUID.randomUUID(), 2, "work", world, UUID.fromString(ownerId))
+
+        service.continueUpdate(finished)
+
+        assertEquals(COMPLETED, stale.status)
+        assertEquals(listOf(listOf(6)), aiRequests().map { it.episodes })
+        verify(build).prepSnapshot(stale.id, "work", ownerId)
+    }
+
+    @Test fun `completedInitialBuild pull-refreshes a stale open initial before answering`() {
+        val initial = job(RUNNING, "init").apply { worldId = world }
+        lockJob(initial)
+        `when`(jobs.findFirstByWorkIdAndKindOrderByCreatedAtDesc("work", "initial")).thenReturn(initial)
+        `when`(build.prepSnapshot("init", "work", ownerId)).thenReturn(
+            PrepSnapshot(listOf(ManuscriptBuildVersion(1, "v1")), "completed", false, 1, emptyList(), null),
+        )
+
+        assertTrue(service.completedInitialBuild("work", world))
+        assertEquals(COMPLETED, initial.status)
+        verify(build).prepSnapshot("init", "work", ownerId)
     }
 
     @Test fun `automatic intake skips failed manifests both on job completion and on a new first publish`() {
