@@ -5,6 +5,23 @@ import java.math.BigDecimal
 import org.slf4j.LoggerFactory
 
 /**
+ * 상한 [limit]을 예약한다. 잔액 부족이 아닌 예약 실패면 같은 키로 해제를 한 번 시도한다.
+ * SSE처럼 [charge] 밖에서도 같은 예약 규칙을 쓸 때 호출한다.
+ */
+internal fun reserveCredit(
+    credits: CoreCreditService,
+    member: String,
+    key: String,
+    limit: BigDecimal,
+): String =
+    try {
+        credits.reserve(member, key, limit)
+    } catch (error: Exception) {
+        if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, member, key)
+        throw error
+    }
+
+/**
  * 회원 시작 AI 호출의 예약 → 작업 → 정산(실패·취소면 해제)이다. [SerialRunner.paid]와 같다.
  * [work]는 예약 id를 받아 AI를 부르고 확정 금액(크레딧)을 돌려준다.
  */
@@ -17,12 +34,7 @@ internal fun <T> charge(
 ): T {
     var held = false
     try {
-        val reservation = try {
-            credits.reserve(member, key, limit)
-        } catch (error: Exception) {
-            if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, member, key)
-            throw error
-        }
+        val reservation = reserveCredit(credits, member, key, limit)
         held = true
         val (result, actual) = work(reservation)
         held = false

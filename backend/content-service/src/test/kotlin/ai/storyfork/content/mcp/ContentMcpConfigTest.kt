@@ -12,11 +12,29 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.SmartInitializingSingleton
 
 /** beanName `toolSpecs` 후처리기가 api-key의 금지 도구를 오류 결과로 바꾼다. */
 class ContentMcpConfigTest {
+    @Test
+    fun `API_KEY_FORBIDDEN_TOOLS is a subset of registered McpTool names`() {
+        val registered = listOf(
+            WorkMcpTools::class.java,
+            EpisodeMcpTools::class.java,
+            StoryPlanMcpTools::class.java,
+            WorldMcpTools::class.java,
+            WorldStudioMcpTools::class.java,
+        ).flatMap { type ->
+            type.declaredMethods.mapNotNull { method ->
+                method.getAnnotation(McpTool::class.java)?.name?.takeIf { it.isNotBlank() }
+            }
+        }.toSet()
+        val missing = API_KEY_FORBIDDEN_TOOLS - registered
+        assertTrue(missing.isEmpty()) { "API_KEY_FORBIDDEN_TOOLS not registered: $missing" }
+    }
+
     @Test
     fun `toolSpecs post processor returns error result for api-key work_delete`() {
         @Suppress("UNCHECKED_CAST")
