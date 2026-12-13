@@ -8,7 +8,6 @@ import ai.storyfork.content.episode.repository.EpisodeRepository
 import ai.storyfork.content.episode.service.dto.EpisodeWorldBasisRequest
 import ai.storyfork.content.episode.service.dto.EpisodeWorldBasisResponse
 import ai.storyfork.content.work.service.WorkAccessService
-import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Qualifier
@@ -51,7 +50,10 @@ class EpisodeWorldBasisService(
 
     private fun ownedRevision(worldId: UUID, owner: UUID, versionId: UUID) =
         try { worlds.revisionSummary(worldId, owner, versionId) }
-        catch (_: WorldNotFound) { throw ContentFailure(404, "소유한 세계관의 확정 버전을 찾을 수 없어요.") }
+        catch (error: ContentFailure) {
+            if (error.status == 404) throw ContentFailure(404, "소유한 세계관의 확정 버전을 찾을 수 없어요.")
+            throw error
+        }
 
     private fun ownedEpisode(workId: String, owner: UUID, number: Int): EpisodeEntity {
         access.own(workId, owner.toString())

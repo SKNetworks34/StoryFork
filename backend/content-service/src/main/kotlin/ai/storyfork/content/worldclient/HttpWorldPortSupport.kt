@@ -2,10 +2,11 @@ package ai.storyfork.content.worldclient
 
 import ai.storyfork.content._common.exception.ContentFailure
 import org.springframework.web.client.ResourceAccessException
+import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.json.JsonMapper
 
-/** World 연결 실패·타임아웃은 502. */
+/** World 연결 실패·타임아웃·디코딩 실패·빈 body는 502. */
 internal fun worldPortFailure(error: ResourceAccessException): Nothing =
     throw ContentFailure(502, "World 연동에 실패했습니다.")
 
@@ -35,6 +36,10 @@ internal fun <T> callWorld(block: () -> T): T = try {
     worldPortFailure(e)
 } catch (e: RestClientResponseException) {
     mapWorldStatus(e.statusCode.value(), e.responseBodyAsString)
+} catch (_: RestClientException) {
+    throw ContentFailure(502, "World 연동에 실패했습니다.")
+} catch (_: NullPointerException) {
+    throw ContentFailure(502, "World 연동에 실패했습니다.")
 }
 
 private data class WorldErrorBody(val detail: String? = null, val code: String? = null)

@@ -8,18 +8,6 @@ internal data class RepublishedMemoryReview(val versionId: String, val text: Str
 private fun CardPayload.buildMetadata() =
     (semanticMetadata["manuscriptBuild"] as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }.orEmpty()
 
-internal fun CardPayload.memoryReviews(): Map<Int, RepublishedMemoryReview> {
-    val values = buildMetadata()["memoryReviews"] as? Map<*, *> ?: return emptyMap()
-    return values.mapNotNull { (key, value) ->
-        val episode = (key as? String)?.toIntOrNull()?.takeIf { it > 0 && it.toString() == key } ?: return@mapNotNull null
-        val row = value as? Map<*, *> ?: return@mapNotNull null
-        val version = (row["versionId"] as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        val settled = row["settled"] == true
-        val text = (row["text"] as? String)?.takeIf { it.isNotBlank() && it.length <= 3000 }
-        if (settled || text != null) episode to RepublishedMemoryReview(version, text.orEmpty(), settled) else null
-    }.toMap()
-}
-
 internal fun CardPayload.withMemoryReviews(reviews: Map<Int, RepublishedMemoryReview> = emptyMap()): CardPayload {
     val metadata = buildMetadata()
     if (reviews.isEmpty() && "memoryReviews" !in metadata) return this

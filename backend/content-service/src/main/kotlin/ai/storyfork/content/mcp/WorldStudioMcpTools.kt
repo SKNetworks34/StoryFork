@@ -3,10 +3,6 @@ package ai.storyfork.content.mcp
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
-import ai.storyfork.content.world.domain.WorldConflict
-import ai.storyfork.content.world.domain.WorldMetadataInvalid
-import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.episodeFromText
 import ai.storyfork.content.world.service.dto.*
 import ai.storyfork.content.worldclient.PublicWorldClient
@@ -274,7 +270,7 @@ private val studioErrors = WorldStudioExceptionHandler()
 private fun ResponseEntity<WorldStudioErrorResponse>.toToolFailure() = McpToolFailure(statusCode.value(), body!!.code, body!!.detail)
 
 /**
- * World content-port HTTP 오류([ContentFailure])와 로컬 도메인 예외를 도구 오류로 옮긴다.
+ * World content-port HTTP 오류([ContentFailure])와 로컬 입력·DB 예외를 도구 오류로 옮긴다.
  * WorldStudioExceptionHandler 매핑을 재사용해 공개 API와 어긋나지 않게 한다.
  */
 private fun <T> studioTool(call: () -> T): T = mcpTool {
@@ -282,14 +278,6 @@ private fun <T> studioTool(call: () -> T): T = mcpTool {
         call()
     } catch (e: ContentFailure) {
         throw McpToolFailure(e.status, e.code, e.message ?: "요청을 처리하지 못했어요.")
-    } catch (e: WorldStudioFailure) {
-        throw studioErrors.failure(e).toToolFailure()
-    } catch (e: WorldNotFound) {
-        throw studioErrors.missing().toToolFailure()
-    } catch (e: WorldConflict) {
-        throw studioErrors.conflict().toToolFailure()
-    } catch (e: WorldMetadataInvalid) {
-        throw studioErrors.metadataInvalid(e).toToolFailure()
     } catch (e: IllegalArgumentException) {
         throw studioErrors.invalid().toToolFailure()
     } catch (e: org.springframework.dao.DataAccessException) {
@@ -302,7 +290,7 @@ private fun <T> studioTool(call: () -> T): T = mcpTool {
 /** 분석 도구는 studioTool과 같고, World가 503 ANALYSIS_STORAGE_UNCONFIRMED로 답한 경우를 ContentFailure로 받는다. */
 private fun <T> analysisTool(call: () -> T): T = studioTool(call)
 
-// world_studio_edit_draft의 request 설명이다. 도구 설명은 동작·함정을, 이 필드 사전은 입력 칸의 규칙을 싣는다. semanticMetadata 허용 키는 world/domain/SemanticMetadata.kt와 같다(WorldStudioMcpToolsTest가 어긋남을 막는다).
+// world_studio_edit_draft의 request 설명이다. 도구 설명은 동작·함정을, 이 필드 사전은 입력 칸의 규칙을 싣는다. semanticMetadata 허용 키는 아래 문장과 WorldStudioMcpToolsTest가 같이 고정한다.
 private const val EDIT_DRAFT_INPUT =
     "초안 입력: expectedDraftRevision(world_studio_read 또는 직전 저장 응답의 draftRevision)·name(1~100자)·description(20,000자 이하)·" +
         "key(필수, 1~200바이트, 요청마다 새 값(UUID 권장). 결과를 못 받았을 때만 같은 key·같은 입력으로 다시 보내며 같은 key·같은 expectedDraftRevision에 다른 입력은 409)·" +

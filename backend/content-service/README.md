@@ -720,7 +720,7 @@ sequenceDiagram
 - 카드는 새 id로 옮기고 `semanticMetadata`는 `revealFromEpisode`(유효 공개 회차)와 `importedFrom`(원작 세계관 id·이름·작가 닉네임·확정 버전 번호·원래 카드 id)만 둡니다. 본문의 `card:<id>` 링크는 새 id로 다시 잇습니다.
 - 관계는 새 id·새 끝점으로 유형·이름·방향·극성만 옮기고 원작에서 보이기 시작한 회차(`relationshipEpisodes`)를 씁니다. 인물 문서·관계 본문·이미지는 복사하지 않습니다.
 - 원작에 세계관이 없는 옛 설정집 방식 Fork(추종 중·자기 세계관 없음)는 `WorldService.followingSettings`(원작 작가가 공개한 설정과 독자가 기준 회차에 보는 wiki 상세)를 `legacyWorldCopy`로 카드에 복사합니다(매핑표는 계약). 복사할 설정이 없으면 409이고, 원작에 세계관이 있으면 그 이어받기가 우선합니다.
-- 생성 중 WorldStudio 실패(`WorldStudioFailure` 409/503·`WorldConflict` 409·`WorldNotFound` 404·입력 오류 422·DB 503)는 `WorldStudioExceptionHandler`와 같은 상태·code·detail의 `ContentFailure`로 옮겨 `{ detail, code }`로 돌려줍니다. `WorkWorldController`는 그 처리기 대상이 아니라 연결·위키·이어받기 응답은 그대로입니다.
+- 생성 중 World HTTP 실패는 이미 `ContentFailure`로 오고 그대로 나갑니다. 로컬 `IllegalArgumentException`(422)·DB(`DataAccessException`/`TransactionException`, 503)만 `WorldStudioExceptionHandler`와 같은 상태·code·detail의 `ContentFailure`로 옮겨 `{ detail, code }`로 돌려줍니다. `WorkWorldController`는 그 처리기 대상이 아니라 연결·위키·이어받기 응답은 그대로입니다.
 
 ### AI 호출의 회원·Fork 정보 (DEC-55)
 
