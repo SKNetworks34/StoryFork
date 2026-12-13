@@ -135,7 +135,8 @@ flowchart LR
 |---|---|
 | Frontend (`frontend/`) | 독자·작가·관리자 화면. `View → ViewModel → UseCase → Repository → HTTP API`, 공개 `/api`만 호출 |
 | Core (`core-service`) | 회원·인증·세션·크레딧·회원 알림·Android 푸시, 서비스 간 인증 확인 |
-| Content (`content-service`) | 작품·세계관(WorldStudio)·회차·원고·버전·Fork·발행·독서·검색·피드백·첨부, 콘텐츠 인가, 자율 연재 일정, Content MCP 창구(DEC-49) |
+| Content (`content-service`) | 작품·회차·원고·버전·Fork·발행·독서·검색·피드백·첨부, `work.world_studio_id` 연결·세계관 공개 경로 프록시, 콘텐츠 인가, 자율 연재 일정, Content MCP 창구(DEC-49) |
+| World (`world-service`) | WorldStudio·옛 설정집 정본(카드·관계·Neo4j·표지·검토·시더). Content는 HTTP로만 호출 |
 | Operations (`operations-service`) | 공지·이벤트·문의·신고·소명·관리자·감사·작업 감시·LLMOps 화면 API. 실제 조치는 소유 서비스에 요청 |
 | AI (`ai-service`) | 허용 문맥에서 생성·검수·시뮬레이션·전처리·평가 결과만 반환. 정본 수정·권한·발행·정산은 판단하지 않음 |
 
@@ -159,7 +160,8 @@ TLS·운영 수용 검증은 범위 밖입니다. [개발·실행·검증 안내
 | 서비스 | 사용 저장소·관리 범위 |
 |---|---|
 | [Core](backend/core-service/README.md) | PostgreSQL — 회원·세션·인증 challenge·탈퇴·알림·크레딧 장부·푸시 기기 |
-| [Content](backend/content-service/README.md) | PostgreSQL — 작품·회차·원고 버전·발행·Fork·댓글·제보·플롯 계획·자율 연재·댓글 분석 결과, 세계관 카드 원문·버전<br>Neo4j — 회차별 인물 관계<br>MinIO·S3 — 첨부·표지·회차 이미지 파일<br>Elasticsearch — 발행 원고 색인 |
+| [Content](backend/content-service/README.md) | PostgreSQL — 작품·회차·원고 버전·발행·Fork·댓글·제보·플롯 계획·자율 연재·댓글 분석 결과, `work.world_studio_id` 연결<br>MinIO·S3 — 첨부·작품/회차 표지·이미지 파일<br>Elasticsearch — 발행 원고 색인 |
+| [World](backend/world-service/AGENTS.md) | PostgreSQL `worldstudio`·`worldlegacy` — 세계관 카드 원문·버전·옛 설정집<br>Neo4j — 회차별 인물 관계<br>MinIO·S3 — 세계관 표지·카드 이미지 |
 | [Operations](backend/operations-service/README.md) | PostgreSQL `operations` schema — 공지·이벤트·문의·신고·관리자 권한·활동 기록·작업 실행 기록 |
 | [AI](backend/ai-service/README.md) | PostgreSQL `storyfork_ai` — 오케스트레이션 체크포인트<br>Langfuse — 추적·프롬프트 버전·평가 세트·평가 Run |
 
@@ -334,7 +336,7 @@ docker compose down           # DB volume은 보존
 | 집필 AI·평가 | [집필 AI 설계](docs/writing-ai-architecture/02-ai-architecture.md) · [인물 시뮬레이션 계약](docs/design/character-simulation-contract.md) · [NovelBrain 요약](docs/evaluation/novelbrain-overview.md) · [검색 평가](docs/evaluation/retrieval.md) |
 | 유스케이스·화면 | [유스케이스](docs/usecase.md) · [유스케이스 명세](docs/usecase-spec/README.md) · [보조 다이어그램](docs/diagrams/README.md) |
 | 실행·검증 | [개발·실행·검증 안내](docs/development.md) · [인프라 안내](infrastructure/README.md) |
-| 서비스별 | [Frontend](frontend/README.md) · [Core](backend/core-service/README.md) · [Content](backend/content-service/README.md) · [운영](backend/operations-service/README.md) · [AI](backend/ai-service/README.md) · [모바일](mobile/README.md) |
+| 서비스별 | [Frontend](frontend/README.md) · [Core](backend/core-service/README.md) · [Content](backend/content-service/README.md) · [World](backend/world-service/AGENTS.md) · [운영](backend/operations-service/README.md) · [AI](backend/ai-service/README.md) · [모바일](mobile/README.md) |
 | 구현 규칙 | [공통 구현 지침](AGENTS.md) |
 
 각 평가·검증 문서는 작성 날짜와 대상 데이터·모델을 함께 확인하세요. 시연 데이터 지표나 과거 모델의 평가 결과를 현재 실서비스 품질로 해석하지 않습니다.
