@@ -2,8 +2,10 @@ package ai.storyfork.content.mcp
 
 import ai.storyfork.content.auth.service.CoreMcpRateLimitService
 import io.modelcontextprotocol.common.McpTransportContext
+import io.modelcontextprotocol.spec.McpSchema
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -64,6 +66,22 @@ class ContentMcpApiKeyGuardTest {
         assertTrue("story_plan_delete" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("work_update_policy" in API_KEY_FORBIDDEN_TOOLS)
         assertTrue("world_studio_save_revision" in API_KEY_FORBIDDEN_TOOLS)
+        assertTrue("work_setting_commit" in API_KEY_FORBIDDEN_TOOLS)
+        assertTrue("work_setting_revert" in API_KEY_FORBIDDEN_TOOLS)
+        assertTrue("work_notice_create" in API_KEY_FORBIDDEN_TOOLS)
+        assertTrue("work_notice_update" in API_KEY_FORBIDDEN_TOOLS)
+        assertFalse("world_studio_edit_draft" in API_KEY_FORBIDDEN_TOOLS)
+        assertFalse("work_update" in API_KEY_FORBIDDEN_TOOLS)
+    }
+
+    @Test
+    fun `api key tools list hides forbidden tools and bearer keeps them`() {
+        val notice = McpSchema.Tool.builder().name("work_notice_create").description("d").inputSchema(emptyMap()).build()
+        val draft = McpSchema.Tool.builder().name("world_studio_edit_draft").description("d").inputSchema(emptyMap()).build()
+        assertFalse(apiKeyToolListVisible(ctx(apiKey = true), notice))
+        assertTrue(apiKeyToolListVisible(ctx(apiKey = true), draft))
+        assertTrue(apiKeyToolListVisible(ctx(apiKey = false), notice))
+        assertTrue(apiKeyToolListVisible(McpTransportContext.EMPTY, notice))
     }
 
     @Test

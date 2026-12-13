@@ -17,13 +17,16 @@ data class McpCaller(val memberId: String, val operator: Boolean, val apiKey: Bo
 private const val CALLER_KEY = "storyfork.mcp.caller"
 
 /**
- * API Key로 호출하면 거절하는 도구(삭제·발행·공개 전환·연결 해제).
- * `*McpTools.kt`는 건드리지 않고 [guardApiKeyToolCall]에서만 거른다.
+ * API Key로 호출하면 거절하는 도구(삭제·발행·공개 전환·연결 해제·독자 즉시 공개 쓰기·되돌릴 수 없는 쓰기).
+ * `*McpTools.kt`는 건드리지 않고 [guardApiKeyToolCall]·[apiKeyToolListVisible]에서만 거른다.
+ * `world_studio_edit_draft` 등 세계관 초안 편집은 열어 둔다.
  */
 val API_KEY_FORBIDDEN_TOOLS: Set<String> = setOf(
     "work_delete",
     "work_stop_fork_publication",
     "work_link_world_studio",
+    "work_notice_create",
+    "work_notice_update",
     "work_notice_delete",
     "work_fork_world_change",
     "work_update_policy",
@@ -38,6 +41,8 @@ val API_KEY_FORBIDDEN_TOOLS: Set<String> = setOf(
     "episode_schedule_cancel",
     "world_studio_update_publication",
     "world_studio_save_revision",
+    "work_setting_commit",
+    "work_setting_revert",
 )
 
 /**
@@ -60,6 +65,16 @@ fun McpTransportContext.callerOrNull(): McpCaller? = get(CALLER_KEY) as? McpCall
 /** 사용자 도구의 호출자다. 인증이 없으면 401 도구 오류를 던진다. */
 fun McpTransportContext.requireCaller(): McpCaller =
     callerOrNull() ?: throw McpToolFailure(401, "AUTHENTICATION_REQUIRED", "인증이 필요해요. 사용자 Bearer 토큰과 함께 호출해 주세요.")
+
+/**
+ * API Key 호출자의 `tools/list`에서 금지 도구를 숨긴다. 세션 Bearer·익명은 전부 보인다.
+ * 숨겨도 [guardApiKeyToolCall]이 직접 호출은 403으로 막는다.
+ */
+fun apiKeyToolListVisible(context: McpTransportContext, tool: McpSchema.Tool): Boolean {
+    val caller = context.callerOrNull() ?: return true
+    if (!caller.apiKey) return true
+    return tool.name() !in API_KEY_FORBIDDEN_TOOLS
+}
 
 /**
  * API Key 호출이면 금지 도구·속도 한도를 먼저 검사한다. 세션 Bearer면 아무 것도 하지 않는다.
