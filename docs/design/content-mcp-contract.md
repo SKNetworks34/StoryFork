@@ -42,7 +42,7 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | 사용자 도구 | 세션 `Authorization: Bearer <JWT>`(집필 AI 내부) 또는 API Key `Bearer sfk_…`. `ContentAuthenticationFilter`→Core verify의 회원 UUID·`credential`을 owner로 쓴다. 토큰이 없으면 도구 오류(인증 필요)다 |
 | API Key | MCP(`/mcp`)만. Content·World·Operations의 `/api/v1/**`는 `credential: "api-key"`면 401. 운영자 권한 없음 |
 | 속도 제한 | API Key 호출만. Core `POST /internal/v1/mcp-rate-limit/acquire {memberId}` → 200 `{allowed:true}` 또는 429 `MCP_RATE_LIMITED`+`Retry-After`. Free 10/분·300/일, Pro 30/3,000, Max 60/10,000(DEC-68 `PlanCatalog`). 일 한도 KST 자정. 세션 Bearer는 제한하지 않음 |
-| 금지 도구(API Key) | 삭제·발행·공개 전환·연결 해제류. 403 도구 오류 `API_KEY_TOOL_FORBIDDEN`. 목록은 `API_KEY_FORBIDDEN_TOOLS`(`ContentMcpAuth`). `*McpTools.kt`는 수정하지 않음 |
+| 금지 도구(API Key) | 삭제·발행·공개 전환·연결 해제·독자 즉시 공개 쓰기·되돌릴 수 없는 쓰기. 403 도구 오류 `API_KEY_TOOL_FORBIDDEN`. `tools/list`에서는 API Key 호출자에게 금지 도구를 숨기고 세션 Bearer에는 전부 보인다(`McpStatelessSyncServerCustomizer`+`apiKeyToolListVisible`). 목록은 `API_KEY_FORBIDDEN_TOOLS`(`ContentMcpAuth`). `world_studio_edit_draft` 등 세계관 초안 편집은 허용. `*McpTools.kt`는 수정하지 않음 |
 | 신뢰 경계 | 회원 ID는 검증된 토큰에서만 얻는다. 도구 인자로 회원 ID를 받지 않으며 모델이 준 작품·세계관 ID는 Service의 소유권 검사를 거친다 |
 | CSRF | 브라우저 쿠키가 아닌 Bearer 서비스 간 호출이라 `/mcp` 체인에서만 끈다. 기존 `/api/v1/**` CSRF는 그대로다 |
 | 오류 | Service 예외는 성공으로 바꾸지 않고 도구 오류(`isError`)로 반환한다. 기존 HTTP 상태·코드·`detail`을 메시지에 담는다. 입력·원고 본문을 오류·로그에 넣지 않는다. Core 한도 확인 실패는 503 |
@@ -52,10 +52,13 @@ AI가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작�
 | 도구 | 이유 |
 |---|---|
 | `work_delete` · `work_notice_delete` · `story_plan_delete` · `episode_delete` · `episode_delete_draft` | 삭제 |
-| `episode_publish` · `episode_publish_current` · `work_stop_fork_publication` · `episode_schedule_create` · `episode_schedule_update` · `episode_schedule_cancel` · `world_studio_save_revision` | 발행·예약·확정 버전 |
+| `episode_publish` · `episode_publish_current` · `work_stop_fork_publication` · `episode_schedule_create` · `episode_schedule_update` · `episode_schedule_cancel` · `world_studio_save_revision` · `work_setting_commit` · `work_setting_revert` | 발행·예약·확정 버전·독자 공개 설정 확정/되돌리기 |
 | `episode_update_visibility` · `world_studio_update_publication` | 공개 전환 |
 | `work_link_world_studio` · `work_fork_world_change` | 연결 해제·세계관 변경 |
 | `work_update_policy` | 원작 Fork 정책 변경 |
+| `work_notice_create` · `work_notice_update` | 독자에게 즉시 보이는 쓰기 |
+
+API Key `tools/list`는 위 목록을 빼고 돌려주고, 세션 Bearer는 전체 도구를 보여 준다. 숨긴 도구를 직접 `tools/call`하면 여전히 403 `API_KEY_TOOL_FORBIDDEN`이다. `world_studio_edit_draft`와 그 밖의 세계관 초안·분석 도구는 API Key에 열어 둔다(2026-12-13 사용자 결정, #56). `work_update`(작품 제목·소개)는 작가 자신의 작품 정보 수정이고 되돌릴 수 있으며 새 내용을 독자에게 발행하는 것이 아니라서 API Key에 열어 둔다.
 
 ## 도구 목록
 

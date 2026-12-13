@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 class PreprocessingSchemaTest {
     private val sql = Files.readString(Path.of("src/main/resources/db/migration/preprocessing/V41__manuscript_preprocessing_job.sql"))
     private val update = Files.readString(Path.of("src/main/resources/db/migration/preprocessing/V43__preprocessing_job_kind.sql"))
+    private val credit = Files.readString(Path.of("src/main/resources/db/migration/preprocessing/V55__preprocessing_credit_key.sql"))
 
     @Test fun `the job table keeps the contract fields with a status check and one open or completed job per work`() {
         assertTrue(sql.contains("CREATE TABLE preprocessing_job ("))
@@ -39,8 +40,12 @@ class PreprocessingSchemaTest {
         val sqlColumns = table.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }
             .map { it.substringBefore(' ') }.toSet()
         val entityColumns = PreprocessingJobEntity::class.java.declaredFields.mapNotNull { it.getAnnotation(Column::class.java)?.name }.toSet()
-        val added = Regex("ADD COLUMN (\\w+)").findAll(update).map { it.groupValues[1] }.toSet()
+        val added = Regex("ADD COLUMN (\\w+)").findAll(update + "\n" + credit).map { it.groupValues[1] }.toSet()
         assertEquals(sqlColumns + added, entityColumns)
+    }
+
+    @Test fun `credit key column stores per-attempt reservation keys`() {
+        assertTrue(credit.contains("ALTER TABLE preprocessing_job ADD COLUMN credit_key varchar(200);"))
     }
 
     @Test fun `the migration leaf and the persistence packages are registered`() {

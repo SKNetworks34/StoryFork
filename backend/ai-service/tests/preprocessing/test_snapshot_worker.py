@@ -290,3 +290,30 @@ def test_credit_progress_only_on_confirmed_failure_or_success(monkeypatch):
     content(monkeypatch, loading=True)
     worker.run(paid)
     assert reported and "credits" in reported[0][1]
+
+
+def test_manuscript_build_callbacks_use_world_and_credit_progress_uses_content(monkeypatch):
+    """manuscript-build는 WORLD_SERVICE_BASE_URL, 크레딧 progress는 CONTENT_SERVICE_BASE_URL(#52)."""
+    monkeypatch.setenv("WORLD_SERVICE_BASE_URL", "http://world.test/")
+    monkeypatch.setenv("CONTENT_SERVICE_BASE_URL", "http://content.test/")
+    monkeypatch.setenv("INTERNAL_TOKEN", "tok")
+    posts = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"ok": True}
+
+    def fake_post(url, **kwargs):
+        posts.append(url)
+        return FakeResponse()
+
+    monkeypatch.setattr(worker.httpx, "post", fake_post)
+    worker.callback("job-1", "claim", {"workId": "w"})
+    worker.report_credits("job-1", credits=1.5)
+    assert posts == [
+        "http://world.test/internal/v1/ai/manuscript-build/job-1/claim",
+        "http://content.test/internal/v1/preprocessing-jobs/job-1/progress",
+    ]

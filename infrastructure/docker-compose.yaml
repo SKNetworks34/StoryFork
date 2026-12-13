@@ -54,8 +54,8 @@ services:
     command: [celery, -A, app.preprocessing.worker, worker, -Q, preprocessing, "--concurrency=${AI_PREPROCESSING_CONCURRENCY:-3}", --loglevel=INFO]
     environment:
       <<: *ai-environment
-      # 전처리 콜백만 World로 보낸다(Retrieval·MCP는 ai-service의 content-service:8081 그대로).
-      CONTENT_SERVICE_BASE_URL: http://world-service:8083
+      # manuscript-build 콜백만 World. 크레딧 progress는 상속 CONTENT_SERVICE_BASE_URL(content-service)(#52).
+      WORLD_SERVICE_BASE_URL: http://world-service:8083
 
   # 작업 Celery 워커(회귀 평가·운영 정기 작업, 계약 operations-funnel-credit-contract §4). ai-service와 같은 이미지·환경으로 jobs 큐의 작업을
   # AI_JOBS_CONCURRENCY(기본 4)개까지 동시에 실행한다. 원고 전처리 워커(ai-worker)와 큐·동시성이 따로다.

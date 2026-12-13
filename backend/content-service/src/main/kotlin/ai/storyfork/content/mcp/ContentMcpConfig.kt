@@ -4,6 +4,7 @@ import ai.storyfork.content.auth.service.CoreMcpRateLimitService
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper
 import io.modelcontextprotocol.server.McpStatelessServerFeatures
 import io.modelcontextprotocol.server.McpStatelessSyncServer
+import org.springframework.ai.mcp.customizer.McpStatelessSyncServerCustomizer
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport
 import org.springframework.beans.factory.ObjectProvider
@@ -33,6 +34,11 @@ class ContentMcpConfig {
             .messageEndpoint(properties.mcpEndpoint)
             .contextExtractor { mcpCallerContext() }
             .build()
+
+    /** API Key `tools/list`에서 금지 도구를 숨긴다(세션 Bearer는 전부 노출). */
+    @Bean
+    fun apiKeyToolListCustomizer(): McpStatelessSyncServerCustomizer =
+        McpStatelessSyncServerCustomizer { spec -> spec.addToolFilter(::apiKeyToolListVisible) }
 
     /**
      * 자동 구성 `toolSpecs` 목록의 callHandler를 감싸 API Key 금지 도구·속도 한도를 도구 파일 수정 없이 거른다.
