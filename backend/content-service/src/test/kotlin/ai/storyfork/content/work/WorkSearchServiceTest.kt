@@ -20,7 +20,8 @@ import ai.storyfork.content.work.entity.*
 import ai.storyfork.content.work.repository.*
 import ai.storyfork.content.work.service.*
 import ai.storyfork.content.work.service.dto.WorkAccessResult
-import ai.storyfork.content.world.repository.*
+import ai.storyfork.content.world.service.WorldService
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
 import java.util.Optional
@@ -47,7 +48,8 @@ class WorkSearchServiceTest {
     @Mock lateinit var access: WorkAccessService
     @Mock lateinit var members: ContentMemberService
     @Mock lateinit var works: WorkRepository
-    @Mock lateinit var worlds: WorldRepository
+    @Mock lateinit var legacyWorlds: WorldService
+    @org.mockito.Spy private val contentTx = ai.storyfork.content.fixture.immediateTransactions()
     @Mock lateinit var workWorlds: WorkWorldHistoryRepository
     @Mock lateinit var visibility: WorkPublicationHistoryRepository
     @Mock lateinit var policies: ForkPolicyHistoryRepository
@@ -61,8 +63,7 @@ class WorkSearchServiceTest {
     @Mock lateinit var publication: PublicationService
     @Mock lateinit var versions: EpisodeVersionService
     @Mock lateinit var proposals: ProposalService
-    @Mock lateinit var settings: SettingDocumentRepository
-    @Mock lateinit var viewService: WorkViewService
+        @Mock lateinit var viewService: WorkViewService
     @Mock lateinit var nicknames: CoreNicknameService
     @Mock lateinit var likeService: WorkLikeService
     @Mock lateinit var schedules: PublicationScheduleRepository

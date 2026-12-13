@@ -82,10 +82,12 @@ class ProposalService(
 
     private fun generateAndStore(id: String,owner: String,data: Ask,generate: (Prepared,String)->GenerationResponse): ProposalResponse {
         checkContent(data.consent,message="OpenAI 전송과 API 비용에 동의해 주세요.")
+        // World 설정은 작품 잠금 TX 밖에서 먼저 읽는다(N1).
+        val settings=context.worldSettings(id,ContextRequest())
         val prepared=transaction.execute {
             val w=access.own(id,owner);access.requireRevision(w,data.revision)
             val target=publication.nextEpisodeNumber(id)
-            val selected=context.read(id,owner,ContextRequest(data.episode ?: target,data.prompt,data.character))
+            val selected=context.read(id,owner,ContextRequest(data.episode ?: target,data.prompt,data.character),settings)
             val row=episodes.findByWorkIdAndSequence(id,target) ?: throw ContentFailure(409,"작성 회차를 확인할 수 없어요.")
             val body=drafts.findById(row.id).orElseThrow().content
             val selection=data.span?.let {WritingSelection.of(body,it.first,it.second)}
@@ -105,10 +107,11 @@ class ProposalService(
                 call.usageStatus=if(result.usage==null) "unreported" else "reported"
                 call.inputTokens=result.usage?.inputTokens;call.outputTokens=result.usage?.outputTokens;call.finishedAt=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
             }
+            val latest=context.worldSettings(id,ContextRequest())
             return transaction.execute {
                 val w=access.own(id,owner);access.requireRevision(w,data.revision)
                 checkContent(publication.nextEpisodeNumber(id)==prepared.target,409,"생성 중 대상 회차가 변경됐어요.")
-                checkContent(context.read(id,owner,ContextRequest(prepared.selected.basisEpisode,data.prompt,data.character))==prepared.selected,409,"생성 중 문맥이 변경됐어요. 원고에는 반영하지 않았어요.")
+                checkContent(context.read(id,owner,ContextRequest(prepared.selected.basisEpisode,data.prompt,data.character),latest)==prepared.selected,409,"생성 중 문맥이 변경됐어요. 원고에는 반영하지 않았어요.")
                 val now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);val inputId=contentKey("input",prepared.jobId)
                 val row=episodes.findByWorkIdAndSequence(id,prepared.target) ?: throw ContentFailure(409,"작성 회차가 변경됐어요.")
                 inputs.saveAndFlush(AiInputSnapshotEntity(id=inputId,jobId=prepared.jobId,episodeId=row.id,sourceKind="draft",position=prepared.selection?.position,contentSnapshot=prepared.body,draftRevision=data.revision,capturedAt=now))
@@ -146,14 +149,20 @@ class ProposalService(
                 if(call.inputTokens==null || call.outputTokens==null) null else UsageResponse(call.inputTokens!!,call.outputTokens!!),p.createdAt.toString(),target,resultVersion?.contentVersionId,p.kind,input.position)
         })
     }
-    @Transactional(transactionManager="contentTransactionManager")
+    /** World 설정은 잠금 밖에서 먼저 읽고, 확인·적용은 한 TX에서 한다(N1). */
+    @Transactional(transactionManager="contentTransactionManager", propagation=org.springframework.transaction.annotation.Propagation.NEVER)
     fun accept(id: String,pid: String,owner: String,expected: Int): DraftResponse {
+        val settings=context.worldSettings(id,ContextRequest())
+        return transaction.execute { acceptLocked(id,pid,owner,expected,settings) }!!
+    }
+
+    private fun acceptLocked(id: String,pid: String,owner: String,expected: Int,settings: ai.storyfork.content.context.service.ContextService.WorldSettings?): DraftResponse {
         val w=access.own(id,owner);access.requireRevision(w,expected)
         val p=history(id,owner).items.find {it.id==pid && it.status=="pending" && it.revision==expected}
             ?: throw ContentFailure(409,"만료되었거나 이미 적용한 제안이에요.")
         val target=publication.nextEpisodeNumber(id)
         checkContent(p.targetEpisode==target,409,"제안의 대상 회차가 변경됐어요. 다시 생성해 주세요.")
-        checkContent(context.read(id,owner,ContextRequest(p.context.basisEpisode,p.prompt,p.context.character))==p.context,409,"설정 문맥이 변경됐어요. 최신 문맥으로 검토해 주세요.")
+        checkContent(context.read(id,owner,ContextRequest(p.context.basisEpisode,p.prompt,p.context.character),settings)==p.context,409,"설정 문맥이 변경됐어요. 최신 문맥으로 검토해 주세요.")
         val row=episodes.findByWorkIdAndSequence(id,target) ?: throw ContentFailure(409,"작성 회차를 확인할 수 없어요.")
         val draft=drafts.findById(row.id).orElseThrow()
         ProposalTextPolicy.validate(p.text)

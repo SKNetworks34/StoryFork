@@ -1,5 +1,8 @@
 package ai.storyfork.content.regression
 
+import ai.storyfork.content.fixture.ContentTestConfig
+import org.springframework.context.annotation.Import
+
 import ai.storyfork.content.auth.service.CoreNicknameService
 import ai.storyfork.content.auth.client.CoreAuthClient
 import ai.storyfork.content.auth.client.VerifiedMemberResponse
@@ -36,6 +39,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import tools.jackson.databind.json.JsonMapper
 
 /** Content HTTP/DB 경계. 실제 Core 로그인→확인은 CI 시스템 시나리오에서 별도 실행한다. */
+@Import(ContentTestConfig::class)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties=[
     "DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}",
     "DATABASE_USER=content_test","DATABASE_PASSWORD=",

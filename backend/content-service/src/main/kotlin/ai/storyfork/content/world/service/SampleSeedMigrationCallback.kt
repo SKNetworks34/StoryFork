@@ -33,8 +33,9 @@ internal class SampleSeedMigrationCallback(private val mapper: JsonMapper) : Cal
         check(!connection.autoCommit) { "샘플 예약은 마이그레이션 트랜잭션이 필요합니다." }
         if (event == Event.BEFORE_EACH_MIGRATE) {
             connection.createStatement().use { statement ->
-                statement.execute("LOCK TABLE work, world IN SHARE ROW EXCLUSIVE MODE")
-                statement.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM work) AND NOT EXISTS (SELECT 1 FROM world)").use { rows ->
+                // P3-3: world 표는 world-service 소유. Content는 work만 잠근다.
+                statement.execute("LOCK TABLE work IN SHARE ROW EXCLUSIVE MODE")
+                statement.executeQuery("SELECT NOT EXISTS (SELECT 1 FROM work)").use { rows ->
                     check(rows.next());empty = rows.getBoolean(1)
                 }
             }

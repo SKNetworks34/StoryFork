@@ -5330,7 +5330,7 @@
     },
     {
       "file": "backend/content-service/src/main/resources/db/migration/settingattachment/V1__setting_attachment.sql",
-      "sha256": "8e0a1b04ebd7e5e279ca2f49c9f037144c083b8bd43e8fe00c221b78affcef2e"
+      "sha256": "91cebb54d6d60b715b07fd0d2def0911c0fa9a862b3b131f49f278a56d4eb464"
     },
     {
       "file": "backend/content-service/src/main/resources/db/migration/contentimage/V1__content_image.sql",

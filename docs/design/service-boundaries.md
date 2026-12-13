@@ -2,7 +2,7 @@
 
 [메인 README](../../README.md) · [문서 목록](../README.md)
 
-DEC-41에 따라 백엔드는 Core·Content·World·운영·AI로 나뉜다. WorldStudio 분리(P3-2b)는 반영됐고 옛 설정집(`world` leaf) 이관(P3-3)은 남아 있다([DEC-65](decisions.md)). 각 서비스는 자기 정본과 DB·Flyway 이력만 소유하고, 다른 서비스의 데이터는 내부 HTTP·RabbitMQ 사건으로만 요청한다.
+DEC-41에 따라 백엔드는 Core·Content·World·운영·AI로 나뉜다. WorldStudio(P3-2b)·옛 설정집(P3-3)은 world-service다([DEC-65](decisions.md)). 각 서비스는 자기 정본과 DB·Flyway 이력만 소유하고, 다른 서비스의 데이터는 내부 HTTP·RabbitMQ 사건으로만 요청한다.
 이관 세부는 [이관·서비스 연동 계약](content-service-migration-contract.md)을 따른다.
 
 ## 한눈에 보기
@@ -11,7 +11,7 @@ DEC-41에 따라 백엔드는 Core·Content·World·운영·AI로 나뉜다. Wor
 |---|---|---|---|
 | Core | `backend/core-service`, Kotlin·Spring Boot, 8080 | 회원·인증·세션·크레딧·정산·회원 알림함·수신 설정·전달(SSE·Android 푸시) | 회원·인증·세션·크레딧 원장·사용자 알림. DB `storyfork_core` |
 | Content | `backend/content-service`, Kotlin·Spring Boot, 8081 | 작품·회차·원고·플롯·버전·체크포인트·Fork·발행·독서·검색·랭킹·큐레이션·댓글·작품 피드백·수정 제안·콘텐츠 파일, Content MCP(세계관 도구는 World HTTP 위임) | 콘텐츠·소유권·이용 조건·발행 상태·버전·독서 기록·댓글·제보·제안 반영 결과·파일 참조·`work.world_studio_id` 연결 정본. DB `storyfork_content` |
-| World | `backend/world-service`, 8083 | WorldStudio·관계(Neo4j)·공개 세계관·카드 카테고리·원고 구축 적재(옛 설정집 REST는 P3-3까지 Content) | 세계관·설정 카드·관계·`world_studio_schema_history`. 같은 DB 인스턴스 — [계약](world-service-extraction-contract.md) |
+| World | `backend/world-service`, 8083 | WorldStudio·관계(Neo4j)·공개 세계관·카드 카테고리·원고 구축·옛 설정집(`world`·`setting_*`·`world_checkpoint`, `world_legacy_schema_history`) | 세계관·설정 카드·관계·옛 설정집. 같은 DB 인스턴스 — [계약](world-service-extraction-contract.md) |
 | 운영 | `backend/operations-service`, Kotlin·Spring Boot, 8082 | 고객지원·공지·이벤트·권리/유해 신고·소명·운영 판단·운영 권한·감사(관리자 활동)·작업 감시·LLMOps | 문의·답변·공지·이벤트·신고 사건·운영 판단·조치 요청/결과·감사·관측 기록. DB `storyfork_operation` |
 | AI | `backend/ai-service`, Python·FastAPI, 8000(내부 전용) | 집필·추출·시뮬레이션·검토·심의·이미지 생성·댓글 분류 등 요청된 모델 실행 | 실행 상태만(대화 체크포인트 DB `storyfork_ai`). 콘텐츠·회원·정산·운영 판단 정본은 바꾸지 않음 |
 

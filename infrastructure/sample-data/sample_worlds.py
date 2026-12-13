@@ -37,7 +37,12 @@ demo = _load('simulation_demo_seed', HERE / 'simulation-demo' / 'seed.py')
 
 
 def tables():
-    return {name: loader.read_table(HERE / 'content' / (name + '.csv'), columns) for name, columns in loader.TABLES['content'].items()}
+    # content·world allowlist를 합친다(옛 설정집 CSV는 content/에 두고 렌더는 world 시더 리소스 legacy-sample-world.sql).
+    merged = {}
+    for service in ('content', 'world'):
+        for name, columns in loader.TABLES[service].items():
+            merged[name] = loader.read_table(HERE / 'content' / (name + '.csv'), columns)
+    return merged
 
 
 def designed_world(work_id):

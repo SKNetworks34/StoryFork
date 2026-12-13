@@ -41,17 +41,22 @@ class ContentMigrationTest {
     }
 
     @Test fun `fresh feature leaves initialize in FK order validate and replay idempotently`() = isolated { flyway,jdbc ->
-        assertEquals(49,flyway.migrate().migrationsExecuted)
-        // V24는 결번이고 V32~V35는 다른 열린 PR 몫이다. V46은 운영 회차 제한, V47은 이미지 생성 작업, V48은 알림 detail 열, V54는 샘플 세계관 예약 표다.
-        assertEquals(((1..23)+(25..31)+(36..54)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
+        assertEquals(48,flyway.migrate().migrationsExecuted)
+        // V24·V26은 결번(V26 체크포인트는 world-service). V32~V35는 다른 열린 PR 몫. V46~V48·V54는 이전과 같다.
+        assertEquals(((1..23)+listOf(25)+(27..31)+(36..54)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
         flyway.validate()
         assertEquals(0,flyway.migrate().migrationsExecuted)
-        for(table in listOf("work","work_view","work_like","reading_record","reading_episode","episode","episode_version","world","setting_version","publication_event","fork","checkpoint","ai_job","ai_proposal","story_plan","story_plan_character","story_plan_place","setting_reading_detail","setting_reading_property","setting_reading_alias","setting_reading_participant","setting_reading_link","setting_reading_knowledge","episode_comment","episode_comment_like","work_interest","content_event_outbox","feedback_report","feedback_report_amendment","feedback_report_response","edit_suggestion","work_notice","preprocessing_job","ai_serial","serial_board","serial_choice","serial_proposal","serial_proposal_like","serial_vote","serial_episode_summary")) {
+        for(table in listOf("work","work_view","work_like","reading_record","reading_episode","episode","episode_version","work_world_history","publication_event","fork","checkpoint","ai_job","ai_proposal","story_plan","story_plan_character","story_plan_place","episode_comment","episode_comment_like","work_interest","content_event_outbox","feedback_report","feedback_report_amendment","feedback_report_response","edit_suggestion","work_notice","preprocessing_job","ai_serial","serial_board","serial_choice","serial_proposal","serial_proposal_like","serial_vote","serial_episode_summary")) {
             assertNotNull(jdbc.queryForObject("SELECT to_regclass(?)::text",String::class.java,table))
         }
-        for(view in listOf("work_current","episode_current","setting_version_read")) {
+        // 옛 설정집·체크포인트·wiki 표는 world-service world_legacy_schema_history.
+        for(table in listOf("world","setting_version","world_checkpoint","setting_reading_detail")) {
+            assertNull(jdbc.queryForObject("SELECT to_regclass(?)::text",String::class.java,table))
+        }
+        for(view in listOf("work_current","episode_current")) {
             assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM information_schema.views WHERE table_schema=current_schema() AND table_name=?",Int::class.java,view))
         }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM information_schema.views WHERE table_schema=current_schema() AND table_name='setting_version_read'",Int::class.java))
         assertNotNull(jdbc.queryForObject("SELECT to_regclass('work_automation_version')::text",String::class.java))
         // V46: 회차 제한 칸은 episode와 episode_current 뷰에 같은 이름으로 있다(work.restricted는 다른 표다).
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='restricted' AND table_name IN ('episode','episode_current')",Int::class.java))
@@ -72,7 +77,7 @@ class ContentMigrationTest {
         jdbc.update("INSERT INTO episode(id,work_id,sequence) VALUES ('e','w',1)")
         jdbc.update("INSERT INTO episode_version(id,episode_id,content_version_id,revision_no,title,content,created_at) VALUES ('v','e','cv',1,'원문','보존',now())")
         jdbc.update("INSERT INTO publication_event VALUES ('p','v','owner','publish','applied',now(),'author')")
-        assertEquals(5,jdbc.queryForObject("SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND t.tgname IN ('episode_version_immutable','setting_version_immutable','publication_event_immutable','fork_decision_immutable','proposal_decision_immutable')",Int::class.java))
+        assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND t.tgname IN ('episode_version_immutable','publication_event_immutable','fork_decision_immutable','proposal_decision_immutable')",Int::class.java))
         for(statement in listOf("UPDATE episode_version SET content='훼손'","DELETE FROM episode_version","DELETE FROM publication_event","UPDATE episode SET draft_revision_floor=-2","UPDATE work SET deleted_episode_revision=-1")) {
             assertThrows(DataIntegrityViolationException::class.java) {jdbc.update(statement)}
         }
@@ -84,8 +89,9 @@ class ContentMigrationTest {
     @Test fun `V16 samples preserve bodies source versions wiki and replay without changes`() = isolated { flyway,jdbc ->
         flyway.migrate()
         assertEquals(0,flyway.migrate().migrationsExecuted)
+        // wiki·setting_* 샘플은 world-service V4. Content는 작품·회차·fork·soft 참조만.
         for ((table, count) in mapOf("member" to 10, "work" to 11, "fork" to 7, "episode_version" to 32,
-            "publication_event" to 17, "checkpoint_episode" to 15, "setting_document" to 120, "setting_reading_detail" to 120)) {
+            "publication_event" to 17, "checkpoint_episode" to 15, "work_world_history" to 11)) {
             assertEquals(count, jdbc.queryForObject("SELECT count(*) FROM $table", Int::class.java), table)
         }
         assertEquals(15, jdbc.queryForObject("SELECT count(*) FROM episode_version WHERE NOT is_saved", Int::class.java))
@@ -102,17 +108,6 @@ class ContentMigrationTest {
                 assertEquals(inherited.path("contentVersionId").asText(), jdbc.queryForObject("SELECT content_version_id FROM episode_version WHERE id=?", String::class.java, inherited.path("localVersionRowId").asText()))
             }
         }
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM setting_reading_detail d JOIN setting_version v ON v.id=d.setting_version_id JOIN setting_visibility_range r ON r.visibility_history_id=v.visibility_history_id JOIN episode e ON e.id=r.start_episode_id WHERE d.source_basis_episode IS NOT NULL AND (e.sequence>d.source_basis_episode OR d.event_episode>d.source_basis_episode)", Int::class.java))
-        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM setting_reading_property p JOIN setting_reading_detail d ON d.setting_version_id=p.setting_version_id WHERE d.source_key='char:카엘' AND p.name='관계' AND p.public_from_episode=2",Int::class.java))
-        assertTrue(jdbc.queryForObject("SELECT count(*) FROM setting_reading_property WHERE public_from_episode IS NULL",Int::class.java)!!>0)
-        // Frozen samples have no aliases/knowledge; row-level immutability probes need actual rows.
-        val detailId=jdbc.queryForObject("SELECT setting_version_id FROM setting_reading_detail ORDER BY setting_version_id LIMIT 1",String::class.java)
-        jdbc.update("INSERT INTO setting_reading_alias(setting_version_id,position,alias) VALUES (?,0,'CI immutable probe')",detailId)
-        jdbc.update("INSERT INTO setting_reading_knowledge(setting_version_id,position,content,known_at) VALUES (?,0,'CI immutable probe',1)",detailId)
-        for (table in listOf("setting_reading_detail", "setting_reading_property", "setting_reading_alias", "setting_reading_participant", "setting_reading_link", "setting_reading_knowledge")) {
-            assertTrue(jdbc.queryForObject("SELECT count(*) FROM $table",Int::class.java)!!>0)
-            assertThrows(DataIntegrityViolationException::class.java) { jdbc.update("DELETE FROM $table") }
-        }
         flyway.validate()
     }
 
@@ -122,12 +117,11 @@ class ContentMigrationTest {
 
     @Test fun `V16 keeps an existing row with the same key instead of overwriting it`() = isolated { flyway,jdbc ->
         upTo15(jdbc).migrate()
-        // Same sample owner and tag id, different local value: the sample row must not overwrite it.
+        // 같은 샘플 회원 id, 다른 로컬 값: 샘플 행이 덮어쓰지 않는다.
         jdbc.update("INSERT INTO member(id) VALUES ('b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44')")
-        jdbc.update("INSERT INTO setting_tag(id,owner_id,name) VALUES ('d33a36b6-5c8e-3862-9ad2-ca287e55889c','b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44','keep local')")
-        // V16부터 content_event_outbox 멱등 키 V54까지 적용된다(V24는 결번, V32~V35는 다른 열린 PR 몫).
-        assertEquals(34,flyway.migrate().migrationsExecuted)
-        assertEquals("keep local", jdbc.queryForObject("SELECT name FROM setting_tag WHERE id='d33a36b6-5c8e-3862-9ad2-ca287e55889c'", String::class.java))
+        // V16부터 V54까지(V24·V26 결번, V32~V35는 다른 열린 PR 몫) → 33개.
+        assertEquals(33,flyway.migrate().migrationsExecuted)
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM member WHERE id='b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44'", Int::class.java))
         assertEquals(11, jdbc.queryForObject("SELECT count(*) FROM work", Int::class.java))
     }
 
@@ -138,7 +132,7 @@ class ContentMigrationTest {
         assertThrows(FlywayException::class.java) { flyway.migrate() }
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM member", Int::class.java))
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM work", Int::class.java))
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM world", Int::class.java))
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM work_world_history", Int::class.java))
     }
 
     @Test fun `work view keeps one row per member episode and day and rejects broken references`() = isolated { flyway,jdbc ->

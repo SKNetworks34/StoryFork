@@ -121,7 +121,8 @@ class SettingAttachmentHttpTest {
         assertNotSame(attachmentTransactions.transactionManager, authManager)
         val managed = requireNotNull(authManager.entityManagerFactory).metamodel.entities.map { it.javaType }
         assertTrue(managed.none { it.packageName == "ai.storyfork.content.world.studio.entity" })
-        assertEquals(setOf("ai.storyfork.content.work.entity","ai.storyfork.content.episode.entity","ai.storyfork.content.episode_version.entity","ai.storyfork.content.publication.entity","ai.storyfork.content.world.entity","ai.storyfork.content.fork.entity","ai.storyfork.content.proposal.entity","ai.storyfork.content.plan.entity","ai.storyfork.content.comment.entity","ai.storyfork.content.feedbackreport.entity","ai.storyfork.content.like.entity","ai.storyfork.content.interest.entity","ai.storyfork.content.reading.entity","ai.storyfork.content.editsuggestion.entity","ai.storyfork.content.notice.entity","ai.storyfork.content.preprocessing.entity","ai.storyfork.content.serial.entity",
+        // 옛 설정집 Entity는 world-service로 옮겼다(world.entity 패키지 없음).
+        assertEquals(setOf("ai.storyfork.content.work.entity","ai.storyfork.content.episode.entity","ai.storyfork.content.episode_version.entity","ai.storyfork.content.publication.entity","ai.storyfork.content.fork.entity","ai.storyfork.content.proposal.entity","ai.storyfork.content.plan.entity","ai.storyfork.content.comment.entity","ai.storyfork.content.feedbackreport.entity","ai.storyfork.content.like.entity","ai.storyfork.content.interest.entity","ai.storyfork.content.reading.entity","ai.storyfork.content.editsuggestion.entity","ai.storyfork.content.notice.entity","ai.storyfork.content.preprocessing.entity","ai.storyfork.content.serial.entity",
             "ai.storyfork.content.imagegeneration.entity"), managed.map { it.packageName }.toSet())
         val id = UUID.randomUUID().toString()
         authTransactions.executeWithoutResult { status ->
@@ -329,7 +330,17 @@ class SettingAttachmentHttpTest {
         val owner = actor(); val base = fixture(owner); val token = csrf()
         val cookie = cookies.cookieStore.cookies.filter { it.name == "XSRF-TOKEN" }.joinToString("; ") { "${it.name}=${it.value}" }
         val pool = Executors.newFixedThreadPool(6)
-        val results = try { (1..12).map { pool.submit<HttpResponse<ByteArray>> { upload(base, owner, token=token, cookie=cookie) } }.map { it.get() } } finally { pool.shutdownNow() }
+        val results = try {
+            val futures = (1..12).map { pool.submit<HttpResponse<ByteArray>> { upload(base, owner, token=token, cookie=cookie) } }
+            futures.map { future ->
+                try {
+                    future.get(30, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (error: java.util.concurrent.TimeoutException) {
+                    future.cancel(true)
+                    throw error
+                }
+            }
+        } finally { pool.shutdownNow() }
         assertEquals(10, results.count { it.statusCode()==201 }, results.joinToString { "${it.statusCode()}:${String(it.body())}" })
         assertEquals(2, results.count { it.statusCode()==409 })
         val first = node(results.first { it.statusCode()==201 }).path("id").asText()

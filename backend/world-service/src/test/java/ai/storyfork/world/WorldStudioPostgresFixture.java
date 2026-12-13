@@ -17,7 +17,7 @@ final class WorldStudioPostgresFixture implements AutoCloseable {
         assertEquals("true", System.getenv("TEST_WORLDSTUDIO_DISPOSABLE"));
         assertTrue(base.startsWith("jdbc:postgresql://"));
         database = "ws_" + mode + "_" + UUID.randomUUID().toString().replace("-", "");
-        assertTrue(database.matches("ws_(independent|coexist)_[a-f0-9]{32}"));
+        assertTrue(database.matches("ws_(independent|coexist|legacy)_[a-f0-9]{32}"));
         url = base.substring(0, base.lastIndexOf('/') + 1) + database;
         try (var c = DriverManager.getConnection(base, user, password); var s = c.createStatement()) {
             s.execute("CREATE DATABASE " + database);

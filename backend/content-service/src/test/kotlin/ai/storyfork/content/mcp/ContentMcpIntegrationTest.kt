@@ -3,6 +3,7 @@ package ai.storyfork.content.mcp
 import ai.storyfork.content.auth.client.CoreAuthClient
 import ai.storyfork.content.auth.client.VerifiedMemberResponse
 import ai.storyfork.content.auth.service.CoreNicknameService
+import ai.storyfork.content.fixture.ContentTestConfig
 import io.modelcontextprotocol.common.McpTransportContext
 import java.net.URI
 import java.net.http.HttpClient
@@ -31,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper
  * 사용자 도구의 호출자는 기존 `ContentAuthenticationFilter`가 확인한 회원이며, 기존 `/api/v1` 아래 체인은 그대로다.
  * 프로브 도구를 더하므로 별도 컨텍스트를 띄우지만 환경 속성은 [ai.storyfork.content.regression.AuthContentIntegrationTest]와 같다.
  */
+@Import(ContentTestConfig::class, ContentMcpIntegrationTest.ProbeConfig::class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = [
     "DATABASE_URL=\${TEST_CONTENT_DATABASE_URL}",
     "DATABASE_USER=content_test", "DATABASE_PASSWORD=",
@@ -38,7 +40,6 @@ import tools.jackson.databind.json.JsonMapper
     "OPERATIONS_SERVICE_TOKEN=fork-integrity-test-token-fixture-000",
 ])
 @EnabledIfEnvironmentVariable(named = "TEST_CONTENT_DATABASE_URL", matches = ".+")
-@Import(ContentMcpIntegrationTest.ProbeConfig::class)
 class ContentMcpIntegrationTest {
     // 호출자 전달 경로(필터 → SecurityContext → extractor → transport context → 도구)를 실제 HTTP로 확인하는 테스트 전용 도구다.
     class ProbeTools {

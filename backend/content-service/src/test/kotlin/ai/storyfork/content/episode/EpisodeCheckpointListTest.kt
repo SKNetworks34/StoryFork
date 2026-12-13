@@ -29,7 +29,8 @@ class EpisodeCheckpointListTest {
     @Suppress("UNCHECKED_CAST")
     private val imageProviders = mock(ObjectProvider::class.java) as ObjectProvider<ContentImageRepository>
     private val service = EpisodeService(mock(WorkAccessService::class.java), mock(WorkRepository::class.java), episodes, drafts, current, versions,
-        imageProviders, mock(EntityManager::class.java), mock(ForkRepository::class.java), mock(CheckpointEpisodeRepository::class.java), events)
+        imageProviders, mock(EntityManager::class.java), mock(ForkRepository::class.java), mock(CheckpointEpisodeRepository::class.java), events,
+        mock(ai.storyfork.content.worldclient.LegacyWorldClient::class.java), ai.storyfork.content.fixture.immediateTransactions())
     private val start = Instant.parse("2026-11-01T00:00:00Z")
     private fun saved(vararg names: String) = names.map { EpisodeVersionEntity(id = "id-$it", episodeId = "e", contentVersionId = it, content = "본문 $it") }
     private fun log(id: String, version: String, minute: Long, action: String = "publish", outcome: String = "applied") =

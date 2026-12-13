@@ -176,7 +176,7 @@ class ContentBoundaryTest {
                     .map { Regex("V(\\d+)__.*").matchEntire(it.fileName.toString())!!.groupValues[1].toInt() }.toList()
             }
         }
-        // Development samples share the global order (sample/V16); V17 comments, V18 likes, V19 interests/outbox, V20 reading_record, V21 work soft delete, V22 publication visibility, V23 author notes (episode leaf), V25 publication schedule (publication leaf), V26 world checkpoint (world leaf), V27 episode world basis (episode leaf), V28 feedback reports (work leaf), V29 edit suggestions (work leaf), V30 episode_comment.hidden (work leaf), V31 episode soft delete (episode leaf), V36 work notices (work leaf; V32~V35 belong to other open PRs), V37 work.world_studio_id (work leaf, the 1:1 WorldStudio link of DEC-46).
+        // Development samples share the global order (sample/V16); V17 comments, V18 likes, V19 interests/outbox, V20 reading_record, V21 work soft delete, V22 publication visibility, V23 author notes (episode leaf), V25 publication schedule (publication leaf), V26 결번(체크포인트는 world-service), V27 episode world basis (episode leaf), V28 feedback reports (work leaf), V29 edit suggestions (work leaf), V30 episode_comment.hidden (work leaf), V31 episode soft delete (episode leaf), V36 work notices (work leaf; V32~V35 belong to other open PRs), V37 work.world_studio_id (work leaf, the 1:1 WorldStudio link of DEC-46).
         // V24 stays vacant: V25 reached the shared DB first and Flyway runs without outOfOrder, so a lower version could never be applied there.
         // V38 adds scene positions, V39 records author handling time, V40 adds work operating settings history,
         // V41 adds the manuscript preprocessing job table in its own preprocessing leaf (#343, DEC-50),
@@ -187,7 +187,7 @@ class ContentBoundaryTest {
         // V46 adds the operator's episode restriction (episode leaf), V47 adds image generation jobs (proposal leaf, #332),
         // and V48 adds the notice detail columns to content_event_outbox (work leaf, #941).
         // V54: Content 전용 sample_world_reservation (worldstudio 행은 World 시더가 만듦).
-        assertEquals((1..23) + (25..31) + (36..54), versions.sorted())
+        assertEquals((1..23) + listOf(25) + (27..31) + (36..54), versions.sorted())
         assertTrue(leaves.contains("classpath:db/migration/sample"))
         assertFalse(Files.readString(Path.of("src/main/kotlin/ai/storyfork/content/_common/config/ContentPersistenceConfig.kt")).contains("outOfOrder"))
         Files.list(migration).use { paths ->

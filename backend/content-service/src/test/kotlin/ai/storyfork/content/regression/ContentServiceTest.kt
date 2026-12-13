@@ -45,7 +45,7 @@ class ContentServiceTest {
         val originals=(1..3).map {PublishedEpisodeResponse(it,1,"v$it","회차",text)}
         `when`(publication.publishedEpisodes("work")).thenReturn(PublishedEpisodeListResponse(originals))
         `when`(publication.nextEpisodeNumber("work")).thenReturn(4)
-        val service=ContextService(access,world,publication,mock(EpisodeRepository::class.java),mock(EpisodeDraftRepository::class.java),JsonMapper.builder().findAndAddModules().build())
+        val service=ContextService(access,world,publication,mock(EpisodeRepository::class.java),mock(EpisodeDraftRepository::class.java),JsonMapper.builder().findAndAddModules().build(),ai.storyfork.content.fixture.immediateTransactions())
         val context=service.read("work","author",ContextRequest(3,"에리히"))
         assertEquals(3,context.episodes.size)
         assertTrue(context.selection.omittedCharacters>0)

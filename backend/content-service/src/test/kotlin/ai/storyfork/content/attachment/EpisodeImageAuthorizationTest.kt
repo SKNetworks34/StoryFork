@@ -58,7 +58,8 @@ class EpisodeImageAuthorizationTest {
     private val imageProviders = mock(ObjectProvider::class.java) as ObjectProvider<ContentImageRepository>
     // 회차 응답용 발행 기록 저장소는 발행 서비스가 쓰는 events와 분리해, 발행 전 거절 검증이 events 무호출을 그대로 확인하게 한다.
     private val writing = EpisodeService(access, works, episodes, drafts, current, versions, imageProviders, em, forks, checkpointEpisodes,
-        mock(PublicationEventRepository::class.java))
+        mock(PublicationEventRepository::class.java), mock(ai.storyfork.content.worldclient.LegacyWorldClient::class.java),
+        ai.storyfork.content.fixture.immediateTransactions())
     private val events = mock(PublicationEventRepository::class.java)
     private val visibility = mock(WorkPublicationHistoryRepository::class.java)
     private val rights = mock(WorkRightsDeclarationRepository::class.java)
@@ -74,8 +75,8 @@ class EpisodeImageAuthorizationTest {
     private val content = mock(WorkService::class.java)
     private val storage = mock(AttachmentStorageClient::class.java)
     private val manager = mock(PlatformTransactionManager::class.java)
-    private val attachments = AttachmentService(mock(AttachmentSettingRepository::class.java), mock(SettingAttachmentRepository::class.java),
-        images, mock(ImageWorkRepository::class.java), content, writing, storage, TransactionTemplate(manager), mock(ImageEpisodeRepository::class.java), mock(CoverModerationClient::class.java))
+    private val attachments = AttachmentService(mock(SettingAttachmentRepository::class.java),
+        images, mock(ImageWorkRepository::class.java), content, writing, storage, TransactionTemplate(manager), mock(ImageEpisodeRepository::class.java), mock(CoverModerationClient::class.java), mock(WorldService::class.java))
     private val episode = EpisodeEntity("episode", "work", 1)
     private val draft = EpisodeDraftEntity("episode", "original title", "original body", 4)
     private val row = EpisodeCurrentEntity("episode", "work", 1)
@@ -93,7 +94,7 @@ class EpisodeImageAuthorizationTest {
         `when`(current.findByWorkIdAndSequence("work", 1)).thenReturn(row)
         `when`(drafts.findAllById(listOf("episode"))).thenReturn(listOf(draft))
         `when`(drafts.findById("episode")).thenReturn(Optional.of(draft))
-        `when`(world.snapshot("work", "owner", 1)).thenReturn(ai.storyfork.content.world.service.dto.WorldSnapshotResult("world", "world-history", emptyList()))
+        `when`(world.historyId("work")).thenReturn("world-history")
         `when`(versions.saveAndFlush(any(EpisodeVersionEntity::class.java) ?: EpisodeVersionEntity())).thenAnswer {
             val version = it.arguments[0] as EpisodeVersionEntity
             `when`(versions.findByEpisodeIdAndContentVersionId(version.episodeId, version.contentVersionId)).thenReturn(version)

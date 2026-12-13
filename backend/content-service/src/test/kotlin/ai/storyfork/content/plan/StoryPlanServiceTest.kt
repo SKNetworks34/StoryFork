@@ -22,7 +22,7 @@ class StoryPlanServiceTest {
     private val world = mock(WorldService::class.java)
     private val episodes = mock(EpisodeRepository::class.java)
     private val episodeService = mock(EpisodeService::class.java)
-    private val service = StoryPlanService(access, plans, world, episodes, episodeService)
+    private val service = StoryPlanService(access, plans, world, episodes, episodeService, ai.storyfork.content.fixture.immediateTransactions())
     private fun plot() = StoryPlanEntity(id="p", workId="w", kind="plot", title="플롯")
     private fun request(kind: String="plot", parent: String?=null, revision: Int=0) = StoryPlanRequest(kind,parent,"제목","계획",null,emptyList(),emptyList(),revision)
     private fun references() {

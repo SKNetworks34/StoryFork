@@ -26,9 +26,11 @@ class EpisodeDeletionTest {
     private val images=mock(ai.storyfork.content.attachment.repository.ContentImageRepository::class.java)
     @Suppress("UNCHECKED_CAST")
     private val imageProviders=mock(org.springframework.beans.factory.ObjectProvider::class.java) as org.springframework.beans.factory.ObjectProvider<ai.storyfork.content.attachment.repository.ContentImageRepository>
+    private val legacyWorlds=mock(ai.storyfork.content.worldclient.LegacyWorldClient::class.java)
     private val service=EpisodeService(access,works,episodes,drafts,current,versions,imageProviders,em,
         mock(ai.storyfork.content.fork.repository.ForkRepository::class.java),mock(ai.storyfork.content.episode_version.repository.CheckpointEpisodeRepository::class.java),
-        mock(ai.storyfork.content.publication.repository.PublicationEventRepository::class.java))
+        mock(ai.storyfork.content.publication.repository.PublicationEventRepository::class.java),legacyWorlds,testTx())
+    private fun testTx() = ai.storyfork.content.fixture.immediateTransactions()
     private val episode=EpisodeEntity("e","w",1)
     private val draft=EpisodeDraftEntity("e","title","original",4)
     private val row=EpisodeCurrentEntity("e","w",1)
@@ -97,8 +99,10 @@ class EpisodeDeletionTest {
         setup()
         val placeholder=EpisodeEntity("future","w",10)
         `when`(episodes.findAllByWorkIdOrderBySequence("w")).thenReturn(listOf(episode,placeholder))
-        `when`(episodes.referenceCount("future")).thenReturn(1)
+        `when`(legacyWorlds.referencedEpisodes(listOf("e","future"))).thenReturn(setOf("future"))
         assertEquals(listOf(1),service.orderScope("w","owner",1).candidateNumbers)
+        // 회차마다가 아니라 한 번에 묻는다(L-b).
+        verify(legacyWorlds,times(1)).referencedEpisodes(anyCollection())
     }
     @Test fun `new episode reuses the hidden number with a fresh ID and edit revision`() {
         setup()
