@@ -41,9 +41,9 @@ class ContentMigrationTest {
     }
 
     @Test fun `fresh feature leaves initialize in FK order validate and replay idempotently`() = isolated { flyway,jdbc ->
-        assertEquals(48,flyway.migrate().migrationsExecuted)
-        // V24·V26은 결번(V26 체크포인트는 world-service). V32~V35는 다른 열린 PR 몫. V46~V48·V54는 이전과 같다.
-        assertEquals(((1..23)+listOf(25)+(27..31)+(36..54)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
+        assertEquals(49,flyway.migrate().migrationsExecuted)
+        // V24·V26은 결번(V26 체크포인트는 world-service). V32~V35는 다른 열린 PR 몫. V46~V48·V54·V55는 이전과 같다.
+        assertEquals(((1..23)+listOf(25)+(27..31)+(36..55)).map(Int::toString),flyway.info().applied().filter { it.version?.toString()!="0" }.map {it.version.toString()})
         flyway.validate()
         assertEquals(0,flyway.migrate().migrationsExecuted)
         for(table in listOf("work","work_view","work_like","reading_record","reading_episode","episode","episode_version","work_world_history","publication_event","fork","checkpoint","ai_job","ai_proposal","story_plan","story_plan_character","story_plan_place","episode_comment","episode_comment_like","work_interest","content_event_outbox","feedback_report","feedback_report_amendment","feedback_report_response","edit_suggestion","work_notice","preprocessing_job","ai_serial","serial_board","serial_choice","serial_proposal","serial_proposal_like","serial_vote","serial_episode_summary")) {
@@ -119,8 +119,8 @@ class ContentMigrationTest {
         upTo15(jdbc).migrate()
         // 같은 샘플 회원 id, 다른 로컬 값: 샘플 행이 덮어쓰지 않는다.
         jdbc.update("INSERT INTO member(id) VALUES ('b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44')")
-        // V16부터 V54까지(V24·V26 결번, V32~V35는 다른 열린 PR 몫) → 33개.
-        assertEquals(33,flyway.migrate().migrationsExecuted)
+        // V16부터 V55까지(V24·V26 결번, V32~V35는 다른 열린 PR 몫) → 34개.
+        assertEquals(34,flyway.migrate().migrationsExecuted)
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM member WHERE id='b1b09f26-1c1e-3a11-9bb1-6f0d7927ab44'", Int::class.java))
         assertEquals(11, jdbc.queryForObject("SELECT count(*) FROM work", Int::class.java))
     }
