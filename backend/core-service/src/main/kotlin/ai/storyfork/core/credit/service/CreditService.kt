@@ -5,8 +5,11 @@ import ai.storyfork.core.credit.domain.CreditAllocator
 import ai.storyfork.core.credit.domain.CreditExpiry
 import ai.storyfork.core.credit.domain.CreditKind
 import ai.storyfork.core.credit.domain.GrantBalance
+import ai.storyfork.core.credit.domain.InsufficientCreditException
+import ai.storyfork.core.credit.entity.CreditDebtEntity
 import ai.storyfork.core.credit.entity.CreditGrantEntity
 import ai.storyfork.core.credit.entity.CreditLedgerEntryEntity
+import ai.storyfork.core.credit.repository.CreditDebtRepository
 import ai.storyfork.core.credit.repository.CreditGrantRepository
 import ai.storyfork.core.credit.repository.CreditLedgerEntryRepository
 import ai.storyfork.core.credit.repository.CreditReservationLineRepository
@@ -23,13 +26,14 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** 크레딧 지급·잔액 조회·차감·회수·소멸 기록. 잔액은 지급분에서 장부의 사용·회수·소멸 합계와 예약 중인 양을 뺀 값이다. */
+/** 크레딧 지급·잔액 조회·차감·회수·소멸 기록. 잔액은 양수 지급분 합에서 예약·회원 부채를 뺀 값이다(DEC-70). */
 @Service
 class CreditService(
     private val grants: CreditGrantRepository,
     private val ledger: CreditLedgerEntryRepository,
     private val lines: CreditReservationLineRepository,
     private val reservations: CreditReservationRepository,
+    private val debts: CreditDebtRepository,
     /** 가입 체험 지급량. 팀 결정 전이라 기본 0(지급하지 않음)이며 CREDIT_SIGNUP_TRIAL_AMOUNT로 정한다. */
     @param:Value("\${app.credit.signup-trial-amount:0}") private val signupTrialAmount: BigDecimal,
 ) {
@@ -38,27 +42,31 @@ class CreditService(
     fun grantSignupTrial(memberId: UUID, now: Instant = Instant.now()) {
         if (signupTrialAmount.signum() <= 0) return
         if (grants.existsByMemberIdAndKind(memberId, CreditKind.SIGNUP_TRIAL.code)) return
-        grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, CreditKind.SIGNUP_TRIAL.code, signupTrialAmount, now, CreditExpiry.signupTrial(now)))
+        val saved = grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, CreditKind.SIGNUP_TRIAL.code, signupTrialAmount, now, CreditExpiry.signupTrial(now)))
+        repayDebt(memberId, saved, now)
     }
 
-    /** 보상·이벤트·운영자·구매 크레딧을 지급한다. 구매는 만료 없음([CreditExpiry.never]), 그 밖은 월간 초기화. 가입 체험은 [grantSignupTrial]로만 지급한다. */
+    /** 보상·이벤트·운영자·구매 크레딧을 지급한다. 구매는 만료 없음([CreditExpiry.never]), 그 밖은 월간 초기화. 가입 체험은 [grantSignupTrial]로만 지급한다. 부채가 있으면 같은 트랜잭션에서 먼저 갚는다. */
     @Transactional
     fun grant(memberId: UUID, kind: CreditKind, amount: BigDecimal, now: Instant = Instant.now()): UUID {
         require(kind != CreditKind.SIGNUP_TRIAL) { "가입 체험 크레딧은 가입 시에만 지급합니다." }
         require(amount.signum() > 0) { "지급 크레딧은 0보다 커야 합니다." }
         val expiresAt = if (kind == CreditKind.PURCHASE) CreditExpiry.never() else CreditExpiry.monthly(now)
-        return grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, kind.code, amount, now, expiresAt)).id
+        val saved = grants.save(CreditGrantEntity(UUID.randomUUID(), memberId, kind.code, amount, now, expiresAt))
+        repayDebt(memberId, saved, now)
+        return saved.id
     }
 
     @Transactional(readOnly = true)
     fun balance(memberId: UUID, now: Instant = Instant.now()): CreditBalanceResponse {
         val active = grants.findActive(memberId, now)
         val used = usedByGrant(active.map { it.id })
+        // 양수 지급분만 목록에 두고, 부채는 합계에서만 빼서 음수 total이 보이게 한다(PayView 소멸 예정에 음수가 안 나옴).
         val items = active.mapNotNull { g ->
             val remaining = g.amount - (used[g.id] ?: BigDecimal.ZERO)
             if (remaining.signum() > 0) CreditBalanceItem(g.kind, remaining, g.expiresAt) else null
         }
-        return CreditBalanceResponse(items.sumOf { it.remaining }, items)
+        return CreditBalanceResponse(items.sumOf { it.remaining } - debtOf(memberId), items)
     }
 
     /** 지급·사용·회수·소멸 내역을 최신순으로 반환한다. 같은 장부 종류·작업 키는 한 줄로 묶고, 운영자 회수는 type `revoke`다. */
@@ -70,15 +78,22 @@ class CreditService(
             CreditHistoryItem("grant", it.kind, it.amount, it.grantedAt, null, listOf(CreditSource(it.kind, it.amount)))
         }
         val fromLedger = ledger.history(memberId).groupBy { it.kind to it.operationKey }.values.map { rows ->
+            val first = rows.first()
             val sources = rows.groupBy { kindByGrant.getValue(it.grantId) }
                 .map { (kind, part) -> CreditSource(kind, part.sumOf { it.amount }) }
                 .sortedWith(compareByDescending { it.amount.abs() })
+            // 예약 정산 spend는 표시만 settledAmount(실사용). 원장 합은 take만이라 잔액·소멸과 무관.
+            val amount = if (first.kind == "spend") {
+                reservations.findByOperationKey(first.operationKey)?.settledAmount ?: rows.sumOf { it.amount }
+            } else {
+                rows.sumOf { it.amount }
+            }
             CreditHistoryItem(
-                rows.first().kind,
+                first.kind,
                 sources.first().kind,
-                rows.sumOf { it.amount },
+                amount,
                 rows.maxOf { it.occurredAt },
-                rows.first().operationKey.substringBefore(':'),
+                first.operationKey.substringBefore(':'),
                 sources,
             )
         }
@@ -104,19 +119,23 @@ class CreditService(
             require(previous.sumOf { it.amount }.compareTo(amount) == 0) { "같은 operationKey로 다른 금액을 차감할 수 없습니다." }
             return previous.map { Allocation(it.grantId, it.amount) }
         }
-        val allocations = CreditAllocator.allocate(availableBalances(active), amount, now)
+        val balances = availableBalances(active)
+        requireUsable(memberId, balances, amount)
+        val allocations = CreditAllocator.allocate(balances, amount, now)
         ledger.saveAll(allocations.map { CreditLedgerEntryEntity(UUID.randomUUID(), it.grantId, "spend", it.amount, operationKey, now) })
         return allocations
     }
 
     /**
      * 운영자가 회원의 크레딧을 [amount]만큼 회수한다(DEC-57). 소멸이 빠른 지급분부터 장부에 `revoke`로 남기며 예약 중인 양은 건드리지 않는다.
-     * 모자라면 [ai.storyfork.core.credit.domain.InsufficientCreditException]을 던지며 아무것도 바꾸지 않는다.
+     * 부채를 뺀 사용 가능액이 모자라면 [ai.storyfork.core.credit.domain.InsufficientCreditException]을 던지며 아무것도 바꾸지 않는다.
      * 호출마다 새 `operator-revoke:<UUID>` 키를 쓰므로 같은 요청을 다시 보내면 다시 회수한다.
      */
     @Transactional
     fun revoke(memberId: UUID, amount: BigDecimal, now: Instant = Instant.now()) {
-        val allocations = CreditAllocator.allocate(availableBalances(grants.lockActive(memberId, now)), amount, now)
+        val balances = availableBalances(grants.lockActive(memberId, now))
+        requireUsable(memberId, balances, amount)
+        val allocations = CreditAllocator.allocate(balances, amount, now)
         val operationKey = "operator-revoke:" + UUID.randomUUID()
         ledger.saveAll(allocations.map { CreditLedgerEntryEntity(UUID.randomUUID(), it.grantId, "revoke", it.amount, operationKey, now) })
     }
@@ -143,6 +162,35 @@ class CreditService(
         return active.map { g -> GrantBalance(g.id, g.amount - (used[g.id] ?: BigDecimal.ZERO), g.grantedAt, g.expiresAt) }
     }
 
+    /** 양수 지급분 합 − 회원 부채. 예약·직접 차감·회수의 사용 가능액이다. */
+    fun usable(memberId: UUID, balances: List<GrantBalance>): BigDecimal =
+        balances.filter { it.remaining.signum() > 0 }.sumOf { it.remaining } - debtOf(memberId)
+
+    /** 정산 초과분을 회원 부채에 더한다. 지급분 remaining은 건드리지 않는다. 동시 첫 INSERT는 upsert로 합친다. */
+    fun addDebt(memberId: UUID, amount: BigDecimal) {
+        require(amount.signum() > 0) { "부채 증액은 0보다 커야 합니다." }
+        debts.add(memberId, amount)
+    }
+
+    fun debtOf(memberId: UUID): BigDecimal =
+        debts.findById(memberId).map { it.amount }.orElse(BigDecimal.ZERO)
+
+    /** 새 지급분에서 부채를 먼저 갚고 원장에 spend(`debt-settle:…`)로 남긴다. */
+    private fun repayDebt(memberId: UUID, grant: CreditGrantEntity, now: Instant) {
+        val row = debts.lock(memberId) ?: return
+        if (row.amount.signum() <= 0) return
+        val pay = minOf(row.amount, grant.amount)
+        if (pay.signum() <= 0) return
+        ledger.save(CreditLedgerEntryEntity(UUID.randomUUID(), grant.id, "spend", pay, "debt-settle:${grant.id}", now))
+        row.amount -= pay
+        if (row.amount.signum() == 0) debts.delete(row) else debts.save(row)
+    }
+
+    private fun requireUsable(memberId: UUID, balances: List<GrantBalance>, amount: BigDecimal) {
+        val available = usable(memberId, balances)
+        if (available < amount) throw InsufficientCreditException(amount, maxOf(available, BigDecimal.ZERO))
+    }
+
     /** 지급분별로 이미 빠져나간 양(사용·소멸)에 예약 중인 양을 더한 값. 다른 작업이 쓸 수 없는 몫이다. */
     private fun usedByGrant(ids: List<UUID>): Map<UUID, BigDecimal> {
         if (ids.isEmpty()) return emptyMap()
@@ -152,8 +200,13 @@ class CreditService(
     }
 
     companion object {
-        /** 작업 키는 비어 있거나 100자를 넘거나 소멸 기록 전용 접두사(`expire:`)로 시작할 수 없다. */
+        /** 작업 키는 비어 있거나 100자를 넘거나 시스템 전용 접두사(`expire:`·`debt-settle:`)로 시작할 수 없다. */
         fun requireOperationKey(operationKey: String) =
-            require(operationKey.isNotBlank() && operationKey.length <= 100 && !operationKey.startsWith("expire:")) { "operationKey가 올바르지 않습니다." }
+            require(
+                operationKey.isNotBlank() &&
+                    operationKey.length <= 100 &&
+                    !operationKey.startsWith("expire:") &&
+                    !operationKey.startsWith("debt-settle:"),
+            ) { "operationKey가 올바르지 않습니다." }
     }
 }

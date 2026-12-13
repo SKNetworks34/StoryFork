@@ -66,6 +66,7 @@ describe('크레딧 표시 이름', () => {
     expect(creditOperationLabel('serial-summary')).toBe('AI 자율 연재 · 회차 요약')
     expect(creditOperationLabel('serial-sim')).toBe('AI 자율 연재 · 시뮬레이션 미리보기')
     expect(creditOperationLabel('operator-revoke')).toBe('운영자 회수')
+    expect(creditOperationLabel('debt-settle')).toBe('미납 크레딧 정산')
     expect(creditOperationLabel('writing-chat')).toBe('집필 AI 채팅')
     expect(creditOperationLabel('image-generation')).toBe('AI 이미지 생성')
     expect(creditOperationLabel('tag-suggestion')).toBe('AI 장르·태그 추천')

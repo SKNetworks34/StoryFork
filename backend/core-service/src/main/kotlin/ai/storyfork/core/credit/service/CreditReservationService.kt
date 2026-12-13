@@ -1,6 +1,7 @@
 package ai.storyfork.core.credit.service
 
 import ai.storyfork.core.credit.domain.CreditAllocator
+import ai.storyfork.core.credit.domain.InsufficientCreditException
 import ai.storyfork.core.credit.domain.ReservationClosedException
 import ai.storyfork.core.credit.domain.ReservationNotFoundException
 import ai.storyfork.core.credit.entity.CreditLedgerEntryEntity
@@ -20,10 +21,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * AI 작업의 크레딧 예약·정산·해제(F-CRD-01 v7). 실행 전에 동의한 상한만큼 예약하고, 정산 때 실제 사용량만 차감하며
- * 남은 예약은 푼다. 실패·시간 초과는 해제(차감 없음), 긴 작업이 중간에 멈추면 사용분만 정산한다(F-CRD-03).
- * 예약 중인 양은 직접 차감과 소멸에서 빠지므로 다른 작업이 쓸 수 없다. 같은 [operationKey]로 다시 호출해도 결과가 같다.
- * 다른 서비스는 [ai.storyfork.core.credit.controller.InternalCreditController]의 내부 API로 부른다. 작업 식별자·비용 환산은 호출한 쪽이 정한다.
+ * AI 작업의 크레딧 예약·정산·해제(F-CRD-01 v7, #68 사용 후 차감). 사용 가능액(양수 지급분 − 부채 − 예약)이 0보다 크면
+ * 상한까지(모자라면 가진 만큼만) 예약하고, 정산 때 실제 사용량을 차감한다. 실사용이 예약분을 넘으면 회원 부채에 더한다.
+ * 실패·시간 초과는 해제(차감 없음). 같은 [operationKey]로 다시 호출해도 결과가 같다. 다른 서비스는
+ * [ai.storyfork.core.credit.controller.InternalCreditController]의 내부 API로 부른다.
  *
  * 예약을 닫는 것은 호출한 쪽의 몫이다. 작업이 비정상 종료돼 settle·release가 오지 않은 예약은 [CreditReservationCleanupJob]이
  * 시간 기준이 지나면 차감 없이 해제한다. 그 작업은 AI 작업의 최대 실행 시간이 정해질 때까지 꺼져 있다.
@@ -37,8 +38,8 @@ class CreditReservationService(
     private val credits: CreditService,
 ) {
     /**
-     * 사용 가능한 잔액(잔여−예약)에서 [amount]를 소멸이 빠른 지급분부터 예약한다. 모자라면
-     * [ai.storyfork.core.credit.domain.InsufficientCreditException]을 던지며 아무것도 예약하지 않는다.
+     * 사용 가능액이 0보다 크면 [amount](상한)를 예약 행에 기록하고, 지급분에는 가진 만큼만 잡는다.
+     * 잔액이 0 이하면 [ai.storyfork.core.credit.domain.InsufficientCreditException]을 던지며 아무것도 예약하지 않는다.
      * 같은 회원이 같은 키·금액으로 다시 호출하면 새로 예약하지 않고 처음 예약을 돌려준다. 그 예약이 이미 정산·해제로 닫혔으면
      * 잡아 둔 크레딧이 없으므로 성공으로 돌려주지 않고 [ReservationClosedException]을 던진다.
      */
@@ -56,15 +57,19 @@ class CreditReservationService(
             return toResponse(existing)
         }
         require(ledger.findByOperationKey(operationKey).isEmpty()) { "이미 차감에 쓰인 operationKey입니다." }
-        val allocations = CreditAllocator.allocate(credits.availableBalances(active), amount, now)
+        val balances = credits.availableBalances(active)
+        val available = credits.usable(memberId, balances)
+        if (available.signum() <= 0) throw InsufficientCreditException(amount, maxOf(available, BigDecimal.ZERO))
+        val allocations = CreditAllocator.allocate(balances, minOf(amount, available), now)
         val saved = reservations.save(CreditReservationEntity(UUID.randomUUID(), memberId, operationKey, amount, reservedAt = now))
         lines.saveAll(allocations.map { CreditReservationLineEntity(UUID.randomUUID(), saved.id, it.grantId, it.amount) })
         return toResponse(saved)
     }
 
     /**
-     * 예약을 정산한다. [actual]만 소멸이 빠른 지급분부터 차감하고 나머지 예약은 푼다. [actual]은 0 이상 예약 상한 이하여야 한다.
-     * 이미 같은 금액으로 정산했으면 다시 차감하지 않고, 해제한 예약이나 다른 금액의 재정산은 거절한다.
+     * 예약을 정산한다. [actual]을 예약 라인에서 먼저 차감하고, 모자란 분은 회원 부채에 더한다.
+     * [actual]은 0 이상 예약 상한 이하여야 한다. 이미 같은 금액으로 정산했으면 다시 차감하지 않고,
+     * 해제한 예약이나 다른 금액의 재정산은 거절한다.
      */
     @Transactional
     fun settle(memberId: UUID, operationKey: String, actual: BigDecimal, now: Instant = Instant.now()): CreditReservationResponse {
@@ -81,14 +86,17 @@ class CreditReservationService(
         require(actual <= reservation.amount) { "정산 금액이 예약 상한을 넘을 수 없습니다." }
         val held = lines.findByReservationId(reservation.id).associate { it.grantId to it.amount }
         var left = actual
-        // 소멸이 빠른 지급분부터 쓴다. 소멸 시각이 지난 지급분이어도 예약해 둔 몫은 여기서 차감한다.
+        // 소멸이 빠른 지급분부터 예약분을 쓴다. 소멸 시각이 지난 지급분이어도 예약해 둔 몫은 여기서 차감한다.
         for (grant in grants.lockByIds(held.keys)) {
             if (left.signum() == 0) break
             val take = minOf(held.getValue(grant.id), left)
-            ledger.save(CreditLedgerEntryEntity(UUID.randomUUID(), grant.id, "spend", take, operationKey, now))
+            if (take.signum() > 0) {
+                ledger.save(CreditLedgerEntryEntity(UUID.randomUUID(), grant.id, "spend", take, operationKey, now))
+            }
             left -= take
         }
-        check(left.signum() == 0) { "예약해 둔 지급분이 정산 금액보다 적습니다." }
+        // 예약분보다 실사용이 크면 부채에만 얹는다. 원장 spend는 take만(합산하면 usedByGrant가 잔여·소멸을 이중 차감).
+        if (left.signum() > 0) credits.addDebt(memberId, left)
         lines.deleteByReservationId(reservation.id)
         reservation.status = CreditReservationEntity.SETTLED
         reservation.settledAmount = actual
