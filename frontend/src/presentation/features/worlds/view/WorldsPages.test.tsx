@@ -986,12 +986,14 @@ it('비로그인에게는 세계관 상세와 설정 카드 페이지에 가져�
 
 it('내 세계관 목록으로 소유가 확인되면 이미 열린 신고를 닫고 같은 탭에서 관리 페이지를 연다', async () => {
   let resolveList!: (worlds: ReturnType<typeof mine>[]) => void
-  myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
+  const list = myWorlds().mockImplementation(() => new Promise((resolve) => { resolveList = resolve }))
   stubWorld(serverWorld())
   mount('/worlds/sw', <Address />, member())
   fireEvent.click(await screen.findByRole('button', { name: '세계관 신고' }))
   const sheet = screen.getByRole('dialog', { name: '세계관 신고' })
   expect(within(sheet).getByRole('heading', { name: '세계관 신고 · 서버 세계' }).querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+  // 신고 버튼은 목록 조회 전에도 보이므로, resolver가 붙을 때까지 기다린다(조회 effect보다 단언이 앞서 resolveList가 비어 TypeError 나던 경합).
+  await waitFor(() => expect(list).toHaveBeenCalledOnce())
   await act(async () => resolveList([mine('sw', '서버 세계')]))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.queryByRole('button', { name: '세계관 신고' })).toBeNull()
