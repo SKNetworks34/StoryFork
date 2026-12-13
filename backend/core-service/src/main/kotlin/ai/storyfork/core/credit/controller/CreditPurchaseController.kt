@@ -1,5 +1,6 @@
 package ai.storyfork.core.credit.controller
 
+import ai.storyfork.core.credit.service.CreditOrderKeyConflictException
 import ai.storyfork.core.credit.service.CreditPurchaseService
 import ai.storyfork.core.credit.service.UnknownCreditProductException
 import ai.storyfork.core.credit.service.dto.CreditProductResponse
@@ -61,5 +62,12 @@ class CreditPurchaseController(private val purchases: CreditPurchaseService) {
         ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_PROBLEM_JSON)
             .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.message.orEmpty()).apply {
                 if (error is UnknownCreditProductException) setProperty("code", "UNKNOWN_CREDIT_PRODUCT")
+            })
+
+    @ExceptionHandler(CreditOrderKeyConflictException::class)
+    fun orderKeyConflict(error: CreditOrderKeyConflictException): ResponseEntity<ProblemDetail> =
+        ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.message.orEmpty()).apply {
+                setProperty("code", "CREDIT_ORDER_KEY_CONFLICT")
             })
 }

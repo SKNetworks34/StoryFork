@@ -10,12 +10,14 @@ import ai.storyfork.core.credit.service.dto.CreditPurchaseResponse
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /** 없는 충전 상품. 컨트롤러가 400으로 바꾼다. */
 class UnknownCreditProductException(message: String) : IllegalArgumentException(message)
+
+/** 같은 orderKey가 다른 상품에 쓰임. 컨트롤러가 409로 바꾼다. */
+class CreditOrderKeyConflictException(message: String) : RuntimeException(message)
 
 /** 모의 결제: 주문 paid 저장과 PURCHASE 지급을 같은 트랜잭션에서 한다. orderKey로 멱등. */
 @Service
@@ -30,17 +32,6 @@ class CreditPurchaseService(
     fun list(memberId: UUID): List<CreditPurchaseResponse> =
         orders.findByMemberIdOrderByCreatedAtDesc(memberId).map { it.toResponse() }
 
-    /**
-     * 트랜잭션 밖 진입점. 동시 orderKey UNIQUE 위반 시 한 번 더 purchase해 기존 주문을 돌려준다.
-     * ponytail: 재시도 1회만; 동시 요청이 grant까지 둘 다 들어가면 이중 지급 가능.
-     */
-    fun purchaseIdempotent(memberId: UUID, request: CreditPurchaseRequest, now: Instant = Instant.now()): CreditPurchaseResponse =
-        try {
-            purchase(memberId, request, now)
-        } catch (_: DataIntegrityViolationException) {
-            purchase(memberId, request, now)
-        }
-
     @Transactional
     fun purchase(memberId: UUID, request: CreditPurchaseRequest, now: Instant = Instant.now()): CreditPurchaseResponse {
         val productCode = request.productCode?.trim().orEmpty()
@@ -49,7 +40,13 @@ class CreditPurchaseService(
         val product = CreditProducts.find(productCode)
             ?: throw UnknownCreditProductException("알 수 없는 충전 상품입니다.")
         val existing = orders.findByMemberIdAndOrderKey(memberId, orderKey)
-        if (existing.isPresent) return existing.get().toResponse()
+        if (existing.isPresent) {
+            val order = existing.get()
+            if (order.productCode != product.code) {
+                throw CreditOrderKeyConflictException("이미 다른 결제에 쓰인 주문 키예요.")
+            }
+            return order.toResponse()
+        }
         credits.grant(memberId, CreditKind.PURCHASE, BigDecimal(product.credits), now)
         return orders.save(
             CreditOrderEntity(UUID.randomUUID(), memberId, product.code, product.priceKrw, product.credits, "paid", orderKey, now),
