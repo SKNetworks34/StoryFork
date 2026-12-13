@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { MemberPlan, PlanCatalogItem, PlanCode } from '../../domain/entities/plan'
 import type { PlanRepository } from '../../domain/repositories/PlanRepository'
 import { authVersion, protectedRequest } from './auth'
+import { csrf } from './csrf'
 
 const planCode = z.enum(['free', 'pro', 'max'])
 const at = z.string().datetime({ offset: true })
@@ -21,6 +22,8 @@ const memberSchema = z.object({
   mcpUsedToday: z.number().int().nonnegative(),
 })
 
+const FAIL = '요금제를 구독하지 못했어요.'
+
 /** 인증된 Core 요금제 API. 실패 시 서버 detail을 그대로 던진다. */
 export class HttpPlanRepository implements PlanRepository {
   private readonly fetcher?: typeof fetch
@@ -34,7 +37,7 @@ export class HttpPlanRepository implements PlanRepository {
 
   private async fail(response: Response): Promise<never> {
     const body = z.object({ detail: z.string().min(1) }).safeParse(await response.json().catch(() => null))
-    throw new Error(body.success ? body.data.detail : 'Request failed')
+    throw new Error(body.success ? body.data.detail : FAIL, { cause: response.status })
   }
 
   async catalog(signal?: AbortSignal): Promise<PlanCatalogItem[]> {
@@ -50,9 +53,10 @@ export class HttpPlanRepository implements PlanRepository {
   }
 
   async subscribe(plan: PlanCode, orderKey: string, signal?: AbortSignal): Promise<MemberPlan> {
+    const limited = signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)
     const response = await this.call('/api/v1/me/plan-subscriptions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrf(limited) },
       body: JSON.stringify({ plan, orderKey }),
     }, signal)
     if (!response.ok) await this.fail(response)
