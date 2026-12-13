@@ -62,7 +62,10 @@ export function useWritingChatViewModel(workId: string | null, basis: ChatBasis 
       setSessions(rows)
       if (pick && rows[0] && !current.current && !choseNew.current) setThreadId(rows[0].threadId)
     } catch (failure) {
-      if (!controller.signal.aborted) setError(message(failure, '대화 목록을 불러오지 못했어요.'))
+      if (!controller.signal.aborted) {
+        setError(message(failure, '대화 목록을 불러오지 못했어요.'))
+        setInsufficientCredit(failure instanceof Error && failure.cause === 'INSUFFICIENT_CREDIT')
+      }
     }
   }, [useCase, workId])
 

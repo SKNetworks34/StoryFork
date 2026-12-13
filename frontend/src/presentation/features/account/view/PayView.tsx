@@ -6,6 +6,7 @@ import { kstDateTime } from '../../../shared/format'
 import { Go } from '../../../shared/Go'
 import type { useAccountViewModel } from '../viewmodel/useAccountViewModel'
 import { usePayViewModel } from '../viewmodel/usePayViewModel'
+import './pay.css'
 
 type VM = ReturnType<typeof useAccountViewModel>
 const num = (n: number) => n.toLocaleString('ko-KR')
@@ -24,6 +25,7 @@ export function PayView({ vm }: { vm: VM }) {
   // 같은 달 지급분은 소멸 시각이 같으므로, 가장 빠른 시각에 소멸하는 모든 지급분을 합칩니다(만료 없는 구매분은 제외).
   const expiring = first ? data?.balance.items.filter((x) => x.expiresAt === first.expiresAt) ?? [] : []
   const next = first && { expiresAt: first.expiresAt, kinds: expiring.map((x) => creditKindLabel(x.kind)).join('·'), remaining: expiring.reduce((sum, x) => sum + x.remaining, 0) }
+  const purchaseCount = !pay.purchasesLoading && !pay.purchasesError ? ` ${pay.purchases.length}` : ''
   return <>
     <h2>결제 내역</h2>
     <p className="muted" style={{ marginTop: 0 }}>모의 결제 — 실제로 결제되지 않아요.</p>
@@ -33,7 +35,7 @@ export function PayView({ vm }: { vm: VM }) {
       {pay.productsLoading && <p role="status">상품을 불러오고 있어요.</p>}
       {pay.productsError && <div role="alert"><p>상품을 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={pay.retryProducts}>다시 불러오기</button></div>}
       {!!pay.products.length && (
-        <div className="kpi" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', marginTop: 8 }}>
+        <div className="kpi pay-plans">
           {pay.products.map((p) => (
             <div key={p.code}>
               <small>{num(p.credits)} 크레딧</small>
@@ -41,7 +43,6 @@ export function PayView({ vm }: { vm: VM }) {
               <button
                 type="button"
                 className="btn sm pri"
-                style={{ marginTop: 8 }}
                 disabled={pay.busyCode !== null || pay.busyPlan !== null}
                 onClick={() => { void pay.buy(p, retry) }}
               >{pay.busyCode === p.code ? '결제 중…' : '충전하기'}</button>
@@ -49,11 +50,10 @@ export function PayView({ vm }: { vm: VM }) {
           ))}
         </div>
       )}
-      <p className="small" style={{ marginTop: 8 }}><Go to="/docs#credits">자세히 보기</Go></p>
       {pay.error && <p role="alert" style={{ marginTop: 8 }}>{pay.error}</p>}
     </div>
     <div className="tcard mecard" style={{ marginBottom: 14 }}>
-      <h3 className="st">결제 내역 {pay.purchases.length}</h3>
+      <h3 className="st">결제 내역{purchaseCount}</h3>
       {pay.purchasesLoading && <p role="status">결제 내역을 불러오고 있어요.</p>}
       {pay.purchasesError && <div role="alert"><p>결제 내역을 불러오지 못했어요.</p><button type="button" className="btn sm" onClick={pay.retryPurchases}>다시 불러오기</button></div>}
       {!pay.purchasesLoading && !pay.purchasesError && (pay.purchases.length
@@ -120,7 +120,7 @@ function PlanCard({ pay, onGranted }: { pay: ReturnType<typeof usePayViewModel>;
         </>
       )}
       {!!pay.planCatalog.length && (
-        <div className="kpi" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', marginTop: 8 }}>
+        <div className="kpi pay-plans">
           {pay.planCatalog.map((p) => (
             <PlanColumn key={p.code} item={p} pay={pay} onGranted={onGranted} />
           ))}
@@ -145,17 +145,17 @@ function PlanColumn({
     <div>
       <small>{item.name}</small>
       <b>{item.priceKrw === 0 ? '무료' : `${num(item.priceKrw)}원`}</b>
-      <span className="small muted">{num(item.credits)} 크레딧 · MCP {num(item.mcpPerMinute)}/분 · {num(item.mcpPerDay)}/일</span>
+      <span className="small muted pay-meta">크레딧 {num(item.credits)}</span>
+      <span className="small muted pay-meta">MCP {num(item.mcpPerMinute)}/분 · {num(item.mcpPerDay)}/일</span>
       {can ? (
         <button
           type="button"
           className="btn sm pri"
-          style={{ marginTop: 8 }}
           disabled={pay.busyPlan !== null || pay.busyCode !== null}
           onClick={() => { void pay.subscribe(item, onGranted) }}
         >{pay.busyPlan === item.code ? '결제 중…' : '구독하기'}</button>
       ) : (
-        <p className="small muted" style={{ marginTop: 8 }}>{reason}</p>
+        <p className="small muted pay-block">{reason}</p>
       )}
     </div>
   )

@@ -188,6 +188,22 @@ it('접수가 4xx로 거절되면 서버 안내를 그대로 보이고 다음 �
  expect(result.current.error).toBe('접수하지 못했어요. 다시 누르면 이전 요청 결과를 이어서 확인해요.')
 })
 
+it('크레딧 부족 뒤 접수가 성공하면 충전 안내를 끈다',async()=>{
+ sessionStorage.clear()
+ const credit=new ImageRequestRejected('크레딧이 부족해요.')
+ Object.assign(credit,{cause:'INSUFFICIENT_CREDIT'})
+ useCase.submit.mockRejectedValueOnce(credit)
+ useCase.submit.mockResolvedValueOnce({jobId:'ok-job',status:'queued',stage:'waiting',previewUrl:null})
+ useCase.read.mockResolvedValue({jobId:'ok-job',status:'queued',stage:'waiting',previewUrl:null})
+ const {result}=renderHook(()=>useImageGeneration({purpose:'work_cover'}),{wrapper})
+ act(()=>result.current.setPrompt('새벽 항구'))
+ await act(async()=>{await result.current.generate()})
+ expect(result.current.insufficientCredit).toBe(true)
+ await act(async()=>{await result.current.generate()})
+ expect(result.current.insufficientCredit).toBe(false)
+ expect(result.current.job?.jobId).toBe('ok-job')
+})
+
 it('성공한 결과를 내려받는 동안 loadingPreview가 켜지고 끝나면 미리보기가 나온다',async()=>{
  const create=URL.createObjectURL
  const revoke=URL.revokeObjectURL

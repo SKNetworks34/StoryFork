@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { filterFaq, type FaqItem } from '../entities/docsContent'
+import { DOCS_FAQ, DOCS_SECTIONS, filterFaq, type FaqItem } from '../entities/docsContent'
 
 const items: FaqItem[] = [
   { q: '결제는 실제로 되나요?', a: '모의 결제라서 실제로 결제되지 않아요.' },
@@ -28,5 +28,20 @@ describe('filterFaq', () => {
 
   it('없으면 빈 목록이다', () => {
     expect(filterFaq(items, '없는말')).toEqual([])
+  })
+})
+
+describe('DOCS_SECTIONS·FAQ 본문', () => {
+  it('본문에 백틱이 없다', () => {
+    const text = [
+      ...DOCS_SECTIONS.flatMap((s) => [s.title, ...s.paragraphs]),
+      ...DOCS_FAQ.flatMap((x) => [x.q, x.a]),
+    ].join('\n')
+    expect(text).not.toContain('`')
+  })
+
+  it('1 크레딧 FAQ에 원화 가격이 있다', () => {
+    const item = DOCS_FAQ.find((x) => x.q === '1 크레딧은 얼마인가요?')
+    expect(item?.a).toMatch(/10원|1,?000원/)
   })
 })
