@@ -95,12 +95,13 @@ class CreditReservationService(
             }
             left -= take
         }
-        // 예약분보다 실사용이 크면 부채에만 얹는다. 원장 spend는 take만(합산하면 usedByGrant가 잔여·소멸을 이중 차감).
-        if (left.signum() > 0) credits.addDebt(memberId, left)
+        // 예약을 먼저 SETTLED로 둔다. addDebt(native upsert)는 clearAutomatically라 그 뒤에 바꾸면 settledAmount가 DB에 안 남는다.
         lines.deleteByReservationId(reservation.id)
         reservation.status = CreditReservationEntity.SETTLED
         reservation.settledAmount = actual
         reservation.resolvedAt = now
+        // 예약분보다 실사용이 크면 부채에만 얹는다. 원장 spend는 take만(합산하면 usedByGrant가 잔여·소멸을 이중 차감).
+        if (left.signum() > 0) credits.addDebt(memberId, left)
         return toResponse(reservation)
     }
 
