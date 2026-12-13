@@ -208,6 +208,43 @@ class CreditPostpaidTest {
         same("-30", credits.balance(me, now).total)
     }
 
+    /**
+     * E2E: writing-chat 실사용 > 예약분일 때 history 금액이 settledAmount여야 한다.
+     * debts.add는 clearAutomatically=true라, 부채를 쓰기 전에 예약을 SETTLED로 두지 않으면
+     * DB의 settledAmount가 null로 남고 history가 원장 take만 보여 예약분만 나온다.
+     */
+    @Test
+    fun `writing-chat excess settle keeps settledAmount before debt clear so history shows full usage`() {
+        val key = "writing-chat:${UUID.randomUUID()}"
+        val g = CreditGrantEntity(UUID.randomUUID(), me, "purchase", BigDecimal("4.986"), now.minusSeconds(60), Instant.parse("9999-12-31T00:00:00Z"))
+        val reservation = CreditReservationEntity(UUID.randomUUID(), me, key, BigDecimal("50"), reservedAt = now)
+        lineRows += CreditReservationLineEntity(UUID.randomUUID(), reservation.id, g.id, BigDecimal("4.986"))
+        `when`(reservations.lockByOperationKey(key)).thenReturn(reservation)
+        `when`(reservations.findByOperationKey(key)).thenAnswer {
+            // clear 이후 DB처럼: SETTLED가 아니면 settledAmount 없는 예약만 보인다.
+            if (reservation.status == CreditReservationEntity.SETTLED) reservation
+            else CreditReservationEntity(reservation.id, me, key, reservation.amount, status = CreditReservationEntity.RESERVED, reservedAt = now)
+        }
+        `when`(grants.lockByIds(anyIds())).thenReturn(listOf(g))
+        `when`(grants.findActive(me, now)).thenReturn(listOf(g))
+        `when`(grants.history(me)).thenReturn(listOf(g))
+        `when`(ledger.history(me)).thenAnswer { ledgerRows.toList() }
+        doAnswer { call ->
+            assertEquals(CreditReservationEntity.SETTLED, reservation.status, "addDebt clears PC; settle fields must be set first")
+            same("17.84", requireNotNull(reservation.settledAmount))
+            debtAmount += call.getArgument<BigDecimal>(1)
+            null
+        }.`when`(debts).add(anyId(), anyAmount())
+
+        service.settle(me, key, BigDecimal("17.84"), now)
+
+        same("4.986", ledgerRows.single().amount)
+        val use = credits.history(me).items.single { it.type == "spend" }
+        same("17.84", use.amount)
+        assertEquals(listOf("purchase" to "4.986"), use.sources.map { it.kind to it.amount.stripTrailingZeros().toPlainString() })
+        same("12.854", debtAmount)
+    }
+
     @Test
     fun `requireOperationKey rejects debt-settle caller keys`() {
         assertThrows(IllegalArgumentException::class.java) {
