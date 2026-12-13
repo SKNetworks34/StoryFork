@@ -1,9 +1,9 @@
 package ai.storyfork.content.attachment.service
 
+import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.attachment.domain.AttachmentFailure
 import ai.storyfork.content.attachment.service.dto.AttachmentRenameRequest
 import ai.storyfork.content.attachment.service.dto.AttachmentUploadPayload
-import ai.storyfork.content.world.domain.WorldNotFound
 import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.springframework.dao.DataAccessException
@@ -27,7 +27,7 @@ class CardAttachmentService(private val worlds: WorldStudioClient, private val a
         val worldId = parse(world) ?: missing()
         val cardId = parse(card) ?: missing()
         val found = try { worlds.hasCard(worldId, member, cardId) }
-        catch (_: WorldNotFound) { false }
+        catch (error: ContentFailure) { if (error.status == 404) false else throw error }
         catch (_: DataAccessException) { throw databaseFailure() }
         catch (_: TransactionException) { throw databaseFailure() }
         if (!found) missing()

@@ -28,6 +28,17 @@ def service_block(text, name):
     return re.split(r'\n  [a-z][\w-]*:\n', text.split(f'\n  {name}:\n', 1)[1], maxsplit=1)[0]
 
 
+def nginx_proxy_target(text, body):
+    """location 본문의 proxy_pass 대상을 돌려준다. $변수면 server의 set 값으로 풀어 http://호스트:포트 형태를 준다."""
+    target = re.search(r'proxy_pass (\S+);', body)[1]
+    if target.startswith('$'):
+        found = re.search(rf'set {re.escape(target)} (\S+);', text)
+        if not found:
+            raise AssertionError(f'no set for {target}')
+        return found[1]
+    return target
+
+
 def nginx_upstream(text, route):
     """nginx location 선택(정확 > ^~ 접두 > 정규식 > 일반 접두)을 흉내 내 route가 가는 proxy_pass 대상을 돌려준다."""
     path = route.split('?')[0]
@@ -37,18 +48,18 @@ def nginx_upstream(text, route):
         locations.append((modifier, match.group(2), match.group(3)))
     for modifier, prefix, body in locations:
         if modifier == '=' and path == prefix:
-            return re.search(r'proxy_pass (\S+);', body)[1]
+            return nginx_proxy_target(text, body)
     prefixed = [(len(prefix), modifier, body) for modifier, prefix, body in locations
                 if modifier in ('', '^~') and prefix.startswith('/') and path.startswith(prefix)]
     if prefixed:
         length, modifier, body = max(prefixed, key=lambda item: item[0])
         if modifier == '^~':
-            return re.search(r'proxy_pass (\S+);', body)[1]
+            return nginx_proxy_target(text, body)
     for modifier, pattern, body in locations:
         if modifier == '~' and re.search(pattern, path):
-            return re.search(r'proxy_pass (\S+);', body)[1]
+            return nginx_proxy_target(text, body)
     if prefixed:
-        return re.search(r'proxy_pass (\S+);', max(prefixed, key=lambda item: item[0])[2])[1]
+        return nginx_proxy_target(text, max(prefixed, key=lambda item: item[0])[2])
     raise AssertionError(f'no nginx location for {route!r}')
 
 
@@ -600,7 +611,9 @@ class ComposeSplitTest(unittest.TestCase):
                      'infrastructure/docker-compose.demo.yaml'):
             self.assertIn('\n  core-service:\n', read(path), path)
         for path in ('frontend/nginx.conf', 'infrastructure/nginx.dev.conf'):
-            self.assertIn('proxy_pass http://core-service:8080;', read(path), path)
+            text = read(path)
+            self.assertIn('set $upstream_core http://core-service:8080;', text, path)
+            self.assertIn('proxy_pass $upstream_core;', text, path)
 
     def test_root_compose_includes_isolated_local_source_build(self):
         root = ci.ROOT / 'compose.yaml'
@@ -978,6 +991,26 @@ class ConfigurationTest(unittest.TestCase):
         self.assertIn('NEO4J_PASSWORD: synthetic-config-only', configuration)
         self.assertNotIn('--profile', configuration)
 
+    def test_nginx_re_resolves_upstream_hosts_via_docker_dns(self):
+        # #57: 리터럴 proxy_pass는 기동 때 업스트림 IP를 고정해 컨테이너 재시작 뒤 502가 난다.
+        # Docker DNS + 변수 업스트림이면 요청마다(valid=10s) 다시 해석한다. 라우팅 대상은 그대로다.
+        samples = {
+            '/api/v1/world-studios': 'http://world-service:8083',
+            '/api/v1/works': 'http://content-service:8081',
+            '/api/v1/operations/reports': 'http://operations-service:8082',
+            '/api/v1/auth/csrf': 'http://core-service:8080',
+        }
+        for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
+            text = read(path)
+            with self.subTest(proxy=path):
+                self.assertRegex(text, r'resolver\s+127\.0\.0\.11\s+valid=10s\s*;')
+                for host in ('core-service:8080', 'content-service:8081',
+                             'operations-service:8082', 'world-service:8083'):
+                    self.assertRegex(text, rf'set \$upstream_\w+ http://{re.escape(host)}\s*;')
+                self.assertNotRegex(text, r'proxy_pass\s+http://(?:core|content|operations|world)-service:')
+                for route, expected in samples.items():
+                    self.assertEqual(expected, nginx_upstream(text, route), route)
+
     def test_nginx_proxy_waits_beyond_the_75s_generation_deadline(self):
         # Content의 AI 생성 대기(75초)보다 길어야 nginx가 먼저 끊지 않는다. 첫 일치가 서버 수준 값이다.
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
@@ -1065,7 +1098,8 @@ class ConfigurationTest(unittest.TestCase):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             for location in ['location = /api/v1/world-studios {', 'location /api/v1/world-studios/ {']:
-                self.assertIn(location + '\n        proxy_pass http://world-service:8083;', text)
+                self.assertIn(location + '\n        proxy_pass $upstream_world;', text)
+            self.assertIn('set $upstream_world http://world-service:8083;', text)
         text = (ci.ROOT / 'frontend/vite.config.ts').read_text()
         self.assertIn('world-studios', text)
         self.assertIn("VITE_WORLD_DEV_PROXY_TARGET || 'http://localhost:8083'", text)
@@ -1089,7 +1123,8 @@ class ConfigurationTest(unittest.TestCase):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             for location in ['location = /api/v1/public/world-studios {', 'location /api/v1/public/world-studios/ {']:
-                self.assertIn(location + '\n        proxy_pass http://world-service:8083;', text)
+                self.assertIn(location + '\n        proxy_pass $upstream_world;', text)
+            self.assertIn('set $upstream_world http://world-service:8083;', text)
         vite = (ci.ROOT / 'frontend/vite.config.ts').read_text()
         pattern = re.search(r"'(\^/api/v1/\(\?:world-studios[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
         for path in ['/api/v1/world-studios', '/api/v1/world-studios/id', '/api/v1/public/world-studios',
@@ -1113,7 +1148,8 @@ class ConfigurationTest(unittest.TestCase):
                 with self.subTest(proxy=path, route=route):
                     _, prefix, body = max((l for l in locations if l[0] != '=' and route.startswith(l[1])), key=lambda l: len(l[1]))
                     self.assertIn(prefix, ['/api/v1/works/', '/api/v1/public/works/'])
-                    self.assertIn('proxy_pass http://content-service:8081;', body)
+                    self.assertIn('proxy_pass $upstream_content;', body)
+                    self.assertIn('set $upstream_content http://content-service:8081;', text)
         vite = (ci.ROOT / 'frontend/vite.config.ts').read_text()
         pattern = re.search(r"'([^']*works[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
         for route in routes + ['/api/v1/public/works/work-id/world-cards?upto=3']:
@@ -1123,7 +1159,8 @@ class ConfigurationTest(unittest.TestCase):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             for location in ['location = /api/v1/operations/support {', 'location ^~ /api/v1/operations/support/ {']:
-                self.assertIn(location + '\n        proxy_pass http://operations-service:8082;', text)
+                self.assertIn(location + '\n        proxy_pass $upstream_operations;', text)
+            self.assertIn('set $upstream_operations http://operations-service:8082;', text)
             # 서비스 토큰 CRUD(inquiries·notices·events)는 공개 진입점에 열지 않는다.
             for private in ['/api/v1/operations/inquiries', '/api/v1/operations/notices', '/api/v1/operations/events']:
                 self.assertNotIn(private, text)
@@ -1134,19 +1171,19 @@ class ConfigurationTest(unittest.TestCase):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             for location in ['location = /api/v1/operations/works {', 'location ^~ /api/v1/operations/works/ {']:
-                self.assertIn(location + '\n        proxy_pass http://operations-service:8082;', text)
+                self.assertIn(location + '\n        proxy_pass $upstream_operations;', text)
 
     def test_operations_comments_public_routes_go_to_operations(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             for location in ['location = /api/v1/operations/comments {', 'location ^~ /api/v1/operations/comments/ {']:
-                self.assertIn(location + '\n        proxy_pass http://operations-service:8082;', text)
+                self.assertIn(location + '\n        proxy_pass $upstream_operations;', text)
 
     def test_operations_admin_activities_public_route_goes_to_operations(self):
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
             text = (ci.ROOT / path).read_text()
             for location in ['location = /api/v1/operations/admin/activities {', 'location ^~ /api/v1/operations/admin/activities/ {']:
-                self.assertIn(location + '\n        proxy_pass http://operations-service:8082;', text)
+                self.assertIn(location + '\n        proxy_pass $upstream_operations;', text)
 
     def test_operations_dashboard_llmops_alerts_and_jobs_routes_go_to_operations(self):
         # DEC-55: 운영 대시보드·LLMOps·경고·작업 감시 API는 네 접두와 하위 경로를 Operations로 보낸다(일반 /api보다 구체적).

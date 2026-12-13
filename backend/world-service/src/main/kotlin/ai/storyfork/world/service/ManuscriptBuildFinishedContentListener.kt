@@ -3,14 +3,15 @@ package ai.storyfork.world.service
 import ai.storyfork.world.client.WorkAccessClient
 import ai.storyfork.world.client.dto.ManuscriptBuildContinueUpdateRequest
 import org.slf4j.LoggerFactory
-import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
+import org.springframework.transaction.event.TransactionalEventListener
 
 @Component
 class ManuscriptBuildFinishedContentListener(private val content: WorkAccessClient) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @EventListener
+    /** WorldStudio TX 커밋 뒤에만 Content continue-update를 부른다(커밋 전 호출은 OPEN_JOB 거절). */
+    @TransactionalEventListener
     fun onFinished(event: ManuscriptBuildFinished) {
         try {
             content.continueManuscriptBuildUpdate(

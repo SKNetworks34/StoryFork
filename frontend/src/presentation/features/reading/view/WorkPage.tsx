@@ -196,7 +196,7 @@ export function WorkPage() {
                 : vm.relationsFailed ? <p role="alert">포크 소설을 불러오지 못했어요. <button type="button" className="btn sm" onClick={vm.retryRelations}>다시 불러오기</button></p>
                 : topForks.length ? topForks.slice(0, 3).map((f, i) => (
                   <Go key={f.id} to={`/work/${f.id}`} className="ifl pk"><span className={`rkn${f.canonical ? '' : ` md md${i + 1}`}`}>{i + 1}</span><div><b>{f.title}</b><small>{f.forkAt}화에서 포크 · {f.author} · “{f.dir}”{f.statisticsSupported!==false && ` · ♥ ${kfmt(f.likes)}`}</small></div></Go>
-                )) : <p style={{ margin: '8px 0 0' }}>아직 포크된 전개가 없어요. <Go to={`/writing-policy?method=fork&work=${id}`} className="server-link">이 소설로 포크하기</Go></p>}
+                )) : <p style={{ margin: '8px 0 0' }}>아직 포크된 전개가 없어요.{forkList?.length ? <> <Go to={`/writing-policy?method=fork&work=${id}`} className="server-link">이 소설로 포크하기</Go></> : null}</p>}
                 {topForks.length > 0 && <Go to={`/ifs?w=${id}`} className="btn sm" style={{ width: '100%', marginTop: 8 }}>{topForks.length > 3 ? `전개 ${topForks.length}개 모두 보기 →` : '이 소설의 포크 소설 보기 →'}</Go>}
               </div>
             )}

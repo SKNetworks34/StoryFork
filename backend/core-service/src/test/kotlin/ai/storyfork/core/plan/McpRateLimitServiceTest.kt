@@ -107,4 +107,24 @@ class McpRateLimitServiceTest {
         assertTrue(limited.retryAfterSeconds >= 1)
         assertTrue(limited.retryAfter > Duration.ZERO)
     }
+
+    @Test
+    fun `stale day counters are purged past threshold`() {
+        val oldDay = Instant.parse("2026-12-09T15:00:00Z")
+        val newDay = Instant.parse("2026-12-10T15:00:00Z")
+        val members = List(10_001) { UUID.randomUUID() }
+        members.forEach { id ->
+            `when`(plans.currentPlan(id, oldDay)).thenReturn(MemberPlanResponse("free", null, null))
+            assertEquals(McpRateLimitDecision.Allowed, service.tryAcquire(id, oldDay))
+        }
+        `when`(plans.currentPlan(members[0], newDay)).thenReturn(MemberPlanResponse("free", null, null))
+        assertEquals(McpRateLimitDecision.Allowed, service.tryAcquire(members[0], newDay))
+
+        val daysField = McpRateLimitService::class.java.getDeclaredField("days")
+        daysField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val days = daysField.get(service) as Map<UUID, *>
+        assertEquals(1, days.size)
+        assertTrue(days.containsKey(members[0]))
+    }
 }

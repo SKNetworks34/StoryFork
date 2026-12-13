@@ -44,7 +44,7 @@ class WorldDocFillService(
                 DOC_FILL_CREDIT_LIMIT, reservation)
             val answer = try { ai.fill(input) } catch (e: InitialWorldCallFailure) { throw failure(e.code) }
             val parsed = try { WorldDocFillOutputValidation.parse(input, answer) } catch (_: IllegalArgumentException) { throw failure("AI_OUTPUT_INVALID") }
-            parsed to (parsed.credits ?: BigDecimal.ZERO).min(DOC_FILL_CREDIT_LIMIT)
+            parsed.copy(credits = null) to (parsed.credits ?: BigDecimal.ZERO).min(DOC_FILL_CREDIT_LIMIT)
         }
     }
 

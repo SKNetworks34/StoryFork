@@ -17,9 +17,6 @@ import ai.storyfork.content.work.service.WorkWorldService
 import ai.storyfork.content.manuscript.domain.*
 import ai.storyfork.content.manuscript.service.dto.*
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
-import ai.storyfork.content.world.domain.WorldConflict
-import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.service.dto.ManuscriptBuildRequest
 import java.io.IOException
 import java.util.UUID
@@ -109,12 +106,9 @@ class ManuscriptImportService(
         }
     }
 
-    /** 시작 API에서 [WorldStudioExceptionHandler]가 code·문구를 붙이는 예외는 같은 값으로 옮긴다(WorkWorldService.studioCall과 같은 매핑). 그 밖은 null이다. */
+    /** 시작 API에서 [WorldStudioExceptionHandler]가 code·문구를 붙이는 로컬 예외는 같은 값으로 옮긴다(WorkWorldService.studioCall과 같은 매핑). World HTTP는 ContentFailure로 이미 잡힌다. 그 밖은 null이다. */
     private fun studioRejection(error: RuntimeException): ManuscriptImportWorldBuild? {
         val body = checkNotNull(when (error) {
-            is WorldStudioFailure -> studioErrors.failure(error)
-            is WorldNotFound -> studioErrors.missing()
-            is WorldConflict -> studioErrors.conflict()
             is IllegalArgumentException -> studioErrors.invalid()
             is DataAccessException, is TransactionException -> studioErrors.persistence()
             else -> return null

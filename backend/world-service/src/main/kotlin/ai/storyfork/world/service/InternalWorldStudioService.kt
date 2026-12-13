@@ -12,6 +12,7 @@ import ai.storyfork.world.studio.repository.WorldDraftRepository
 import ai.storyfork.world.studio.repository.WorldRevisionRepository
 import java.time.Instant
 import java.util.UUID
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -35,6 +36,7 @@ class InternalWorldStudioService(
     private val outbox: EventClient,
     @Qualifier("worldStudioTransactionManager") studioManager: PlatformTransactionManager,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val transaction = TransactionTemplate(studioManager)
 
     fun list(): List<OperationsWorldResponse> = withLinks(transaction.execute { views(worlds.listForOperations()) }!!)
@@ -78,7 +80,13 @@ class InternalWorldStudioService(
             prepared.world.id, prepared.world.ownerSubject, prepared.name, prepared.world.visibility,
             prepared.world.currentRevisionId != null, restricted, prepared.world.genre, null, prepared.world.createdAt,
         )
-        return withLinks(listOf(view)).single()
+        // 제한 본문은 이미 커밋됐다. 연결 작품 조회 실패를 502로 덮지 않는다.
+        return try {
+            withLinks(listOf(view)).single()
+        } catch (e: ContentFailure) {
+            log.warn("restrict linked-work lookup failed for worldId={}", worldId, e)
+            view
+        }
     }
 
     /**

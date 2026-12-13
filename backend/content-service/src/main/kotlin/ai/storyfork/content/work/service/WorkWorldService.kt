@@ -8,9 +8,6 @@ import ai.storyfork.content.work.repository.WorkRepository
 import ai.storyfork.content.work.service.dto.WorkAccessResult
 import ai.storyfork.content.work.service.dto.WorkWorldLinkResponse
 import ai.storyfork.content.world.controller.WorldStudioExceptionHandler
-import ai.storyfork.content.world.domain.WorldConflict
-import ai.storyfork.content.world.domain.WorldNotFound
-import ai.storyfork.content.world.domain.WorldStudioFailure
 import ai.storyfork.content.world.domain.forkWorldCopy
 import ai.storyfork.content.world.domain.legacyWorldCopy
 import ai.storyfork.content.world.domain.readerUpto
@@ -202,19 +199,16 @@ class WorkWorldService(
     }
 
     /**
-     * ③의 WorldStudio 호출이 던지는 실패를 WorldStudio API와 같은 상태·code·detail의 [ContentFailure]로 옮긴다. [WorldStudioExceptionHandler]를 그대로 써서 어긋나지 않게 한다(MCP 도구와 같은 방식).
-     * WorkWorldController는 그 처리기 대상이 아니다: 컨트롤러 전체에 씌우면 기존 연결·독자 위키·이어받기의 DB 오류와 경로 값 오류 응답이 바뀐다. 그래서 독립 경로가 WorldStudio 호출만 직접 옮기고 그 밖의 실패는 그대로 둔다.
+     * ③의 World 호출이 던지는 실패를 World API와 같은 상태·code·detail의 [ContentFailure]로 옮긴다. [WorldStudioExceptionHandler]를 그대로 써서 어긋나지 않게 한다(MCP 도구와 같은 방식).
+     * WorkWorldController는 그 처리기 대상이 아니다: 컨트롤러 전체에 씌우면 기존 연결·독자 위키·이어받기의 DB 오류와 경로 값 오류 응답이 바뀐다. 그래서 독립 경로가 World 호출만 직접 옮기고 그 밖의 실패는 그대로 둔다.
+     * World HTTP 포트는 이미 [ContentFailure]로 맞추므로, 로컬 IllegalArgument·DB 예외만 여기서 옮긴다.
      */
     private fun <T> studioCall(call: () -> T): T = try {
         call()
     } catch (error: ContentFailure) {
-        // Http 포트가 이미 상태·code·detail을 맞춘다.
         throw error
     } catch (error: RuntimeException) {
         val answer = when (error) {
-            is WorldStudioFailure -> studioErrors.failure(error)
-            is WorldNotFound -> studioErrors.missing()
-            is WorldConflict -> studioErrors.conflict()
             is IllegalArgumentException -> studioErrors.invalid()
             is DataAccessException, is TransactionException -> studioErrors.persistence()
             else -> throw error
@@ -229,8 +223,6 @@ class WorkWorldService(
             studios.delete(world, subject, false)
         } catch (error: ContentFailure) {
             if (error.status != 404) log.warn("Fork 독립에 실패한 세계관 {}을 지우지 못했어요: {}", world, error.status)
-        } catch (_: WorldNotFound) {
-            // 세계관을 만들기 전에 실패했다.
         } catch (error: RuntimeException) {
             log.warn("Fork 독립에 실패한 세계관 {}을 지우지 못했어요: {}", world, error.javaClass.simpleName)
         }

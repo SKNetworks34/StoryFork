@@ -8,7 +8,7 @@ import ai.storyfork.content.attachment.service.CardAttachmentService
 import ai.storyfork.content.attachment.service.dto.AttachmentListResponse
 import ai.storyfork.content.attachment.service.dto.AttachmentRenameRequest
 import ai.storyfork.content.attachment.service.dto.AttachmentUploadPayload
-import ai.storyfork.content.world.domain.WorldNotFound
+import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.worldclient.WorldStudioClient
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -54,7 +54,7 @@ class CardAttachmentServiceTest {
     }
 
     @Test fun `every operation is a 404 for a removed card another world's card or a stranger's world before any attachment work`() {
-        for (missing in listOf<() -> Unit>({ `when`(worlds.hasCard(world, owner, card)).thenReturn(false) }, { `when`(worlds.hasCard(world, owner, card)).thenThrow(WorldNotFound()) })) {
+        for (missing in listOf<() -> Unit>({ `when`(worlds.hasCard(world, owner, card)).thenReturn(false) }, { `when`(worlds.hasCard(world, owner, card)).thenThrow(ContentFailure(404, "세계관을 찾을 수 없습니다.")) })) {
             reset(worlds); missing()
             for ((name, run) in operations) {
                 val failure = assertThrows(AttachmentFailure::class.java, { run("${world}", "${card}", "${owner}") }, name)

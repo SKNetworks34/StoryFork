@@ -1,0 +1,33 @@
+/* /me/pay 요금제·충전 칸: 3열 고정이 좁은 폭에서 가격·버튼을 깨뜨리지 않게 한다. */
+.pay-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pay-plans > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.pay-plans b {
+  display: block;
+  font-size: 22px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.pay-plans .pay-meta {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.pay-plans .btn,
+.pay-plans .pay-block {
+  margin-top: 8px;
+}

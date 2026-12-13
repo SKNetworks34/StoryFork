@@ -32,18 +32,18 @@
 | `GET /api/v1/me/credits` | `{ total: number, items: [{ kind, remaining: number, expiresAt }] }` — items는 소멸이 빠른 순 |
 | `GET /api/v1/me/credits/history` | `{ items: [{ type: 'grant' \| 'spend' \| 'expire' \| 'revoke', kind, amount: number, occurredAt, operation: string \| null, sources: [{ kind, amount: number }] }] }` — 최신순 |
 | `GET /api/v1/credit-products` | `[{ code, priceKrw, credits }]` — 상수 상품 `credit-100`(1,000원=100)·`credit-550`(5,000원=550)·`credit-1200`(10,000원=1,200) |
-| `POST /api/v1/me/credit-purchases` | body `{ productCode, orderKey }` → 주문 `{ id, productCode, priceKrw, credits, status:'paid', orderKey, createdAt }` (201). 같은 `orderKey`는 처음 결과. 없는 상품 400 `UNKNOWN_CREDIT_PRODUCT` |
+| `POST /api/v1/me/credit-purchases` | body `{ productCode, orderKey }` → 주문 `{ id, productCode, priceKrw, credits, status:'paid', orderKey, createdAt }` (201). 같은 `orderKey`는 처음 결과. 같은 키가 다른 상품(구독·다른 충전)에 쓰였으면 409 `CREDIT_ORDER_KEY_CONFLICT`. 없는 상품 400 `UNKNOWN_CREDIT_PRODUCT` |
 | `GET /api/v1/me/credit-purchases` | 위 주문 배열, 최신순 |
 | `GET /api/v1/plans` | `[{ code, name, priceKrw, credits, mcpPerMinute, mcpPerDay }]` — Free·Pro·Max 상수 |
 | `GET /api/v1/me/plan` | `{ plan, startedAt, expiresAt, mcpUsedToday }` — 없거나 만료면 `plan:'free'`, 날짜 null. `mcpUsedToday`는 오늘(KST) MCP API Key 호출 수 |
-| `POST /api/v1/me/plan-subscriptions` | body `{ plan, orderKey }` → 위 현재 요금제(201). 같은 `orderKey`는 처음 결과. 같은/하위 409 `PLAN_CHANGE_NOT_ALLOWED`, 없는 요금제 400 `UNKNOWN_PLAN` |
+| `POST /api/v1/me/plan-subscriptions` | body `{ plan, orderKey }` → 위 현재 요금제(201). 같은 `orderKey`는 처음 결과. 같은 키가 다른 상품(충전·다른 요금제)에 쓰였으면 409 `PLAN_ORDER_KEY_CONFLICT`. 같은/하위 409 `PLAN_CHANGE_NOT_ALLOWED`, 없는 요금제 400 `UNKNOWN_PLAN` |
 
 ### 모의 결제·주문(DEC-67, #8)
 
 - 외부 PG 없음. 버튼 확인 → 주문 `paid`와 같은 트랜잭션에서 `CreditKind.PURCHASE` 지급.
 - 주문 표 `credit_order`(Flyway `V17__credit_purchase.sql`): `member_id`·`product_code`·`price_krw`·`credits`·`status`·`order_key` UNIQUE(member_id, order_key)·`created_at`. #31 구독이 재사용.
 - 구매분은 만료 없음: 원장 `expires_at`이 NOT NULL이라 `CreditExpiry.never()`(9999-12-31)로 두고 기존 소멸 스케줄러가 사실상 건드리지 않는다.
-- 화면은 "모의 결제 — 실제로 결제되지 않아요"를 명시하고, 확인 대화를 열 때 `orderKey = crypto.randomUUID()` 한 번.
+- 화면은 "모의 결제 — 실제로 결제되지 않아요"를 명시하고, 상품·요금제별로 진행 중 `orderKey`를 둔다. 응답을 못 받거나 5xx면 같은 키로 재시도하고, 성공(200·201)이나 서버가 명확히 거절한 4xx(409 포함) 뒤에만 새 키를 쓴다(화면을 떠나면 키는 버려도 된다).
 
 ### 요금제(DEC-68, #31)
 
