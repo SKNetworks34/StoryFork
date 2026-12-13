@@ -19,15 +19,3 @@ data class WorldDraftResponse(
     /** summary 초안만 true. 기본 응답은 null이라 빠진다(#1038). */
     @JsonInclude(JsonInclude.Include.NON_NULL) val cardsLite: Boolean? = null
 )
-
-/** 카드 하나의 그 시점 관계(#1038). */
-data class CardRelationsResponse(val relationships: List<RelationshipPayload>, val relationshipEpisodes: Map<UUID, Int>)
-
-/** 카드 하나 전체. 기본 GET의 그 카드와 같다(#1038). */
-data class CardReadResponse(val card: CardPayload)
-
-/** 보이는 카드끼리의 관계 조회. [cardIds]는 문자열로 받아 UUID가 아니면 422가 되게 한다. */
-data class RelationQueryRequest(val episode: Int? = null, val cardIds: List<String> = emptyList())
-
-/** 양 끝이 모두 요청 카드인 관계. [truncated]면 5000개에서 잘렸다. */
-data class RelationQueryResponse(val relationships: List<RelationshipPayload>, val relationshipEpisodes: Map<UUID, Int>, val truncated: Boolean)

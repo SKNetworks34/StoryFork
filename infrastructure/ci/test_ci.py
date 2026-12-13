@@ -90,12 +90,13 @@ class SelectionTest(unittest.TestCase):
                 plan = ci.select([path])
                 self.assertEqual(([], [], [], True), (plan['unit'], plan['integration'], plan['system'], plan['infra']))
 
-    def test_expanded_runtime_data_preserves_content_selection_and_adds_configuration(self):
-        for path in ['backend/content-service/src/main/resources/genre-templates.json',
-                     'backend/content-service/src/main/resources/sample-worlds-expanded/manifest.json',
-                     'backend/content-service/src/main/resources/sample-worlds-expanded/world-001.json']:
+    def test_expanded_runtime_data_preserves_world_selection_and_adds_configuration(self):
+        # P3-2b 이후 장르 템플릿·확장 샘플은 world-service 리소스다.
+        for path in ['backend/world-service/src/main/resources/genre-templates.json',
+                     'backend/world-service/src/main/resources/sample-worlds-expanded/manifest.json',
+                     'backend/world-service/src/main/resources/sample-worlds-expanded/alternate_history-001.json']:
             with self.subTest(path=path):
-                baseline = ci.select(['backend/content-service/src/main/resources/application.yaml'])
+                baseline = ci.select(['backend/world-service/src/main/resources/application.yaml'])
                 baseline['infra'] = True
                 self.assertEqual(baseline, ci.select([path]))
 
@@ -258,7 +259,7 @@ class SelectionTest(unittest.TestCase):
         self.assertNotIn("operations", {r["service"] for r in plan["unit"]})
 
     def test_content_test_only_does_not_launch_system_or_other_services(self):
-        plan = ci.select(["backend/content-service/src/test/kotlin/ai/storyfork/content/world/WorldServiceTest.kt"])
+        plan = ci.select(["backend/content-service/src/test/kotlin/ai/storyfork/content/world/LegacyWorldServiceTest.kt"])
         self.assertEqual([{"service": "content", "scope": "all"}], plan["unit"])
         self.assertEqual(plan["unit"], plan["integration"])
         self.assertEqual([], plan["system"])
@@ -963,12 +964,13 @@ class ConfigurationTest(unittest.TestCase):
             self.assertIn("exclude integrationTestClasses", build)
             self.assertIn("include integrationTestClasses", build)
 
-    def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
+    def test_graph_credentials_are_redacted_and_only_world_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):
             self.assertEqual('[redacted] [redacted]', ci.redact('short-graph-secret short-db-secret'))
         workflow = (ci.ROOT / '.github/workflows/ci.yml').read_text()
         integration = workflow_jobs(workflow)['service']
-        self.assertIn("(matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community'", integration)
+        self.assertIn("matrix.service == 'world' && 'neo4j:5.26.0-community'", integration)
+        self.assertNotIn("matrix.service == 'content' || matrix.service == 'world') && 'neo4j:", integration)
         self.assertIn('NEO4J_URI: bolt://127.0.0.1:7687', integration)
         self.assertIn('NEO4J_PASSWORD:', integration)
         self.assertIn('"$RUNNER_TEMP/neo4j.log"', integration)

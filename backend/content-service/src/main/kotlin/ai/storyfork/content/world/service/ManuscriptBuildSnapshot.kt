@@ -40,9 +40,6 @@ class ManuscriptBuildSnapshot(
         })
     }
 
-    internal fun publishedVersionIds(workId: String): Map<Int, String> =
-        access.publishedBuildEpisodes(workId).associate { it.number to it.versionId }
-
     /** 초안이나 최초 발행과 구별해 동결 입력 중 실제로 교체된 현재 발행본만 고른다. */
     internal fun replacements(workId: String, input: ManuscriptBuildInput): Map<Int, String> =
         access.replacementContentVersions(workId, input.episodes.associate { it.number to it.versionId })

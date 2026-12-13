@@ -47,7 +47,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-amqp'
-    implementation 'org.neo4j.driver:neo4j-java-driver:6.0.2'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'tools.jackson.module:jackson-module-kotlin'
@@ -94,8 +93,6 @@ tasks.register('unitTest', Test) {
 tasks.register('integrationTest', Test) {
     maxHeapSize = '1g'
     systemProperty 'spring.test.context.cache.maxSize', '4'
-    // Shared Neo4j keeps fixed sample-world IDs across isolated PostgreSQL fixtures.
-    systemProperty 'app.worldstudio.expanded-seed-enabled', 'false'
     systemProperty 'app.worldstudio.sample-world-link-enabled', 'false'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

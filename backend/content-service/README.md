@@ -1,6 +1,6 @@
 # STORYFORK Content Service
 
-작품·회차·원고 버전·발행·Fork·독서·피드백·첨부와 세계관(WorldStudio)을 소유하는 독립 Spring Boot 앱입니다. 회원·인증·세션·크레딧은 Core가 정본이고, Core는 콘텐츠 요청을 중계하지 않습니다. 경계는 [서비스 경계](../../docs/design/service-boundaries.md)와 [이관·연동 계약](../../docs/design/content-service-migration-contract.md)을 따릅니다.
+작품·회차·원고 버전·발행·Fork·독서·피드백·첨부와 세계관 **연결·공개 경로 프록시**를 맡는 독립 Spring Boot 앱입니다. WorldStudio·옛 설정집 정본은 [world-service](../world-service/AGENTS.md)이고, Content는 `ai.storyfork.content.worldclient` HTTP로만 부릅니다. 회원·인증·세션·크레딧은 Core가 정본이고, Core는 콘텐츠 요청을 중계하지 않습니다. 경계는 [서비스 경계](../../docs/design/service-boundaries.md)·[콘텐츠 이관 계약](../../docs/design/content-service-migration-contract.md)·[World 분리 계약](../../docs/design/world-service-extraction-contract.md)을 따릅니다.
 
 ## 한눈에 보기
 
@@ -9,10 +9,10 @@
 | 앱 | Gradle 프로젝트 `storyfork-content-service`, group `ai.storyfork`, 패키지 `ai.storyfork.content`, main `ContentServiceApplication`(`Application.kt`) |
 | 런타임 | JDK 21 · Kotlin 2.4.10 · Spring Boot 4.1.0 · Gradle 9.5.1 wrapper(Core와 같음) |
 | 주소 | `127.0.0.1:8081`(Core 8080, 운영 8082와 구분) |
-| 공개 진입 | nginx·Vite가 `/api/v1/works`·`/api/v1/public/works`·`/api/v1/world-studios`·`/api/v1/public/world-studios`·`/api/v1/image-generations`·`/api/v1/public/genres`·`/api/v1/public/card-categories`·`/api/v1/public/cover-references/`·`/api/v1/me/storage-usage`만 Content로 보내고 나머지 `/api`는 Core로 보냄 |
+| 공개 진입 | nginx·Vite가 `/api/v1/works`·`/api/v1/public/works`·`/api/v1/image-generations`·`/api/v1/public/genres`·`/api/v1/public/cover-references/`·`/api/v1/me/storage-usage`와 카드 첨부(`/world-studios/.../attachments`)를 Content로, `/api/v1/world-studios`·`/api/v1/public/world-studios`·`/api/v1/public/card-categories`는 world-service(8083)로 보내고 나머지 `/api`는 Core로 보냄 |
 | 내부 진입 | `/internal/v1/**`(운영·AI 서비스 토큰), `/mcp`(AI용 MCP). 공개 proxy에 등록하지 않음 |
-| 저장소 | PostgreSQL(원문·버전·Fork·피드백), Neo4j(세계관 관계 정본), MinIO/S3(첨부·표지·이미지), Elasticsearch(원고·검색 색인), RabbitMQ(알림 사건 발행) |
-| 외부 연동 | Core(인증·닉네임·크레딧), AI Service(생성·전처리·분석·연재), 운영 서비스(내부 API 호출자) |
+| 저장소 | PostgreSQL(원문·버전·Fork·피드백·`work.world_studio_id`), MinIO/S3(첨부·작품/회차 표지·이미지), Elasticsearch(원고·검색 색인), RabbitMQ(알림 사건 발행). 세계관 PG·Neo4j는 world-service |
+| 외부 연동 | Core(인증·닉네임·크레딧), World Service(세계관 정본 HTTP), AI Service(생성·전처리·분석·연재), 운영 서비스(내부 API 호출자) |
 | 범위 밖 | 로그인·refresh·CSRF 발급과 회원·크레딧 정본(Core), 원본 변경 알림·반영(DEC-34·37) |
 
 ## 소유 업무
@@ -26,7 +26,7 @@
 | 문맥 | `context` | 작가·독자 허용 문맥, 원고 Q&A 검색 |
 | 원고 파일 | `manuscript` | TXT·EPUB 가져오기·내보내기, 원고 색인 |
 | 회차 원고 전처리 | `preprocessing` | 원고로 세계관 최초 구축·업데이트 작업(DEC-50) |
-| 세계관 | `world` | 옛 작품 설정집·체크포인트, 독립 WorldStudio(카드·관계·확정 버전·공개·표지·카드 이미지), 초기 분석·검토 |
+| 세계관 | `world`·`worldclient` | 옛 설정집·WorldStudio 공개 경로 프록시, `SampleSeedMigrationCallback`(예약), Content→World HTTP 클라이언트. 정본 CRUD는 world-service |
 | 첨부 | `attachment` | 설정·카드 첨부, 작품 표지, 회차 이미지 |
 | 독자 참여 | `comment`, `feedbackreport`, `editsuggestion`, `notice`, `interest`, `like`, `reading` | 댓글·댓글 분석, 제보, 수정 제안, 작품 소식, 관심·좋아요·독서 기록 |
 | AI 자율 연재 | `serial` | 독자 게시판·투표·제안, 스케줄 실행(UC-18) |
@@ -42,8 +42,8 @@
 ./gradlew bootRun   # 이 디렉터리에서, JDK 21 JAVA_HOME과 필요한 변수만 프로세스에 설정
 ```
 
-- 콘텐츠·WorldStudio·첨부는 활성화 변수 없이 항상 켜져 있어 필수 설정이 없거나 형식이 틀리면 기동이 실패합니다. 포트는 `--server.port`로 바꿉니다.
-- 시작할 때 Content·WorldStudio·설정 첨부·콘텐츠 이미지 migration을 각자의 history에 적용하고 JPA는 `validate`만 합니다.
+- 콘텐츠·첨부는 활성화 변수 없이 항상 켜져 있어 필수 설정이 없거나 형식이 틀리면 기동이 실패합니다. WorldStudio·옛 설정집 정본·migration은 world-service다. 포트는 `--server.port`로 바꿉니다.
+- 시작할 때 Content·설정 첨부·콘텐츠 이미지 migration을 각자의 history에 적용하고 JPA는 `validate`만 합니다.
 - 설정은 루트 `.env` 한 곳에서 관리합니다. 서비스별 `.env`를 만들거나 전체 파일을 source하지 않습니다. Compose는 필요한 값만 각 런타임에 전달합니다.
 - 네이티브 Frontend는 같은 origin의 `/api` proxy(`VITE_DEV_PROXY_TARGET`, `VITE_CONTENT_DEV_PROXY_TARGET`)로 두 소유 서비스에 라우팅합니다.
 
@@ -51,8 +51,7 @@
 |---|---|---|---|
 | `DATABASE_URL` · `DATABASE_USER` · `DATABASE_PASSWORD` | 없음 | ✅ | `jdbc:postgresql:` URL, Core와 같은 대상·계정 |
 | `CONTENT_CORE_AUTH_TOKEN` | 빈 값 | ✅ | Core와 동일한 별도 서비스 자격(32자 이상·개행 없음). 사용자 Bearer·JWT 서명 키·`INTERNAL_TOKEN`과 다름 |
-| `NEO4J_PASSWORD` | 빈 값 | ✅ | WorldStudio 관계 정본 |
-| `NEO4J_URI` · `NEO4J_USERNAME` · `NEO4J_DATABASE` | `bolt://127.0.0.1:7687` · `neo4j` · `neo4j` | | |
+| `WORLD_SERVICE_BASE_URL` · `CONTENT_WORLD_SERVICE_TOKEN` | `http://127.0.0.1:8083` · (토큰) | ✅ | world-service HTTP. Neo4j·세계관 PG는 world-service |
 | `CORE_AUTH_BASE_URL` | `http://127.0.0.1:8080` | | Core 인증 origin |
 | `CORE_AUTH_CONNECT_TIMEOUT` · `CORE_AUTH_READ_TIMEOUT` | `1s` · `3s` | | |
 | `INTERNAL_TOKEN` | 빈 값 | 생성 시 | Content↔AI 공용 토큰. OpenAI 키·모델은 AI에만 전달 |
@@ -72,8 +71,7 @@
 | Spring 속성 | 기본값 | 설명 |
 |---|---|---|
 | `app.manuscript-build.enabled` | `false` | 회차 원고 전처리. 꺼져 있으면 접수 503 |
-| `app.worldstudio.expanded-seed-enabled` | `true` | 확장 역사·전승 샘플 적재(시연용) |
-| `app.worldstudio.sample-world-link-enabled` | `true` | CSV 샘플 작품의 WorldStudio 예약·자동 연결 |
+| `app.worldstudio.sample-world-link-enabled` | `true` | CSV 샘플 작품의 WorldStudio **예약**(Content V16). 자동 연결·템플릿·확장 시더는 world-service |
 | `spring.servlet.multipart.max-file-size` · `max-request-size` | `50MB` · `51MB` | 원고 가져오기 한도. 첨부 업로드의 10 MiB 검사는 별도 |
 
 nginx 업로드 한도는 `works/` 51m, `world-studios/` 11m, `image-generations/` 6m입니다.
@@ -93,9 +91,9 @@ flowchart LR
   Ctrl --> Svc["Service"]
   Mcp --> Svc
   Svc --> Repo["Repository·Entity"]
-  Svc --> Cli["Client<br/>Core·AI·S3·ES"]
+  Svc --> Cli["Client<br/>Core·AI·World·S3·ES"]
   Repo --> PG[("PostgreSQL")]
-  Svc --> Neo[("Neo4j")]
+  Cli --> World["world-service<br/>세계관·Neo4j"]
   Svc --> Outbox["content_event_outbox"] --> MQ[("RabbitMQ<br/>storyfork.events")]
 ```
 
@@ -613,8 +611,7 @@ stateDiagram-v2
 - 관계는 보이는 카드끼리의 기준 회차 시점(`graph.read(세계관, 기준 회차)`)입니다.
 - 공개 목록의 세계관별 기준 회차는 페이지 전체에 연결 작품 조회(`findAllByWorldStudioIdIn`) 한 번(응답 직전 연결 확인에 한 번 더)과 `WorkRepository.lastPublishedOfPublicWorks`(본문 안 읽음) 한 번으로 셉니다.
 - 공개 읽기(상세·카드 이미지·목록·카드 검색·색인)는 응답 직전 세계관별 현재 확정 버전 id와 연결 여부를 다시 읽어 바뀌었으면 처음부터 다시 읽고(`stable`, 최대 3번) 끝내 안정되지 않으면 409입니다.
-- 설정 링크(링크 대상이 `card:<uuid>`인 마크다운 링크, DEC-53)는 `PublicWorldService.hideCardLinks`가 응답에 실리는 보이는 카드가 아닌 대상만 글자로 바꾸고, 링크 아닌 모양(`<card:id>`·제목 붙은 링크 등)에 남은 `card:<uuid>`도 지웁니다. 숨은 카드 id는 응답 어디에도 남지 않습니다(상세·독자 위키·Fork 이어받기, REST·MCP 공통).
-- AI 요청(세계관 검토·초기 분석 입력의 카드 본문 출처·원고 Q&A 관계 근거)에는 `stripCardLinks`로 모든 링크를 글자로 벗겨 보냅니다. 초기 분석의 출처 해시·근거 구간은 벗긴 글 기준입니다.
+- 설정 링크(`hideCardLinks`)·AI용 `stripCardLinks`는 world-service 정본이다. Content는 독자 위키·Fork 이어받기 등에서 worldclient 응답을 그대로 쓰거나 같은 규칙의 Content 헬퍼(`hideCardLinks`)만 쓴다.
 
 **공개 세계관·카드 검색** ([계약](../../docs/design/work-search-ranking-contract.md), `PublicWorldController`·`PublicWorldService`, 색인 `ai.storyfork.content.search`)
 
@@ -849,12 +846,11 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   C["Content Service"] --> PG[("PostgreSQL<br/>contentDataSource")]
-  C --> N[("Neo4j<br/>세계관 관계")]
+  C --> W["world-service<br/>세계관 PG·Neo4j"]
   C --> S3[("MinIO·S3<br/>첨부·표지·이미지")]
   C --> ES[("Elasticsearch<br/>원고·검색 색인")]
   C --> MQ[("RabbitMQ<br/>storyfork.events")]
   PG --- H1["content_schema_history"]
-  PG --- H2["worldstudio.world_studio_schema_history"]
   PG --- H3["setting_attachment_schema_history"]
   PG --- H4["content_image_schema_history"]
 ```
@@ -866,7 +862,7 @@ local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core와 Content DB�
 | 이력 테이블 | 위치 | 비고 |
 |---|---|---|
 | `content_schema_history` | `db/migration/` 아래 10개 leaf: `work`·`episode`·`world`·`episode_version`·`publication`·`fork`·`proposal`·`plan`·`preprocessing`·`sample` | [`ContentPersistenceConfig.MIGRATION_LOCATIONS`](src/main/kotlin/ai/storyfork/content/_common/config/ContentPersistenceConfig.kt)가 이 leaf만 발견하고 전역 버전 순서를 검증. root 직하 SQL·`db/migration/content` 없음 |
-| `worldstudio.world_studio_schema_history` | `db/migration/worldstudio` | 서버 시작 시 `WorldStudioConfig`가 migrate·validate([안내](src/main/resources/db/migration/worldstudio/README.md)) |
+| `worldstudio.world_studio_schema_history` | world-service `db/migration/worldstudio` | Content는 migrate하지 않음. world-service `WorldStudioConfig`가 담당 |
 | `setting_attachment_schema_history` | `db/migration/settingattachment` | V1 설정 첨부, V2 카드 첨부(`world_card_id`) |
 | `content_image_schema_history` | `db/migration/contentimage` | V1 원고 이미지, V2 `alt_text` |
 
@@ -964,25 +960,12 @@ local/dev/demo Compose는 PostgreSQL 인스턴스 하나에 Core와 Content DB�
 | 대상 | 방식 | 규칙 |
 |---|---|---|
 | 작품 샘플 | Flyway `sample/V16`([CSV 정본](../../infrastructure/sample-data/README.md)) | 원문 근거가 있는 공개 시점만 부여, 불확실한 값은 비공개. rich 대상 편집과 following Fork의 rich detach는 409, 원작의 새 단순 설정 초안·확정은 rich 상세를 바꾸지 않고 허용 |
-| 샘플 WorldStudio 연결 | `app.worldstudio.sample-world-link-enabled` | [계약](../../infrastructure/sample-data/README.md#worldstudio용-샘플-변환) |
-| 장르 예시 템플릿 | `GenreTemplateSeeder`가 시작 시 `WorldStudioService`로 생성(SQL 아님) | 아래 목록 |
-| 확장 역사·전승 샘플 | `app.worldstudio.expanded-seed-enabled=true`(시연용) | 없는 세계관과 엄격한 원본 검사를 통과한 기존 샘플만 대상. 확장 중 공개 조회는 기존 확정 카드를 유지하고 관계를 unavailable로 표시 |
-
-장르 템플릿 ([설계](../../docs/design/worldstudio-independent-schema.md#플랫폼-장르-템플릿-세계관), [템플릿 안내](../../infrastructure/sample-data/genre-templates/README.md)):
-
-- Core 운영 관리자(`auth/V8`의 `admin@example.test`, `GenreTemplateSeeder.TEMPLATE_OWNER`) 소유 세계관 26개(창작 11종 386장, 신화·고전 15종 868장)입니다. 공개된 샘플 관리자 비밀번호로 누구나 수정·삭제할 수 있습니다.
-- 인물 379명의 SOUL은 DEC-47 `characterDocs`에 본문과 분리하고 `goal`·`episodes`는 비웁니다. 역사 연구 7종은 기본 시더에서 빼고 확장 시더가 맡습니다.
-- 관계는 DEC-54 읽기 규칙으로 정규화합니다. 원전 권리·독립 감수는 미완(#425)이며 출처와 이용 조건을 보존합니다. 확장 기본 켬은 감수 완료를 뜻하지 않습니다. 역사 설정집 후보 확인과 DB 반영은 별도입니다.
-- 저장 완료된 옛 역사 원본은 이력을 검증해 기존 카드와 공개 선택을 보존하고 후보를 추가합니다. 과거 시드의 미완료 요청은 자동 복구하지 않고 보류합니다.
-- 새 템플릿은 카드와 세계관을 공개로 만듭니다. 기존 세계관의 공개 선택은 동결 원본 판정과 1회 공개 marker 계약을 따릅니다.
-- 장르별 실패(Neo4j 장애 등)는 오류 로그만 남기고 서버는 계속 뜨며 다음 시작 때 다시 시도합니다.
-- 템플릿 v2·SOUL 보완은 기존 ID·이력을 보존하고 고정 기준과 일치하는 초기 샘플만 갱신합니다. SOUL 보완은 카드·관계·초안·저장 이력을 비교해 다른 내용이나 사용자 수정은 건너뜁니다. 공개 설정과 표지는 바꾸지 않습니다.
-- 미완료 요청의 key·hash가 다르면 거절하고 오류를 기록합니다. `genre-templates-v1.json`·`genre-templates-v2.json`은 재시도 호환을 위해 동결합니다. 기존 v1 확정 버전과 v2 제거 카드 이력에는 첫 화·집필 지침 원문이 남습니다([보완 절차](../../infrastructure/sample-data/genre-templates/README.md#적재와-보존)).
+| 샘플 WorldStudio 예약 | `app.worldstudio.sample-world-link-enabled` | Content V16 예약만. 적재·연결·장르 템플릿·확장 시더는 world-service([계약](../../infrastructure/sample-data/README.md#worldstudio용-샘플-변환), [world-service](../world-service/README.md)) |
+| 장르 예시·확장 샘플 | world-service `GenreTemplateSeeder`·`ExpandedTemplateSeeder` | Content가 소유하지 않음 |
 
 ### Neo4j
 
-- WorldStudio 관계의 유일한 정본입니다. 회차별 `RELATED` 연결로 기록합니다([회차별 관계](#세계관--worldstudio)).
-- PG `relationship_state`에는 graph token·key/hash·예상 draft revision·완료 여부만 둡니다.
+- Content는 Neo4j에 연결하지 않습니다. 세계관 관계는 world-service 정본입니다([world-service](../world-service/README.md)).
 
 ### MinIO·S3
 

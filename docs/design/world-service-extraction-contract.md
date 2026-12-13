@@ -4,7 +4,7 @@
 
 고정 제약: 공개 API 경로·응답 유지 · 같은 PostgreSQL·`DATABASE_URL` 계열 · Flyway 이력 표로 소유 분리 · 분산 트랜잭션·새 브로커·새 production 의존성 금지 · AI 무변경 목표.
 
-상태: **P3-3 옛 설정집 이관 완료(브랜치 `refactor/world-legacy-settings`)**. WorldStudio(P3-2b)에 이어 옛 `world` leaf·`WorldService`·체크포인트가 world-service `worldlegacy` 스키마·`world_legacy_schema_history`로 옮겼다. 남은 이관: **P3-7**(Content 잔여 world 코드 정리).
+상태: **P3-7 Content 잔여 world 코드·허용 목록 정리 완료(브랜치 `refactor/world-content-cleanup`)**. WorldStudio(P3-2b)·옛 설정집(P3-3) 이관 뒤 Content에 남던 미사용 정본 코드·중복 테스트를 지웠다. Content는 `worldclient` HTTP·공개 경로 프록시·샘플 예약·연결 오케스트레이션만 남긴다.
 
 ---
 
@@ -383,7 +383,7 @@ P3-0(이 PR: 포트 DTO·Content 내부 API·멱등) → P3-2a(world-service에 
 | P3-2a ✅ | WorldStudio 도메인·Neo4j 코드를 world-service에 복사 | P3-1 후 |
 | P3-2b ✅ | 전환: Content 포트 HTTP, nginx·AI 콜백·운영→World·MCP 위임·Content WorldStudio 코드·EMF 삭제·D7 CAS·미완료 알림 재개·Flyway worldstudio 이관·시스템 시나리오 복원 | P3-2a 후 |
 | P3-3 ✅ | 옛 `world` leaf·`WorldService`·체크포인트 이관. works 하위 경로는 Content가 World 내부 API로 프록시. SQL은 `worldlegacy`·`world_legacy_schema_history`(재적재 승인). 쓰기 순서 표는 아래 | — |
-| P3-7 | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
+| P3-7 ✅ | Content 잔여 world 코드·허용 목록 정리. 테스트 이동 마무리 | 마지막 |
 
 ### P3-3 쓰기 순서 (Content 트랜잭션·잠금 안에서는 World HTTP 금지)
 
