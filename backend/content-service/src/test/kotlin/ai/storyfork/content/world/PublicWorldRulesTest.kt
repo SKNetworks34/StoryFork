@@ -2,55 +2,15 @@ package ai.storyfork.content.world
 
 import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content.world.domain.cardImageId
-import ai.storyfork.content.world.domain.isGenreCode
-import ai.storyfork.content.world.domain.isListed
-import ai.storyfork.content.world.domain.publicWorldPage
 import ai.storyfork.content.world.domain.readerUpto
 import ai.storyfork.content.world.domain.revealFromEpisode
 import ai.storyfork.content.world.domain.shownCardEpisode
-import ai.storyfork.content.world.domain.visibleRelationships
-import ai.storyfork.content.world.domain.worldVisibility
-import ai.storyfork.content.world.service.dto.RelationshipPayload
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
-import org.springframework.data.domain.PageRequest
 
-/** 공개 세계관과 독자 설정 위키의 순수 규칙(노출 판정·코드 검증·관계 필터·페이지 검증·독자 공개 회차). Spring·DB 없이 돈다. */
+/** Content가 쓰는 공개 카드 규칙(노출 판정·독자 공개 회차·카드 이미지 id). Spring·DB 없이 돈다. */
 class PublicWorldRulesTest {
-    private val a = UUID.randomUUID()
-    private val b = UUID.randomUUID()
-    private val c = UUID.randomUUID()
-    private fun relation(source: UUID?, target: UUID?) = RelationshipPayload(UUID.randomUUID(), source, target, "structural", label = "관계")
-
-    @Test fun `visibility accepts only the exact private and public codes`() {
-        assertEquals("public", worldVisibility("public"))
-        assertEquals("private", worldVisibility("private"))
-        listOf(null, "", " public", "Public", "friends").forEach {
-            assertThrows(IllegalArgumentException::class.java) { worldVisibility(it) }
-        }
-    }
-
-    @Test fun `a genre filter is a Content genre code in the genre-NN form and the old English codes are gone`() {
-        // 세계관 장르는 작품과 같은 Content 장르 코드다(DEC-56). 코드가 실제 있는지는 목록이 말해 주므로(없으면 빈 목록) 모양만 본다.
-        listOf("genre-01", "genre-30", "genre-31", "genre-100").forEach { assertTrue(isGenreCode(it), it) }
-        listOf("", "fantasy", "sf", "wuxia", "romcom", "genre-1", "genre-", "Genre-01", " genre-01", "genre-01 ", "genre-0a").forEach { assertFalse(isGenreCode(it), it) }
-    }
-
-    @Test fun `only a public world that has a saved revision is listed`() {
-        assertTrue(isListed("public", UUID.randomUUID()))
-        assertFalse(isListed("public", null))
-        assertFalse(isListed("private", UUID.randomUUID()))
-        assertFalse(isListed("private", null))
-    }
-
-    @Test fun `a relationship is public only when both ends are published cards`() {
-        val both = relation(a, b)
-        val others = listOf(relation(a, c), relation(c, UUID.randomUUID()), relation(a, null), relation(null, b), relation(null, null))
-        assertEquals(listOf(both), visibleRelationships(others + both, setOf(a, b)))
-        assertTrue(visibleRelationships(listOf(both), emptySet()).isEmpty())
-    }
-
     @Test fun `the reader reveal episode is read only from a top-level whole number of at least one`() {
         assertEquals(3, revealFromEpisode(mapOf("revealFromEpisode" to 3, "studio" to mapOf("item" to "x"))))
         // jsonb 숫자는 매퍼에 따라 Int·Long·BigDecimal·Double 어느 타입으로도 올 수 있어 값으로 읽는다(JSON에는 정수·실수 구분이 없어 3.0은 3이다).
@@ -126,21 +86,6 @@ class PublicWorldRulesTest {
         assertEquals(12, readerUpto("12"))
         listOf("0", "-1", "", " 3", "x", "1.5", "2147483648").forEach {
             assertEquals(422, assertThrows(ContentFailure::class.java) { readerUpto(it) }.status, it)
-        }
-    }
-
-    @Test fun `page defaults to 0 and size to 24 within 1 to 100`() {
-        assertEquals(PageRequest.of(0, 24), publicWorldPage(null, null))
-        assertEquals(PageRequest.of(2, 100), publicWorldPage("2", "100"))
-        assertEquals(PageRequest.of(0, 1), publicWorldPage(null, "1"))
-        // 가장 큰 page와 가장 큰 size의 오프셋도 int 안이어야 쿼리가 터지지 않는다.
-        assertEquals(PageRequest.of(21_474_836, 100), publicWorldPage("21474836", "100"))
-        assertTrue(publicWorldPage("21474836", "100").offset <= Int.MAX_VALUE)
-    }
-
-    @Test fun `bad page and size are 422 rather than a type conversion 400`() {
-        listOf("-1" to null, "x" to null, "" to null, "21474837" to null, "2147483647" to "100", null to "0", null to "101", null to "x").forEach { (page, size) ->
-            assertEquals(422, assertThrows(ContentFailure::class.java) { publicWorldPage(page, size) }.status)
         }
     }
 
