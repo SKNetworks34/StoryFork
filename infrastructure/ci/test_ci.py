@@ -964,12 +964,13 @@ class ConfigurationTest(unittest.TestCase):
             self.assertIn("exclude integrationTestClasses", build)
             self.assertIn("include integrationTestClasses", build)
 
-    def test_graph_credentials_are_redacted_and_only_content_integration_owns_neo4j(self):
+    def test_graph_credentials_are_redacted_and_only_world_integration_owns_neo4j(self):
         with patch.dict(os.environ, {'NEO4J_PASSWORD': 'short-graph-secret', 'TEST_WORLDSTUDIO_DATABASE_PASSWORD': 'short-db-secret'}):
             self.assertEqual('[redacted] [redacted]', ci.redact('short-graph-secret short-db-secret'))
         workflow = (ci.ROOT / '.github/workflows/ci.yml').read_text()
         integration = workflow_jobs(workflow)['service']
-        self.assertIn("(matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community'", integration)
+        self.assertIn("matrix.service == 'world' && 'neo4j:5.26.0-community'", integration)
+        self.assertNotIn("matrix.service == 'content' || matrix.service == 'world') && 'neo4j:", integration)
         self.assertIn('NEO4J_URI: bolt://127.0.0.1:7687', integration)
         self.assertIn('NEO4J_PASSWORD:', integration)
         self.assertIn('"$RUNNER_TEMP/neo4j.log"', integration)

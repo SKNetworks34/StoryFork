@@ -278,8 +278,8 @@ jobs:
         ports: ["127.0.0.1:5433:5432"]
         options: --health-cmd "pg_isready -U worldstudio_test -d worldstudio_password_test" --health-interval 3s --health-timeout 3s --health-retries 20
       neo4j:
-        # Content integration only; isolated runner storage, no external graph or paid calls.
-        image: ${{ (matrix.service == 'content' || matrix.service == 'world') && 'neo4j:5.26.0-community' || '' }}
+        # World integration only; isolated runner storage, no external graph or paid calls.
+        image: ${{ matrix.service == 'world' && 'neo4j:5.26.0-community' || '' }}
         env:
           NEO4J_AUTH: neo4j/worldstudio-ci-graph-password
         ports: ["127.0.0.1:7687:7687"]
