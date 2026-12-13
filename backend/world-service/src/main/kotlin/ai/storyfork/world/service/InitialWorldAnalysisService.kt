@@ -112,8 +112,12 @@ class InitialWorldAnalysisService(
             val reservation=try {
                 credits.reserve(actor.toString(),key,INITIAL_WORLD_CREDIT_LIMIT)
             } catch(error:Exception) {
-                if((error as? ContentFailure)?.code!="INSUFFICIENT_CREDIT")
-                    releaseQuietly(credits,actor.toString(),key)
+                if((error as? ContentFailure)?.code=="INSUFFICIENT_CREDIT") {
+                    // 준비 행이 running으로 남지 않게 failed로 닫은 뒤 409를 그대로 올린다.
+                    fail(worldId,actor,id,token!!,"INSUFFICIENT_CREDIT",false)
+                    throw error
+                }
+                releaseQuietly(credits,actor.toString(),key)
                 throw error
             }
             held=true

@@ -97,6 +97,23 @@ class WorldDocFillServiceTest {
         verify(ai, times(1)).fill(any(WorldDocFillAiRequest::class.java) ?: sent)
     }
 
+    @Test fun `public response omits AI-settled credits`() {
+        ready()
+        `when`(ai.fill(anyRequest())).thenReturn(
+            """{"lines":[{"target":"body","kind":"description","episode":2,"quote":"$look"}],"skipped":1,"model":"gpt-6-luna","credits":3.5}""",
+        )
+
+        val result = service.fill(world, hero.id, owner, true)
+
+        assertNull(result.credits)
+        assertEquals(listOf(WorldDocFillLine("body", "description", 2, look)), result.lines)
+        verify(credits).settle(
+            org.mockito.ArgumentMatchers.eq(owner.toString()) ?: owner.toString(),
+            anyString(),
+            org.mockito.ArgumentMatchers.eq(BigDecimal("3.5")) ?: BigDecimal("3.5"),
+        )
+    }
+
     @Test fun `an episode inherited from another work or without a saved version is not read`() {
         draft(hero); linked()
         manuscript(saved(1, "원작의 치삼이 있었다.", inherited = true), saved(2), saved(3, "내 치삼이 왔다."))
