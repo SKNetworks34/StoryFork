@@ -4,7 +4,9 @@ import ai.storyfork.content._common.exception.ContentFailure
 import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content._common.helper.MemberLimiter
 import ai.storyfork.content.auth.service.CoreCreditService
+import ai.storyfork.content.auth.service.charge
 import ai.storyfork.content.auth.service.releaseQuietly
+import ai.storyfork.content.auth.service.reserveCredit
 import ai.storyfork.content.auth.service.settleQuietly
 import ai.storyfork.content.context.service.QaScopeGrant
 import ai.storyfork.content.context.service.QaScopeGrants
@@ -60,42 +62,23 @@ internal class WritingAiService(
         checkContent(request.resume == null || request.threadId != null, message="이어갈 대화를 지정해 주세요.")
         val threadId = request.threadId ?: UUID.randomUUID().toString()
         val body = message(workId, owner, threadId, request)  // 검증·권한은 예약 전에 끝낸다
-        val key = "writing-chat:${UUID.randomUUID()}"
-        var held = false
-        try {
-            val reservation = try {
-                credits.reserve(owner, key, WRITING_CHAT_CREDIT_LIMIT)
-            } catch (error: Exception) {
-                if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, owner, key)
-                throw error
-            }
-            held = true
+        charge(credits, owner, "writing-chat:${UUID.randomUUID()}", WRITING_CHAT_CREDIT_LIMIT) { reservation ->
             val result = client.orchestrate(body + mapOf(
                 "creditLimit" to WRITING_CHAT_CREDIT_LIMIT, "creditReservationId" to reservation), authorization)
-            held = false
             val actual = result.path("credits").takeIf { it.isNumber }?.decimalValue() ?: BigDecimal.ZERO
-            settleQuietly(credits, owner, key, actual.min(WRITING_CHAT_CREDIT_LIMIT))
-            WritingAiResponse(threadId, result)
-        } catch (error: Exception) {
-            if (held) releaseQuietly(credits, owner, key)
-            throw error
+            WritingAiResponse(threadId, result) to actual.min(WRITING_CHAT_CREDIT_LIMIT)
         }
     }
 
     /**
      * 상한을 예약한 뒤 [ready]로 SSE 헤더를 쓰게 하고 AI를 중계한다. done의 credits로 정산하고, 실패·error·끊김이면 해제한다(#9).
-     * 잔액 부족은 [ready] 전에 409로 올린다.
+     * 잔액 부족은 [ready] 전에 409로 올린다. SSE는 스트림 결과로 정산·해제를 갈라 [charge] 대신 [reserveCredit]만 공유한다.
      */
     fun relay(owner: String, body: Map<String, Any?>, authorization: String, out: OutputStream, ready: () -> Unit) {
         val key = "writing-chat:${UUID.randomUUID()}"
         var held = false
         try {
-            val reservation = try {
-                credits.reserve(owner, key, WRITING_CHAT_CREDIT_LIMIT)
-            } catch (error: Exception) {
-                if ((error as? ContentFailure)?.code != "INSUFFICIENT_CREDIT") releaseQuietly(credits, owner, key)
-                throw error
-            }
+            val reservation = reserveCredit(credits, owner, key, WRITING_CHAT_CREDIT_LIMIT)
             held = true
             ready()
             val paid = body + mapOf("creditLimit" to WRITING_CHAT_CREDIT_LIMIT, "creditReservationId" to reservation)
