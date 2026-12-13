@@ -13,8 +13,16 @@ const itemSchema = z.object({
   createdAt: at,
   lastUsedAt: at.nullable(),
 })
-const issuedSchema = itemSchema.extend({ key: z.string().min(1) })
+/** Core ApiKeyIssuedResponse: id,name,prefix,createdAt,key (lastUsedAt 없음). */
+const issuedSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  prefix: z.string(),
+  createdAt: at,
+  key: z.string().min(1),
+})
 const path = '/api/v1/me/api-keys'
+const ISSUE_FAIL = 'API Key를 발급하지 못했어요.'
 
 async function problemDetail(response: Response): Promise<string | null> {
   const body = await response.json().catch(() => null)
@@ -49,8 +57,10 @@ export class HttpApiKeyRepository implements ApiKeyRepository {
 
   async issue(name: string, signal?: AbortSignal): Promise<IssuedApiKey> {
     const response = await this.send('POST', path, { name }, signal)
-    if (!response.ok) throw new Error((await problemDetail(response)) ?? 'API Key를 발급하지 못했어요.')
-    return issuedSchema.parse(await response.json())
+    if (!response.ok) throw new Error((await problemDetail(response)) ?? ISSUE_FAIL)
+    const parsed = issuedSchema.safeParse(await response.json().catch(() => null))
+    if (!parsed.success) throw new Error(ISSUE_FAIL)
+    return { ...parsed.data, lastUsedAt: null }
   }
 
   async revoke(id: string, signal?: AbortSignal): Promise<void> {

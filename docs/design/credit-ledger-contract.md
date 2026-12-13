@@ -43,7 +43,7 @@
 - 외부 PG 없음. 버튼 확인 → 주문 `paid`와 같은 트랜잭션에서 `CreditKind.PURCHASE` 지급.
 - 주문 표 `credit_order`(Flyway `V17__credit_purchase.sql`): `member_id`·`product_code`·`price_krw`·`credits`·`status`·`order_key` UNIQUE(member_id, order_key)·`created_at`. #31 구독이 재사용.
 - 구매분은 만료 없음: 원장 `expires_at`이 NOT NULL이라 `CreditExpiry.never()`(9999-12-31)로 두고 기존 소멸 스케줄러가 사실상 건드리지 않는다.
-- 화면은 "모의 결제 — 실제로 결제되지 않아요"를 명시하고, 확인 대화를 열 때 `orderKey = crypto.randomUUID()` 한 번.
+- 화면은 "모의 결제 — 실제로 결제되지 않아요"를 명시하고, 상품·요금제별로 진행 중 `orderKey`를 둔다. 응답을 못 받거나 5xx면 같은 키로 재시도하고, 성공(200·201)이나 서버가 명확히 거절한 4xx(409 포함) 뒤에만 새 키를 쓴다(화면을 떠나면 키는 버려도 된다).
 
 ### 요금제(DEC-68, #31)
 
