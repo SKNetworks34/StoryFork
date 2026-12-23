@@ -86,6 +86,8 @@ AI 에이전트(집필 AI 채팅 밖의 외부 MCP 클라이언트 포함)가 Co
 | `work` | `episode_create`·`episode_update_draft`·`episode_save_current_draft`·`episode_delete`·`episode_delete_draft`·`episode_version_save`·`episode_version_restore`·`episode_publish`·`episode_publish_current`·`episode_update_visibility`·`episode_world_basis_choose` |
 | `work` | `story_plan_create`·`story_plan_update`·`story_plan_delete` |
 
+World `/mcp`의 같은 `world` 도구 5개도 성공하면 `POST /internal/v1/world-port/events`로 같은 사건을 한 번 남긴다(DEC-72). 도구를 부른 회원이 수신자이고, 기록이 실패하면 도구는 성공으로 두고 로그만 남긴다.
+
 사건을 남기지 않는 쓰기: `world_analysis_create`·`world_analysis_decide`·`world_checkpoint_create`·`episode_schedule_create`·`episode_schedule_update`·`episode_schedule_cancel`·`work_proposal_create`.
 
 - 기록은 기존 `content_event_outbox`(`ContentEventOutboxEntity`·`ContentEventOutboxRepository`)에 한 행이다. 발행은 기존 `ContentEventOutboxPublisher`가 그대로 한다. 새 테이블·마이그레이션은 없다.

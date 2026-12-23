@@ -132,7 +132,7 @@
 | `GET /api/v1/works/{id}/inherited-world` · `POST …/detach` | Content | Fork+연결+보상 |
 | `GET /api/v1/public/works/{id}/world-cards` · `…/relationships` · `…/world-card-images/{imageId}` | Content | 작품 공개 인가 후 World 위임 |
 | `GET /api/v1/works/{id}/world` · `…/settings/**` · 체크포인트 | **Content 유지**(nginx `/api/v1/works` 그대로). P3-3: Content가 World `/internal/v1/content-port/**`로 프록시 |
-| `/mcp` | Content | AI 무변경 |
+| `/mcp` | Content | 공개 진입점은 Content뿐이다. World `/mcp`는 내부 전용(DEC-72) |
 
 파일: `frontend/nginx.conf`, `infrastructure/nginx.dev.conf`, `frontend/vite.config.ts`.
 
@@ -158,6 +158,42 @@
 - `app/content_mcp`가 Content `/mcp`만 호출(`world_studio_read`, `linked_world`, `apply_world` 등).
 - **권장: AI 코드·URL 무변경.** Content MCP가 World 내부 HTTP로 위임.
 - 바꾸려면: AI MCP base를 world로 분리하고 도구를 두 서버에 나누는 이유·비용이 필요(비권장).
+
+위 두 소절은 분리 당시(DEC-65) 기준이다. 지금 방향은 아래 DEC-72다.
+
+### World MCP 도구 — DEC-72
+
+세계관 로직과 DB가 World에 있으므로 도구도 World가 제공한다(2026-12-23 사용자 결정, #85).
+
+```mermaid
+flowchart LR
+  AI["AI Service<br/>사용자 JWT"] -->|"작품·회차 도구"| C
+  AI -.->|"세계관 도구"| W
+  EXT["외부 에이전트<br/>API Key"] --> N["nginx /mcp"]
+  N -->|"그 밖의 도구"| C["Content /mcp"]
+  N -.->|"world_studio_* · world_analysis_*"| W["World /mcp"]
+  W --> WS["World Service"]
+```
+
+점선은 아직 구현하지 않은 목표다. 지금은 nginx와 AI 모두 세계관 도구도 Content `/mcp`로 보낸다. AI는 서비스 간 의존을 줄이려고 nginx를 거치지 않고 두 서비스를 직접 부른다.
+
+| 항목 | 계약 |
+|---|---|
+| 도구 | `world_studio_*` 11개·`world_analysis_*` 7개. 이름·설명·입력·응답은 [Content MCP 계약](content-mcp-contract.md#세계관)과 같다 |
+| 전송 | Stateless Streamable HTTP `/mcp`(8083). 지금은 nginx·Vite 공개 proxy에 등록하지 않는다 |
+| 인증 | 사용자 JWT를 `CoreAuthClient`로 확인한다. 공개 도구 3개는 인증이 없어도 된다. API Key는 401 `API_KEY_NOT_ALLOWED`다. 회원 ID는 도구 인자로 받지 않는다 |
+| 오류 | 첫 줄 `HTTP <상태>[ <코드>]`, 둘째 줄 detail |
+| `linkedWorkId` | Content `GET /internal/v1/world-port/world-links`로 읽는다. 생성·읽기·초안 수정은 읽지 못해도 성공하며 `linkedWorkId: null`과 `linkedWorkUnavailable: true`를 준다(`null`만으로는 '연결 없음'과 구분되지 않는다. 읽었으면 이 필드는 없다). 목록은 AI가 작품의 세계관을 찾는 데 쓰므로 502 도구 오류다 |
+| 변경 알림 | 쓰기 도구 5개가 성공하면 `POST /internal/v1/world-port/events`로 `content.mcp.world-changed`를 한 번 보낸다. 실패해도 도구는 성공이고 로그만 남긴다 |
+
+**Content에 남는 도구:** 옛 설정집 8개(`work_world_*`·`work_setting_*`·`world_checkpoint_*`)와 `work_link_world_studio`·`work_inherited_world`·`work_fork_world_change` 등 작품과 세계관을 함께 다루는 도구다.
+
+**전환 순서(2026-12-23 사용자 결정):** 공개 주소는 `/mcp` 하나로 둔다. World에 추가(#85) → AI가 세계관 도구만 World로 직접 호출(#86) → World에 API Key 금지 도구·호출 제한 적용, nginx가 외부 요청을 도구 이름으로 나누고 `tools/list`는 두 서버 것을 합침 → Content의 `WorldStudioMcpTools`와 쓰지 않는 위임 코드 삭제. 그때까지 두 서버의 도구를 함께 고친다.
+
+**한계:**
+- Content가 멈추면 목록은 실패하고, 생성·읽기·초안 수정은 연결된 소설을 확인하지 못한 채 성공한다(조회 제한 시간만큼 늦어진다).
+- 업무 변경과 알림은 한 트랜잭션이 아니다. 그 사이 장애가 나면 알림이 빠질 수 있다.
+- 속도 향상은 측정하지 않았다.
 
 ---
 
@@ -190,7 +226,7 @@
 | D7 제한+outbox | World가 제한 커밋 후 Content `POST /internal/v1/world-port/events`로 outbox. 요청마다 안정 키 `idempotencyKey`(`world-restriction:<worldId>:<restricted\|unrestricted>:<제한 변경 시각 ms>`)를 싣고 Content는 같은 키를 한 번만 저장한다(이미 있으면 200). 응답이 없거나 5xx면 같은 키로 재시도(최대 3회), **확정적 4xx일 때만** 제한을 되돌리고 오류를 낸다. 재시도까지 실패하면 제한은 유지하고 502를 돌려 운영자가 다시 누르게 한다(같은 키라 알림 중복 없음) | outbox 소유 Content·MQ 계약 유지 | World가 같은 DB의 `content_event_outbox`에 직접 insert(이력 소유 모호) |
 
 > D7 경합(P3-2b에서 Flyway 이관과 함께 고침; P3-2a는 트래픽 없음): (a) A의 늦은 확정 4xx가 B·C의 제한 변경까지 되돌릴 수 있음 → 제한 변경 식별자 열을 두고 비교해 되돌린다. (b) 502 뒤 같은 요청을 다시 보내면 `changed=false`라 알림이 저장되지 않음 → 미완료 알림과 키를 저장한다.
-| D8 MCP | **`/mcp` Content 단일.** 세계관 도구만 World 내부 API 위임 | AI·DEC-49 무변경 | World 별도 `/mcp`(AI 설정·도구 목록 분기) |
+| D8 MCP | (DEC-72로 대체, [World MCP 도구](#world-mcp-도구--dec-72)) **`/mcp` Content 단일.** 세계관 도구만 World 내부 API 위임 | AI·DEC-49 무변경 | World 별도 `/mcp`(AI 설정·도구 목록 분기) |
 | D9 내부 인증 | 호출 서비스마다 전용 토큰(§12). Content→World: `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN`(Core용 `CONTENT_CORE_AUTH_TOKEN`과 분리해 World가 Core 크레딧 자격을 갖지 않게 한다). World→Core·Content: `X-World-Service-Token`=`WORLD_SERVICE_TOKEN`. 운영→World: 기존 `X-Operations-Service-Token`. AI→World(콜백): `X-Internal-Token` | 기존 헤더 관례 | 공용 `INTERNAL_TOKEN`만(주체 구분 약함) |
 | D10 첨부 | `setting_attachment`·CardAttachment **Content**. Nginx에서 attachments만 Content로 | 첨부는 AttachmentService 재사용 | 첨부까지 World 이관(MinIO 클라이언트 복제) |
 

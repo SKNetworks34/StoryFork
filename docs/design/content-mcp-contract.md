@@ -4,6 +4,8 @@
 
 ## 한눈에 보기
 
+> 세계관 도구 18개(`world_studio_*`·`world_analysis_*`)는 World `/mcp`에도 있다(DEC-72, [계약](world-service-extraction-contract.md#world-mcp-도구--dec-72)). AI 전환(#86) 전까지 두 곳의 이름·입력·응답·오류를 같게 유지한다(예외: 연결된 소설을 확인하지 못했을 때 World의 생성·읽기·초안 수정은 실패하지 않고 `linkedWorkUnavailable`로 알린다).
+
 Content 안의 `/mcp` 창구가 사용자가 프론트에서 할 수 있는 세계관·작품·회차 작업을 같은 Service 함수로 AI에 도구로 제공한다.
 사용자 도구는 호출한 사용자의 Bearer 토큰으로 기존 인가를 그대로 거치며, 집필 AI는 작가 승인 뒤에만 쓰기 도구를 부른다(읽기 도구 예외는 DEC-59).
 
@@ -13,7 +15,7 @@ Content 안의 `/mcp` 창구가 사용자가 프론트에서 할 수 있는 세�
 | 소유 서비스 | Content(`ai.storyfork.content.mcp`, 어댑터) · 호출자 AI(`app/content_mcp/`) |
 | 주요 API/저장소 | Stateless Streamable HTTP `/mcp`(Nginx·Vite 공개 진입점) · 도구 `<영역>_<동작>` = 기존 API의 Service·DTO · `CONTENT_SERVICE_BASE_URL` |
 | 핵심 규칙 | 새 비즈니스 로직·인가·저장소 없음 · 회원 ID는 검증된 토큰에서만 · API Key는 `/mcp`만·요금제 속도 제한·금지 도구 · 오류는 `isError`, 첫 줄 `HTTP <상태>[ <코드>]` · CSRF는 `/mcp` 체인에서만 끔 · 쓰기 성공 뒤 변경 알림 사건 |
-| 관련 DEC | DEC-49, DEC-53, DEC-59 |
+| 관련 DEC | DEC-49, DEC-53, DEC-59, DEC-72 |
 | 미구현/범위 밖 | 독자 피드백 계열 도구, 파일 업로드·다운로드, `Internal*` API, 화면 확인 단계, 전처리 `jobId` 인증 도구 |
 
 ```mermaid
