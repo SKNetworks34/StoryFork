@@ -40,9 +40,12 @@ import ai.storyfork.operations.llmops.service.OptimizationService
 import ai.storyfork.operations.llmops.service.PipelineService
 import ai.storyfork.operations.llmops.service.PromptService
 import ai.storyfork.operations.llmops.service.TraceService
+import ai.storyfork.operations.llmops.service.WritingEvaluationService
 import ai.storyfork.operations.llmops.service.dto.DatasetItemPage
 import ai.storyfork.operations.llmops.service.dto.PromptPromoteRequest
 import ai.storyfork.operations.llmops.service.dto.TracePage
+import ai.storyfork.operations.llmops.service.dto.WritingEvaluationRequest
+import ai.storyfork.operations.llmops.service.dto.WritingEvaluationStartedResponse
 import ai.storyfork.operations.event.controller.AdminEventController
 import ai.storyfork.operations.feedbackreport.controller.FeedbackReportController
 import ai.storyfork.operations.feedbackreport.service.FeedbackReportService
@@ -121,6 +124,7 @@ class MemberSecurityIntegrationTest {
     @MockitoBean lateinit var models: ModelService
     @MockitoBean lateinit var pipelines: PipelineService
     @MockitoBean lateinit var evaluations: EvaluationService
+    @MockitoBean lateinit var writingEvaluations: WritingEvaluationService
     @MockitoBean lateinit var optimizations: OptimizationService
     @MockitoBean lateinit var datasets: DatasetService
     @MockitoBean lateinit var leakChecks: LeakCheckService
@@ -500,13 +504,14 @@ class MemberSecurityIntegrationTest {
             get("/api/v1/operations/llmops/settings"), get("/api/v1/operations/alerts"), put("/api/v1/operations/alerts/$id"),
             get("/api/v1/operations/llmops/datasets"), get("/api/v1/operations/llmops/datasets/simulation.act/items"), post("/api/v1/operations/llmops/datasets/simulation.act/items"),
             get("/api/v1/operations/alerts/rules"), put("/api/v1/operations/alerts/rules/ai_failure_rate"),
+            get("/api/v1/operations/llmops/writing-evaluations"), get("/api/v1/operations/llmops/writing-evaluations/r-1"), post("/api/v1/operations/llmops/writing-evaluations"),
         )) {
             val response = mvc.perform(builder.header("X-Operations-Service-Token", serviceToken))
                 .andExpect(status().isUnauthorized()).andReturn().response
             assertEquals("UNAUTHORIZED", code(response.contentAsString))
             assertNull(response.getHeader("Set-Cookie"))
         }
-        verifyNoInteractions(core, dashboard, traces, metrics, prompts, models, evaluations, leakChecks, llmopsSettings, alerts, datasets)
+        verifyNoInteractions(core, dashboard, traces, metrics, prompts, models, evaluations, writingEvaluations, leakChecks, llmopsSettings, alerts, datasets)
     }
 
     @Test
@@ -531,6 +536,26 @@ class MemberSecurityIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray()).andExpect(jsonPath("$.size").value(20))
 
         verify(traces).list(member, null, null, null, null, null, "req-1", 0)
+    }
+
+    @Test
+    fun `a verified operator reaches the writing evaluation routes and a start is accepted`() {
+        val member = OperationsMember(UUID.randomUUID(), true)
+        `when`(core.verify(bearer)).thenReturn(member)
+        `when`(writingEvaluations.list(member)).thenReturn(mapper.readTree("""{"items":[{"id":"r-1"}]}"""))
+        `when`(writingEvaluations.detail(member, "r-1")).thenReturn(mapper.readTree("""{"id":"r-1"}"""))
+        `when`(writingEvaluations.start(member, WritingEvaluationRequest("qa"))).thenReturn(WritingEvaluationStartedResponse("r-2"))
+
+        mvc.perform(get("/api/v1/operations/llmops/writing-evaluations").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value("r-1"))
+        mvc.perform(get("/api/v1/operations/llmops/writing-evaluations/r-1").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value("r-1"))
+        mvc.perform(post("/api/v1/operations/llmops/writing-evaluations").header("Authorization", bearer).contentType("application/json")
+            .content("""{"role":"qa"}""")).andExpect(status().isAccepted()).andExpect(jsonPath("$.runId").value("r-2"))
+
+        verify(writingEvaluations).list(member)
+        verify(writingEvaluations).detail(member, "r-1")
+        verify(writingEvaluations).start(member, WritingEvaluationRequest("qa"))
     }
 
     @Test
