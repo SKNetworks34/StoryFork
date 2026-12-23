@@ -4,6 +4,6 @@ import type { WritingRole, WritingRun, WritingRunDetail } from '../entities/writ
 export interface WritingEvaluationRepository {
   runs(): Promise<WritingRun[]>
   run(id: string): Promise<WritingRunDetail>
-  /** role이 없으면 전체 파이프라인(P), 있으면 그 역할의 G(NovelBrain을 쓰는 역할은 G·N). 같은 대상이 대기·실행 중이면 409입니다. */
-  start(role: WritingRole | null): Promise<void>
+  /** role이 없으면 전체 파이프라인(P), 있으면 그 역할의 G(NovelBrain을 쓰는 역할은 G·N). 접수한 실행 id를 돌려주고, 같은 대상이 대기·실행 중이면 409입니다. */
+  start(role: WritingRole | null): Promise<{ runId: string }>
 }

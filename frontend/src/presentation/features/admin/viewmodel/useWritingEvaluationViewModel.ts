@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { appContainer } from '../../../../app/appContainer'
-import { WRITING_ROLES, activeRun, lastRun, latestCompleted, type WritingRole, type WritingRun } from '../../../../domain/entities/writingEvaluation'
+import { WRITING_ROLES, activeRun, lastRun, latestCompleted, withAccepted, type AcceptedRun, type WritingRole, type WritingRun } from '../../../../domain/entities/writingEvaluation'
 import type { WritingEvaluationUseCase } from '../../../../domain/usecases/WritingEvaluationUseCase'
 import { useAsyncData } from '../../../shared/useAsyncData'
 import type { AdminMutate } from './useAdminViewModel'
@@ -16,7 +16,9 @@ const POLL_MS = 15_000 // 대기·실행 중인 평가가 있으면 이 간격�
 export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: WritingEvaluationUseCase = appContainer.resolve('writingEvaluationUseCase')) {
   const [params, setParams] = useSearchParams()
   const runs = useAsyncData(() => useCase.runs(), [useCase])
-  const list = useMemo(() => runs.data ?? [], [runs.data])
+  // ponytail: 접수한 실행은 이 화면에만 든다. 화면을 옮기면 잊고(다시 누르면 409 안내), 목록에 끝내 안 나오면 화면을 떠날 때까지 '대기 중'이다.
+  const [accepted, setAccepted] = useState<AcceptedRun[]>([])
+  const list = useMemo(() => withAccepted(runs.data ?? [], accepted), [runs.data, accepted])
   const busy = list.some((r) => r.status === 'queued' || r.status === 'running')
   const reload = useRef(runs.retry)
   reload.current = runs.retry
@@ -35,7 +37,11 @@ export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: Writ
   })), [list, chosen])
   const pipelineRun = (chosen && list.find((r) => r.id === chosen && r.modes.includes('P'))) || latestCompleted(list, (r) => r.modes.includes('P'))
   const ids = [...new Set([...roleRuns.values(), pipelineRun].flatMap((r) => (r ? [r.id] : [])))]
-  const details = useAsyncData(async () => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await useCase.run(id)] as const))), [useCase, ids.join(',')])
+  const details = useAsyncData(async () => {
+    const settled = await Promise.allSettled(ids.map((id) => useCase.run(id)))   // 하나가 실패해도 읽은 실행은 보인다
+    return Object.fromEntries(ids.map((id, i) => [id, settled[i]] as const))
+  }, [useCase, ids.join(',')])
+  const result = (run?: WritingRun) => (run ? details.data?.[run.id] : undefined)
 
   const set = (patch: Record<string, string | null>, push = false) => setParams((current) => {
     const next = new URLSearchParams(current)
@@ -47,12 +53,14 @@ export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: Writ
   }, { replace: !push })
 
   return {
-    runs, details, list,
+    runs, list,
+    details: { ...details, isError: details.isError || Object.values(details.data ?? {}).some((r) => r.status === 'rejected') },
     choices: list.filter((r) => r.status === 'completed'),
     chosen, roleRun: (role: WritingRole) => roleRuns.get(role), pipelineRun,
     active: (role: WritingRole | null) => activeRun(list, role),
     last: (role: WritingRole | null) => lastRun(list, role),
-    detail: (run?: WritingRun) => (run ? details.data?.[run.id] : undefined),
+    detail: (run?: WritingRun) => { const r = result(run); return r?.status === 'fulfilled' ? r.value : undefined },
+    failed: (run?: WritingRun) => result(run)?.status === 'rejected',
     choose: (id: string) => set({ wrun: id || null }),
     openRole: WRITING_ROLES.find((r) => r.role === params.get('wrole'))?.role ?? null,   // 주소 값은 역할 목록으로만 받는다
     toggleRole: (role: WritingRole) => set({ wrole: params.get('wrole') === role ? null : role }),
@@ -62,7 +70,12 @@ export function useWritingEvaluationViewModel(mutate: AdminMutate, useCase: Writ
     selectRep: (caseId: string, rep: number) => set(params.get('pc') === caseId && params.get('pk') === String(rep) ? { pc: null, pk: null } : { pc: caseId, pk: String(rep) }),
     start: (role: WritingRole | null) =>
       mutate(`writing:${role ?? 'pipeline'}`, role ? '역할 평가를 접수했어요. 상태는 이 자리에서 바뀌어요.' : '전체 파이프라인 평가(P)를 접수했어요. 상태는 이 자리에서 바뀌어요.',
-        async () => { await useCase.start(role); reload.current() }),
+        async () => {
+          try {
+            const { runId } = await useCase.start(role)
+            setAccepted((before) => [...before, { runId, role, startedAt: new Date().toISOString() }])
+          } finally { reload.current() }   // 409(이미 대기·실행 중)처럼 실패해도 실제 상태를 다시 읽는다
+        }),
   }
 }
 export type WritingVM = ReturnType<typeof useWritingEvaluationViewModel>

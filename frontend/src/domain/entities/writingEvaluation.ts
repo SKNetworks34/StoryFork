@@ -103,3 +103,16 @@ export const observedText = (o: WritingObserved | null) => {
 }
 
 export const RUN_STATUS: Record<WritingRunStatus, string> = { queued: '대기 중', running: '실행 중', completed: '완료', failed: '실패' }
+export const WRITING_ALREADY_RUNNING = '같은 평가가 이미 대기 중이거나 실행 중이에요.'
+
+/** 접수(202)했지만 목록(Langfuse)에 아직 없을 수 있는 실행. role이 null이면 전체 파이프라인(P). */
+export type AcceptedRun = { runId: string; role: WritingRole | null; startedAt: string }
+export const runModes = (role: WritingRole | null): WritingRun['modes'] => (!role ? ['P'] : NOVELBRAIN_ROLES.includes(role) ? ['G', 'N'] : ['G'])
+/** 접수한 실행은 목록에 나올 때까지 대기 중으로 더해 보인다. id가 목록에 나오면 서버 값만 쓴다. */
+export const withAccepted = (runs: WritingRun[], accepted: AcceptedRun[]): WritingRun[] => [
+  ...accepted.filter((a) => !runs.some((r) => r.id === a.runId)).map(({ runId, role, startedAt }): WritingRun => ({
+    id: runId, label: 'v3', source: 'run', modes: runModes(role), roles: role ? [role] : WRITING_ROLES.map((r) => r.role), startedAt, status: 'queued',
+    finishedAt: null, error: null, model: null, judge: null, appCommit: null, costUsd: null, costEstimated: true, prompts: {},
+  })),
+  ...runs,
+]

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { OperationsError } from '../entities/operations'
+import { InMemoryWritingEvaluationRepository } from '../../data/mock/InMemoryWritingEvaluationRepository'
+import { OperationsError, OperationsRejected } from '../entities/operations'
 import {
-  NOVELBRAIN_ROLES, WRITING_ROLES, activeRun, lastRun, latestCompleted, lowerIsBetter, metricLabel, metricText, observedText, officialText, orderedMetrics, passText, roleMetrics, runLabel,
-  type WritingMetric, type WritingRun,
+  NOVELBRAIN_ROLES, WRITING_ROLES, activeRun, lastRun, latestCompleted, lowerIsBetter, metricLabel, metricText, observedText, officialText, orderedMetrics, passText, roleMetrics, runLabel, withAccepted,
+  type AcceptedRun, type WritingMetric, type WritingRun,
 } from '../entities/writingEvaluation'
 import type { WritingEvaluationRepository } from '../repositories/WritingEvaluationRepository'
 import { WritingEvaluationUseCase } from '../usecases/WritingEvaluationUseCase'
@@ -33,6 +34,17 @@ describe('집필 v3 평가 표시', () => {
     expect(activeRun(runs, null)).toBeUndefined()
     expect(lastRun(runs, null)?.id).toBe('p')   // 버튼 자리의 직전 결과: 전체 P의 마지막 실행은 실패
     expect(lastRun(runs, 'qa')?.id).toBe('busy')
+  })
+
+  it('접수한 실행이 목록에 아직 없으면 대기 중으로 더해 보이고, 목록에 id가 나오면 서버 값만 쓴다(전체 P·역할)', () => {
+    const accepted: AcceptedRun[] = [{ runId: 'p-1', role: null, startedAt: '2026-12-01T00:00:01Z' }, { runId: 'qa-1', role: 'qa', startedAt: '2026-12-01T00:00:00Z' }]
+    const merged = withAccepted([run({ id: 'old' })], accepted)
+    expect(activeRun(merged, 'qa')).toMatchObject({ id: 'qa-1', status: 'queued', modes: ['G', 'N'], roles: ['qa'], startedAt: '2026-12-01T00:00:00Z' })
+    expect(activeRun(merged, null)).toMatchObject({ id: 'p-1', status: 'queued', modes: ['P'] })
+    expect(activeRun(merged, 'review')).toBeUndefined()
+    expect(latestCompleted(merged, () => true)?.id).toBe('old')   // 대기 중인 실행은 결과로 고르지 않는다
+    const listed = [run({ id: 'qa-1', status: 'failed' }), run({ id: 'old' })]
+    expect(withAccepted(listed, [accepted[1]])).toEqual(listed)   // 끝난 실행을 대기 중으로 되돌리지 않는다
   })
 
   it('공식 점수는 보류를 0으로 보이지 않고 통과는 분모와 비율을 함께 보인다', () => {
@@ -95,5 +107,12 @@ describe('집필 v3 평가 실행', () => {
     await useCase.start('rating')
     await expect(useCase.start('novelist' as never)).rejects.toThrow(new OperationsError('평가할 역할을 골라 주세요.'))
     expect(start.mock.calls).toEqual([[null], ['rating']])
+  })
+
+  it('접수한 실행 id를 돌려주고, 같은 대상을 다시 시작하면 이미 실행 중이라고 거절한다(메모리 저장소)', async () => {
+    const useCase = new WritingEvaluationUseCase(new InMemoryWritingEvaluationRepository())
+    const { runId } = await useCase.start('rating')
+    expect((await useCase.runs())?.[0]).toMatchObject({ id: runId, status: 'queued', modes: ['G'], roles: ['rating'] })
+    await expect(useCase.start('rating')).rejects.toThrow(new OperationsRejected('같은 평가가 이미 대기 중이거나 실행 중이에요.'))
   })
 })

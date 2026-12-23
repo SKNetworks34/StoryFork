@@ -1,5 +1,5 @@
 import { OperationsRejected } from '../../domain/entities/operations'
-import { NOVELBRAIN_ROLES, WRITING_ROLES, type WritingRole, type WritingRun, type WritingRunDetail, type WritingScenario } from '../../domain/entities/writingEvaluation'
+import { WRITING_ALREADY_RUNNING, WRITING_ROLES, runModes, type WritingRole, type WritingRun, type WritingRunDetail, type WritingScenario } from '../../domain/entities/writingEvaluation'
 import type { WritingEvaluationRepository } from '../../domain/repositories/WritingEvaluationRepository'
 
 const ALL = WRITING_ROLES.map((r) => r.role)
@@ -44,8 +44,10 @@ export class InMemoryWritingEvaluationRepository implements WritingEvaluationRep
   }
   async start(role: WritingRole | null) {
     const roles = role ? [role] : ALL
-    if (this.items.some((r) => (r.status === 'queued' || r.status === 'running') && r.roles.join() === roles.join())) throw new OperationsRejected('같은 평가가 이미 대기 중이거나 실행 중이에요.')
-    this.items.unshift({ ...this.items[0], id: `writing-${role ?? 'pipeline'}-${this.items.length}`, source: 'run', modes: !role ? ['P'] : NOVELBRAIN_ROLES.includes(role) ? ['G', 'N'] : ['G'], roles,
+    if (this.items.some((r) => (r.status === 'queued' || r.status === 'running') && r.roles.join() === roles.join())) throw new OperationsRejected(WRITING_ALREADY_RUNNING)
+    const runId = `writing-${role ?? 'pipeline'}-${this.items.length}`
+    this.items.unshift({ ...this.items[0], id: runId, source: 'run', modes: runModes(role), roles,
       startedAt: new Date().toISOString(), status: 'queued', finishedAt: null, summary: null, costUsd: null })
+    return { runId }
   }
 }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../../test/testLocks'
-import { OperationsError } from '../../domain/entities/operations'
+import { OperationsError, OperationsRejected } from '../../domain/entities/operations'
 import { login } from './auth'
 import { HttpWritingEvaluationRepository } from './llmOpsApi'
 
@@ -49,5 +49,15 @@ describe('HttpWritingEvaluationRepository', () => {
     const sent = (fetcher.mock.calls as unknown as Call[]).find(([url]) => url.endsWith('/writing-evaluations'))
     expect(sent?.[1].method).toBe('POST')
     expect(JSON.parse(sent?.[1].body ?? '')).toEqual({ role: 'qa' })
+  })
+
+  it('접수(202)한 실행 id를 돌려주고, id를 읽지 못한 응답은 오류다', async () => {
+    await expect(new HttpWritingEvaluationRepository(ok({ runId: 'writing-qa-1' }, 202)).start('qa')).resolves.toEqual({ runId: 'writing-qa-1' })
+    await expect(new HttpWritingEvaluationRepository(ok({}, 202)).start(null)).rejects.toThrow(new OperationsError('서버 응답 형식을 확인할 수 없어요.'))
+  })
+
+  it('같은 대상이 대기·실행 중이라는 실행 요청의 409는 충돌이 아니라 그렇다고 알린다', async () => {
+    const fetcher = ok({ code: 'REQUEST_FAILED', message: 'Request could not be completed.' }, 409)   // 운영 서비스가 AI의 409를 옮긴 본문
+    await expect(new HttpWritingEvaluationRepository(fetcher).start('qa')).rejects.toThrow(new OperationsRejected('같은 평가가 이미 대기 중이거나 실행 중이에요.'))
   })
 })

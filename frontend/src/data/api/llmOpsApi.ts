@@ -17,7 +17,7 @@ import type { OperationsDashboardRepository } from '../../domain/repositories/Op
 import { MESSAGES, items, read, send, type ServerReason } from './operationsApi'
 
 import type { WritingEvaluationRepository } from '../../domain/repositories/WritingEvaluationRepository'
-import type { WritingRun, WritingRunDetail } from '../../domain/entities/writingEvaluation'
+import { WRITING_ALREADY_RUNNING, type WritingRun, type WritingRunDetail } from '../../domain/entities/writingEvaluation'
 const instant = z.string().datetime({ offset: true })
 /** 비어 올 수 있는 숫자. 비어 있음(null·생략)을 0으로 바꾸지 않습니다. */
 const num = z.number().nullish()
@@ -256,9 +256,17 @@ const writingSummary = z.object({
   pipeline: writingPipeline.nullish().transform((v) => v ?? null),
 })
 const writingRunDetail = writingRun.extend({ summary: writingSummary.nullish().transform((v) => v ?? null) })
+const writingStarted = z.object({ runId: z.string() })
+/** 실행 요청의 409는 같은 대상이 대기·실행 중이라는 뜻이다(운영 서비스는 영문 고정 문구를 보내 일반 충돌 안내가 됐다). */
+const writingStartReason: ServerReason = (status, error) => (status === 409 ? WRITING_ALREADY_RUNNING : changeReason(status, error))
 
 export class HttpWritingEvaluationRepository extends LlmOpsApi implements WritingEvaluationRepository {
   runs(): Promise<WritingRun[]> { return this.get('/llmops/writing-evaluations', items(writingRun)) }
   run(runId: string): Promise<WritingRunDetail> { return this.get(`/llmops/writing-evaluations/${id(runId)}`, writingRunDetail) }
-  start(role: WritingRun['roles'][number] | null) { return this.change('/llmops/writing-evaluations', 'POST', { role }) }
+  async start(role: WritingRun['roles'][number] | null) {
+    const response = await send(this.fetcher, '/llmops/writing-evaluations', 'POST', { role }, MESSAGES_UPSTREAM, writingStartReason)
+    const parsed = writingStarted.safeParse(await response.json().catch(() => undefined))
+    if (!parsed.success) throw new OperationsError('서버 응답 형식을 확인할 수 없어요.')
+    return parsed.data
+  }
 }

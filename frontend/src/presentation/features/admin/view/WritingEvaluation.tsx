@@ -74,9 +74,12 @@ function MetricRow({ m }: { m: WritingMetric }) {
 export function WritingRoles({ vm }: { vm: VM }) {
   const w = useWritingEvaluationViewModel(vm.live.mutate)
   const focus = useRef<HTMLTableSectionElement>(null)
-  useEffect(() => {   // 파이프라인 패널의 '지표 보기'로 왔으면 그 역할 행에 초점을 둔다
-    if (w.openRole && w.details.data) [...(focus.current?.querySelectorAll<HTMLButtonElement>('[data-role]') ?? [])].find((el) => el.dataset.role === w.openRole)?.focus()
-  }, [w.openRole, w.details.data])
+  const landed = useRef(false)
+  useEffect(() => {   // 파이프라인 패널의 '지표 보기'처럼 주소로 온 첫 표시에만 그 역할 행에 초점을 둔다(이후 다시 읽어도 옮기지 않는다)
+    if (landed.current || !w.runs.data || !w.details.data) return
+    landed.current = true
+    if (w.openRole) [...(focus.current?.querySelectorAll<HTMLButtonElement>('[data-role]') ?? [])].find((el) => el.dataset.role === w.openRole)?.focus()
+  }, [w.openRole, w.runs.data, w.details.data])
   return (
     <section className="panel admin-operations weval" aria-label="집필 AI 역할별 평가">
       <div className="weval-head">
@@ -104,7 +107,7 @@ export function WritingRoles({ vm }: { vm: VM }) {
                     <th scope="row">
                       <button type="button" className="weval-toggle" data-role={role} aria-expanded={open} aria-controls={id} onClick={() => w.toggleRole(role)}>{label}</button>
                     </th>
-                    <td>{!run ? <span className="muted">결과 없음</span> : !detail ? '불러오는 중' : <Meter value={geval?.mean ?? null} label={`${label} G-Eval`} />}</td>
+                    <td>{!run ? <span className="muted">결과 없음</span> : w.failed(run) ? '불러오지 못함' : !detail ? '불러오는 중' : <Meter value={geval?.mean ?? null} label={`${label} G-Eval`} />}</td>
                     <td><NovelBrainCell role={role} label={label} metrics={metrics} ready={!!detail} /></td>
                     <td className="num">{geval ? `${geval.scored} / ${geval.planned}` : '—'}</td>
                     <td className="small">{run ? runLabel(run) : '—'}</td>
@@ -113,7 +116,7 @@ export function WritingRoles({ vm }: { vm: VM }) {
                   {open && (
                     <tr id={id}>
                       <td colSpan={6} className="weval-detail">
-                        {!run ? <p className="admin-empty">이 역할은 완료된 평가가 없어요. 실행하면 여기에 지표가 보여요.</p> : (
+                        {!run ? <p className="admin-empty">이 역할은 완료된 평가가 없어요. 실행하면 여기에 지표가 보여요.</p> : w.failed(run) ? <p className="admin-empty">불러오지 못함</p> : (
                           <>
                             <ul className="weval-metrics" aria-label={`${label} 지표`}>{shown.filter((m) => m.mode === 'G').map((m) => <MetricRow key={`G:${m.metric}`} m={m} />)}</ul>
                             {novelbrain.length > 0 && (
@@ -154,8 +157,11 @@ export function WritingPipelinePanel({ vm, l, workflow }: { vm: VM; l: LlmVM; wo
   const w = useWritingEvaluationViewModel(vm.live.mutate)
   const run = w.pipelineRun, p = w.detail(run)?.summary?.pipeline, { panel } = w
   const table = useRef<HTMLTableSectionElement>(null)
-  useEffect(() => {   // 뒤로 가기로 돌아오면 고른 반복에 초점을 되돌린다
-    if (panel.open && panel.caseId !== null && p) [...(table.current?.querySelectorAll<HTMLButtonElement>('[data-rep]') ?? [])].find((el) => el.dataset.rep === `${panel.caseId}:${panel.rep}`)?.focus()
+  const landed = useRef(false)
+  useEffect(() => {   // 뒤로 가기로 돌아온 첫 표시에만 고른 반복에 초점을 되돌린다(이후 결과를 다시 읽어도 옮기지 않는다)
+    if (landed.current || !p) return
+    landed.current = true
+    if (panel.open && panel.caseId !== null) [...(table.current?.querySelectorAll<HTMLButtonElement>('[data-rep]') ?? [])].find((el) => el.dataset.rep === `${panel.caseId}:${panel.rep}`)?.focus()
   }, [panel.open, panel.caseId, panel.rep, p])
   const scenarios = (p?.scenarios ?? []).filter((s) => !panel.failedOnly || s.reps.some((r) => r.passed !== true))
   const reps = Math.max(0, ...(p?.scenarios ?? []).map((s) => s.reps.length))
@@ -206,6 +212,8 @@ export function WritingPipelinePanel({ vm, l, workflow }: { vm: VM; l: LlmVM; wo
 
 function ScenarioRows({ s, reps, w, l, run, workflow }: { s: WritingScenario; reps: number; w: WritingVM; l: LlmVM; run: WritingRun; workflow: PipelineFlowKey }) {
   const { panel } = w, picked = panel.caseId === s.case ? s.reps.find((r) => r.rep === panel.rep) : undefined, id = `weval-rep-${s.case}`, trace = picked?.traceId
+  // P만 돈 실행은 역할 지표(G·N)가 없어 그 실행을 고르지 않고 역할마다 최근 완료 결과를 보인다
+  const evals = `${promptViewHref('evals', workflow)}${run.modes.some((m) => m !== 'P') ? `&wrun=${encodeURIComponent(run.id)}` : ''}`
   return (
     <>
       <tr>
@@ -233,7 +241,7 @@ function ScenarioRows({ s, reps, w, l, run, workflow }: { s: WritingScenario; re
             </dl>
             <p className="weval-links">
               {picked.roles.map((role) => (
-                <Link key={role} to={`${promptViewHref('evals', workflow)}&wrun=${encodeURIComponent(run.id)}&wrole=${role}`}>{roleLabel(role)} 지표 보기</Link>
+                <Link key={role} to={`${evals}&wrole=${role}`}>{roleLabel(role)} 지표 보기</Link>
               ))}
               {trace && <button type="button" className="btn sm" onClick={() => l.openTrace(trace)}>실제 기록 열기</button>}
             </p>
