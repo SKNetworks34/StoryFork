@@ -76,6 +76,25 @@ class WorldSecurityConfig {
         return http.build()
     }
 
+    /**
+     * 세계관 MCP(DEC-72): 인증은 도구가 판단하므로 익명은 통과시키고, Bearer가 있으면 같은 필터가 확인한다(잘못된 토큰·API Key는 401).
+     * spring.ai.mcp.server.streamable-http.mcp-endpoint를 바꾸면 matcher도 맞춘다.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 4)
+    fun mcpSecurityFilterChain(
+        http: HttpSecurity,
+        service: CoreAuthVerificationService,
+        mapper: JsonMapper,
+    ): SecurityFilterChain {
+        http.securityMatcher("/mcp", "/mcp/**").csrf { it.disable() }.cors { it.disable() }
+            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .authorizeHttpRequests { it.anyRequest().permitAll() }
+            .addFilterBefore(WorldAuthenticationFilter(service, mapper), AnonymousAuthenticationFilter::class.java)
+            .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
+        return http.build()
+    }
+
     @Bean
     fun worldSecurityFilterChain(
         http: HttpSecurity,

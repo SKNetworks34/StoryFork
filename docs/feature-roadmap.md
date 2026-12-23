@@ -545,6 +545,7 @@
 <tr><td>응답 근거 회차·근거 없음 표시</td><td>❌</td></tr>
 <tr><td>미열람 회차 질문의 답변 보류·스포일러 차단</td><td>❌</td></tr>
 <tr><td>AI 작업 창구(MCP)</td><td>Content MCP 서버</td><td>세계관·작품·회차 사용자 작업을 MCP 도구 73개로 제공(공개 조회는 인증 없음, 그 밖은 호출 사용자 권한, DEC-49)</td><td>✅ <a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/pull/334">PR #334</a></td><td><a href="https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN34-FINAL-4TEAM/issues/163">#163</a></td></tr>
+<tr><td>AI 작업 창구(MCP)</td><td>World MCP 서버</td><td>세계관 도구 18개를 World가 직접 제공(내부 JWT 전용, DEC-72). AI 연결 전환은 #86, Content의 같은 도구 삭제는 그 뒤</td><td>✅ <small>(서버만, AI 미연결)</small></td><td><a href="https://github.com/SKNetworks34/StoryFork/issues/85">#85</a></td></tr>
 </tbody>
 </table>
 

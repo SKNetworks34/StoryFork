@@ -1,26 +1,36 @@
 package ai.storyfork.world.auth
 
+import ai.storyfork.world.auth.client.CoreAuthClient
+import ai.storyfork.world.auth.client.VerifiedMemberResponse
 import ai.storyfork.world.auth.config.WorldSecurityConfig
 import ai.storyfork.world.auth.service.CoreAuthVerificationService
+import java.security.Principal
+import java.util.UUID
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.client.HttpClientErrorException
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 체인 접두사가 겹치지 않는지 토큰별로 고정한다. DB·JPA 없음.
+ * 체인 접두사가 겹치지 않는지 토큰별로 고정한다. `/mcp` 체인은 익명 통과·잘못된 Bearer 401·API Key 401을 고정한다(MCP 서버는 올리지 않는다). DB·JPA 없음.
  */
 @WebMvcTest(
     controllers = [WorldInternalSecurityChainIntegrationTest.Probe::class],
@@ -44,7 +54,14 @@ class WorldInternalSecurityChainIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     class Beans {
         @Bean fun jsonMapper() = JsonMapper.builder().build()
-        @Bean fun coreAuthVerificationService(): CoreAuthVerificationService = mock(CoreAuthVerificationService::class.java)
+
+        @Bean fun coreAuthVerificationService(): CoreAuthVerificationService {
+            val client = mock(CoreAuthClient::class.java)
+            `when`(client.verify("Bearer good")).thenReturn(VerifiedMemberResponse(MEMBER))
+            `when`(client.verify("Bearer sfk_key")).thenReturn(VerifiedMemberResponse(MEMBER, false, "api-key"))
+            `when`(client.verify("Bearer bad")).thenThrow(HttpClientErrorException(HttpStatus.UNAUTHORIZED))
+            return CoreAuthVerificationService(client)
+        }
     }
 
     @RestController
@@ -60,6 +77,9 @@ class WorldInternalSecurityChainIntegrationTest {
 
         @GetMapping("/internal/v1/ai/manuscript-build/x")
         fun aiCallback() = mapOf("ok" to true)
+
+        @PostMapping("/mcp")
+        fun mcp(principal: Principal?) = mapOf("member" to principal?.name)
     }
 
     @Autowired lateinit var mvc: MockMvc
@@ -97,5 +117,23 @@ class WorldInternalSecurityChainIntegrationTest {
             .andExpect(status().isForbidden)
         mvc.perform(get("/internal/v1/ai/manuscript-build/x").header("X-Operations-Service-Token", ops))
             .andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `mcp lets anonymous calls through and carries the verified member`() {
+        mvc.perform(post("/mcp")).andExpect(status().isOk).andExpect(jsonPath("$.member").value(null as String?))
+        mvc.perform(post("/mcp").header("Authorization", "Bearer good"))
+            .andExpect(status().isOk).andExpect(jsonPath("$.member").value("$MEMBER"))
+    }
+
+    @Test
+    fun `mcp rejects an invalid bearer and an api key with 401`() {
+        mvc.perform(post("/mcp").header("Authorization", "Bearer bad")).andExpect(status().isUnauthorized)
+        mvc.perform(post("/mcp").header("Authorization", "Bearer sfk_key"))
+            .andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("API_KEY_NOT_ALLOWED"))
+    }
+
+    companion object {
+        private val MEMBER: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
     }
 }

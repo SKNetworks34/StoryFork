@@ -96,7 +96,7 @@ flowchart LR
 | `/assets/` | 정적 파일 | 없으면 404 |
 | 그 밖의 경로 | `index.html` | UI deep link만 SPA로 연결, `Cache-Control: no-cache` |
 
-- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이다(DEC-69).
+- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이고(DEC-69) World `/mcp`는 아직 내부 전용이고 호출하는 곳이 없다(DEC-72).
 - API 404는 SPA HTML로 바꾸지 않습니다.
 - `proxy_read_timeout`은 90초입니다(브라우저 80초, AI 생성 75초보다 김).
 - 익명 인증 경로(login·signup·resend-verification·forgot-password·reset-password)는 `X-Forwarded-For` 마지막 값별로 분당 30회(burst 10)까지 받고 넘으면 429입니다(NV-14).
