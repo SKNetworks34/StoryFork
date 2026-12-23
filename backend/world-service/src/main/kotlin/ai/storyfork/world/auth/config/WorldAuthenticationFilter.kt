@@ -51,7 +51,7 @@ class WorldAuthenticationFilter(
                 mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
                 return
             }
-            // World에는 MCP가 없어 api-key는 항상 거부한다.
+            // World는 `/mcp`를 포함해 어디에서도 외부 API Key를 받지 않는다(DEC-72: 내부 JWT만).
             if (member.credential == "api-key") {
                 SecurityContextHolder.clearContext()
                 response.status = 401

@@ -34,8 +34,14 @@ repositories {
     mavenCentral()
 }
 
+// 세계관 MCP 도구(DEC-72). Content와 같은 버전이다(2.0.x가 Spring Boot 4.1.x 기준).
+dependencyManagement {
+    imports { mavenBom 'org.springframework.ai:spring-ai-bom:2.0.2' }
+}
+
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-restclient'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'

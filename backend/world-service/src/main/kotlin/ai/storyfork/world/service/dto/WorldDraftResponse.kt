@@ -17,7 +17,9 @@ data class WorldDraftResponse(
     /** summary 초안만 그 시점 활성 관계의 카드별 끝점 등장 수다. 0인 카드는 없고, 기본 응답과 미완료는 null(#1038). */
     val relationshipDegrees: Map<UUID, Int>? = null,
     /** summary 초안만 true. 기본 응답은 null이라 빠진다(#1038). */
-    @JsonInclude(JsonInclude.Include.NON_NULL) val cardsLite: Boolean? = null
+    @JsonInclude(JsonInclude.Include.NON_NULL) val cardsLite: Boolean? = null,
+    /** MCP 생성·읽기·초안 수정에서 [linkedWorkId]를 확인하지 못했을 때만 true다(null만 주면 '연결 없음'으로 읽힌다). REST 응답에는 없다. */
+    @JsonInclude(JsonInclude.Include.NON_NULL) val linkedWorkUnavailable: Boolean? = null
 )
 
 /** 카드 하나의 그 시점 관계(#1038). */
