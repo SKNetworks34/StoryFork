@@ -1056,6 +1056,13 @@ class ConfigurationTest(unittest.TestCase):
         self.assertRegex(read('.env.example'), r'(?m)^AI_SERVICE_TOKEN=$')
         self.assertEqual(2, len(re.findall(r'(?m)^ +AI_SERVICE_TOKEN: ', read('.github/workflows/ci.yml'))))
 
+    def test_ai_service_gets_time_to_release_open_chat_holds_when_stopped(self):
+        # uvicorn이 응답을 기다리는 시간 + 도는 노드를 기다리는 시간 + 해제 10초가 컨테이너 강제 종료보다 짧아야 예약이 남지 않는다.
+        grace = int(re.search(r'(?m)^    stop_grace_period: (\d+)s$', service_block(read('infrastructure/docker-compose.yaml'), 'ai-service'))[1])
+        served = int(re.search(r'"--timeout-graceful-shutdown", "(\d+)"', read('backend/ai-service/Dockerfile'))[1])
+        step = int(re.search(r'(?m)^SHUTDOWN_GRACE = (\d+)', read('backend/ai-service/app/orchestration/chat.py'))[1])
+        self.assertLess(served + step + 10, grace)
+
     def test_nginx_proxy_waits_beyond_the_75s_generation_deadline(self):
         # Content의 AI 생성 대기(75초)보다 길어야 nginx가 먼저 끊지 않는다. 첫 일치가 서버 수준 값이다.
         for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
