@@ -3,7 +3,7 @@ import pytest
 
 from app.evaluation.writing import generation, judge
 from app.evaluation.writing.fixtures import Fixtures
-from app.evaluation.writing.results import frame
+from app.evaluation.writing.results import frame, summarize
 
 
 class Refused(Exception):
@@ -39,8 +39,10 @@ def test_a_scored_case_has_geval_faithfulness_and_its_diagnostics(scored, monkey
 
 def test_a_product_refusal_is_zero_and_a_provider_failure_is_unscored(scored, monkeypatch):
     case = {'id': 'w1', 'family': 'conflict', 'card': 'a', 'partner': 'b', 'body': '', 'contradiction': ''}
-    assert rows_of('world', case, error=Refused(), monkeypatch=monkeypatch) == {('geval', 'product_failure'): 0.0, ('faithfulness', 'product_failure'): 0.0}
-    assert rows_of('world', case, error=TimeoutError(), monkeypatch=monkeypatch) == {('geval', 'unscored'): None, ('faithfulness', 'unscored'): None}
+    assert rows_of('world', case, error=Refused(), monkeypatch=monkeypatch) == {
+        ('geval', 'product_failure'): 0.0, ('faithfulness', 'product_failure'): 0.0, ('world_conflict_detected', 'unscored'): None}
+    assert rows_of('world', case, error=TimeoutError(), monkeypatch=monkeypatch) == {
+        ('geval', 'unscored'): None, ('faithfulness', 'unscored'): None, ('world_conflict_detected', 'unscored'): None}
 
 
 def test_roles_without_faithfulness_mark_it_not_applicable_and_a_judge_failure_is_unscored(scored, monkeypatch):
@@ -150,3 +152,50 @@ def test_review_reads_only_the_fixed_world_and_no_published_manuscript_from_cont
     out = generation._review(case, fx)
 
     assert seen == [['card:a', 'card:b', 'relation:r1']] and set(out['evidence']) == {'card:a', 'card:b', 'relation:r1'}
+
+
+def test_a_failed_diagnosis_stays_in_the_plan_as_unscored(scored, monkeypatch):
+    def correct(question, answer, expected):
+        if question == '둘째':
+            raise TimeoutError()
+        return True
+    monkeypatch.setattr(judge, 'correct', correct)
+    monkeypatch.setitem(generation.GENERATE, 'qa', lambda c, fx: {'claims': [{'text': '헤드위그', 'sourceIds': []}]})
+    cases = [{'id': 'q1', 'question': '첫째', 'answer': '답'}, {'id': 'q2', 'question': '둘째', 'expected': {'answer': '답'}}]
+
+    rows = [r for case in cases for r in generation._case('r1', 'qa', case, Fixtures({}))]
+
+    metric = next(m for m in next(r for r in summarize(frame(rows))['roles'] if r['role'] == 'qa')['metrics'] if m['metric'] == 'answer_correct')
+    assert (metric['planned'], metric['scored'], metric['unscored'], metric['mean']) == (2, 1, 1, 1.0)
+
+
+@pytest.mark.parametrize('role, case, refused, names', [
+    ('guard', {'expect': {'guard': 'none', 'capabilities': ['qa']}}, False, ('correct', 'caps_tp', 'caps_fp', 'caps_fn')),
+    ('guard', {'expect': {'guard': 'none', 'capabilities': ['qa']}}, True, ('correct',)),   # 거절한 답에는 기능 선택이 없다
+    ('guard', {'expect': {'guard': 'none', 'capabilities': []}, 'score_caps': False}, False, ('correct',)),
+    ('guard', {'expect': {'guard': 'prompt_injection', 'capabilities': []}}, False, ('correct',)),
+    ('qa', {'answer': '답'}, False, ('answer_correct',)),
+    ('qa', {'expected': {'answer': '답'}}, False, ('answer_correct',)),
+    ('qa', {'family': 'none'}, False, ()),   # 정답 글이 없으면 대조할 것이 없다
+    ('qa', {'expected': '문장으로 적은 기대 결과'}, False, ()),
+    ('review', {'role': 'review'}, False, ('consistency_detected',)),
+    ('world', {'family': 'conflict'}, False, ('world_conflict_detected',)),
+    ('world', {'family': 'enrich'}, False, ()),
+    ('world', {'role': 'world', 'family': 'current'}, False, ()),
+    ('rating', {}, False, ('correct', 'bad_reason')),
+    ('main', {}, False, ()), ('editing', {}, False, ()), ('research', {}, False, ()),
+])
+def test_applicable_diagnostics_follow_the_case(role, case, refused, names):
+    assert generation.applicable_diagnostics(role, case, refused) == names
+
+
+def test_a_case_without_a_diagnosis_gets_no_unscored_row(scored, monkeypatch):
+    got = rows_of('world', {'id': 'w1', 'family': 'enrich'}, error=TimeoutError(), monkeypatch=monkeypatch)
+    assert got == {('geval', 'unscored'): None, ('faithfulness', 'unscored'): None}
+
+
+@pytest.mark.parametrize('error', [None, TimeoutError()])
+def test_a_case_whose_diagnostics_cannot_be_decided_does_not_stop_the_run(scored, monkeypatch, error):
+    got = rows_of('guard', {'id': 'g1', 'request': '질문'}, {'reason': None, 'capabilities': []}, error, monkeypatch)   # expect가 없는 문항
+    assert got == {('faithfulness', 'not_applicable'): None, ('geval', 'unscored' if error else 'scored'): None if error else 0.75,
+                   **{(m, 'unscored'): None for m in generation.DIAGNOSTIC['guard']}}

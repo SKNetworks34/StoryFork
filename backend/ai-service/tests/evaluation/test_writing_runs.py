@@ -456,3 +456,23 @@ def test_a_run_detail_reads_by_name_within_the_window_never_by_trace_alone(monke
 
     assert runs.get_run('v3', NOW).status == 'failed'   # 접수만 있고 오래돼 워커 없음
     assert queries and all('name' in q and 'from_start_time' in q and 'trace_id' not in q for q in queries)   # trace만으로 거르면 Langfuse가 전 기간을 훑어 느리다(E2E)
+
+
+def row(mode, case, status, metric='geval'):
+    return {'run': 'r1', 'mode': mode, 'role': 'qa', 'case': case, 'rep': 0, 'metric': metric, 'value': 1.0 if status == 'scored' else None, 'status': status}
+
+
+@pytest.mark.parametrize('modes, rows, status', [
+    (['G'], [row('G', 'q1', 'unscored'), row('G', 'q2', 'unscored')], 'failed'),
+    (['G'], [row('G', 'q1', 'unscored'), row('G', 'q2', 'scored')], 'completed'),
+    (['G'], [row('G', 'q1', 'unscored'), row('G', 'q1', 'scored', 'answer_correct')], 'failed'),   # 진단만 채점된 것은 채점이 아니다
+    (['G', 'N'], [row('G', 'q1', 'unscored'), row('N', 'n1', 'scored', 'evidence_recall')], 'failed'),
+    (['P'], [row('P', 'p1', 'unscored'), row('P', 'p2', 'not_applicable')], 'failed'),
+])
+def test_a_run_with_a_mode_that_scored_nothing_fails_but_keeps_its_scores_and_summary(seen, worker, held, monkeypatch, modes, rows, status):
+    monkeypatch.setattr(runs.runner, 'run', lambda run: (frame(rows), None, None))
+
+    runs.run_job({**job(), 'modes': modes})
+
+    assert [e[1] for e in worker if e[0] == 'scores'] == [len(rows)] and seen[-1].output['summary'] is not None and not held
+    assert (status, runs.NOTHING_SCORED if status == 'failed' else None) in worker

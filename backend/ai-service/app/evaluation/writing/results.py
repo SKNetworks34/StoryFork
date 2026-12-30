@@ -69,6 +69,12 @@ def summarize(results: pd.DataFrame, scenarios: list[dict] | None = None, execut
     return summary
 
 
+def every_mode_scored(results: pd.DataFrame, modes: list[str]) -> bool:
+    """실행한 종류(G·N·P)마다 필수 지표가 한 줄이라도 채점됐는지(제품 실패 0점 포함). 진단 지표는 보지 않는다."""
+    done = results[~results['metric'].isin(DIAGNOSTICS) & results['status'].isin(_VALUED)]
+    return set(modes) <= set(done['mode'])
+
+
 def _case_counts(rows: pd.DataFrame) -> dict:
     """계획한 사례 수와 필수 지표를 모두 채점한(제품 실패 0점 포함) 사례 수. 진단 지표는 보지 않는다."""
     required = rows[~rows['metric'].isin(DIAGNOSTICS) & (rows['status'] != 'not_applicable')]
