@@ -1,7 +1,7 @@
-"""Content MCP 창구(DEC-49) 클라이언트: 작가가 승인한 Writing 결과를 그 작가의 권한으로 회차 초안에, 설정 보강 제안을 세계관 초안에, 계획 수정안을 플롯·장면 계획에 반영한다.
+"""Content·World MCP 창구(DEC-49·72) 클라이언트: 작가가 승인한 Writing 결과를 그 작가의 권한으로 회차 초안에, 설정 보강 제안을 세계관 초안에, 계획 수정안을 플롯·장면 계획에 반영한다.
 
-Stateless Streamable HTTP `{CONTENT_SERVICE_BASE_URL}/mcp`에 AI를 호출한 사용자의 Bearer를 그대로 보내고,
-인가·revision 충돌 판단은 Content Service가 한다. 토큰은 요청마다 `AUTHORIZATION` 컨텍스트로만 받고
+세계관 도구(`world_studio_*`·`world_analysis_*`)는 `{WORLD_SERVICE_BASE_URL}/mcp`, 나머지는 `{CONTENT_SERVICE_BASE_URL}/mcp`(Stateless Streamable HTTP)에
+AI를 호출한 사용자의 Bearer를 그대로 보내고, 인가·revision 충돌 판단은 도구를 가진 서비스가 한다. 토큰은 요청마다 `AUTHORIZATION` 컨텍스트로만 받고
 그래프 상태·체크포인트·추적에 넣지 않는다. Review·Q&A·시뮬레이션은 같은 창구로 원고·세계관을 읽는다. 승인 반영의 쓰기는 회차 초안 수정(`episode_update_draft`)과 세계관 초안 수정(`world_studio_edit_draft`), 계획 수정(`story_plan_update`)뿐이며
 버전 저장(확정)·발행·삭제 도구는 부르지 않는다. 메인 에이전트의 직접 도구 10개(#554)는 `app/orchestration/mcp_tools.py`가 이 창구로 부른다(쓰기 4개는 작가 승인 뒤).
 """
@@ -24,7 +24,7 @@ from app.content_mcp.errors import ContentMcpFailure
 logger = logging.getLogger(__name__)
 
 AUTHORIZATION: ContextVar[str] = ContextVar('content_mcp_authorization', default='')
-# Content가 사용자에게 보여 줄 detail로 거절하는 상태. 그 밖의 도구 오류는 502로 닫는다.
+# 서비스가 사용자에게 보여 줄 detail로 거절하는 상태. 그 밖의 도구 오류는 502로 닫는다.
 PASSED_STATUSES = {401, 403, 404, 409, 422}
 SELECTION_CHANGED = '선택한 문장이 초안에서 바뀌었거나 여러 곳에 있어 반영하지 않았어요. 다시 요청해 주세요.'
 WORLD_CHANGED = '제안한 뒤 세계관 초안이 바뀌어 반영하지 않았어요. 다시 요청해 주세요.'
@@ -160,7 +160,7 @@ def apply_plan(work_id: str, plan_id: str, revision: int, title: str, content: s
 def apply_world(world_id: str, revision: int, fixes: list[dict]) -> dict:
     """승인된 설정 보강 제안(fixes)을 세계관 초안의 그 칸에만 반영한다. 읽은 초안 revision이 제안 때와 다르면 409로 쓰지 않는다.
 
-    Content의 세계관 편집은 replace=false면 보낸 카드만 갱신하고 관계는 보낸 것만 갱신하므로, 고친 카드만 보내고 관계는 보내지 않아 다른 카드와
+    World의 세계관 편집은 replace=false면 보낸 카드만 갱신하고 관계는 보낸 것만 갱신하므로, 고친 카드만 보내고 관계는 보내지 않아 다른 카드와
     관계는 저장된 그대로 남는다. 고친 카드도 칸 하나만 바꾼 채 읽은 그대로(별칭·태그·공개 범위·메타데이터) 돌려보낸다. 확정 버전은 만들지 않는다.
     """
     read = call('world_studio_read', {'id': world_id})
@@ -168,7 +168,7 @@ def apply_world(world_id: str, revision: int, fixes: list[dict]) -> dict:
         current, name, description = read['draftRevision'], read['name'], read.get('description') or ''
         cards = {c['id']: c for c in read['cards'] if c.get('lifecycle') != 'removed'}
     except (LookupError, TypeError, AttributeError):
-        raise ContentMcpFailure(502, 'Content 세계관 응답을 확인할 수 없습니다.') from None
+        raise ContentMcpFailure(502, 'World 세계관 응답을 확인할 수 없습니다.') from None
     if current != revision:
         raise ContentMcpFailure(409, WORLD_CHANGED)
     edited: dict[str, dict] = {}
@@ -182,15 +182,15 @@ def apply_world(world_id: str, revision: int, fixes: list[dict]) -> dict:
                                    'cards': list(edited.values())})
     new = saved.get('draftRevision') if isinstance(saved, dict) else None
     if not isinstance(new, int):
-        raise ContentMcpFailure(502, 'Content 세계관 저장 응답을 확인할 수 없습니다.')
+        raise ContentMcpFailure(502, 'World 세계관 저장 응답을 확인할 수 없습니다.')
     return {'worldId': world_id, 'revision': new}
 
 
 def edit_world(arguments: dict) -> dict:
     """메인 에이전트의 `world_studio_edit_draft` 호출을 실행한다(#554). 항상 replace=false라 보낸 카드만 바꾸고 다른 카드·관계는 저장된 그대로 남는다.
 
-    Content는 replace=false여도 보낸 카드를 통째로 바꾸므로(빠진 선택 필드는 기본값으로 돌아간다) 모델이 일부 필드만 보내도 읽은 카드 위에 덮어서 보낸다.
-    본문을 바꾸면 화면이 읽는 사본(studio.item.text)도 함께 맞춘다. expectedDraftRevision을 모델이 주면 그대로 쓰고 어긋나면 Content가 409로 거절한다.
+    World는 replace=false여도 보낸 카드를 통째로 바꾸므로(빠진 선택 필드는 기본값으로 돌아간다) 모델이 일부 필드만 보내도 읽은 카드 위에 덮어서 보낸다.
+    본문을 바꾸면 화면이 읽는 사본(studio.item.text)도 함께 맞춘다. expectedDraftRevision을 모델이 주면 그대로 쓰고 어긋나면 World가 409로 거절한다.
     """
     world_id, given = arguments.get('id'), arguments.get('request')
     if given is None and 'cards' in arguments:  # 모델이 request로 감싸지 않고 평평하게 보낸 호출도 같은 입력으로 본다
@@ -201,7 +201,7 @@ def edit_world(arguments: dict) -> dict:
     try:
         current, name, description = {c['id']: c for c in read['cards']}, read['name'], read.get('description') or ''
     except (LookupError, TypeError, AttributeError):
-        raise ContentMcpFailure(502, 'Content 세계관 응답을 확인할 수 없습니다.') from None
+        raise ContentMcpFailure(502, 'World 세계관 응답을 확인할 수 없습니다.') from None
     cards = []
     for card in given.get('cards', []):
         old = current.get(card.get('id') if isinstance(card, dict) else None)
@@ -221,7 +221,7 @@ def edit_world(arguments: dict) -> dict:
 
 
 def _edit_draft(world_id: str, request: dict) -> dict:
-    """`world_studio_edit_draft`를 보낸다. 요청 키는 세계관 id와 요청 본문에서 정한다(#900): Content는 미완료 저장을 같은 키·같은 revision의 재시도만 받고
+    """`world_studio_edit_draft`를 보낸다. 요청 키는 세계관 id와 요청 본문에서 정한다(#900): World는 미완료 저장을 같은 키·같은 revision의 재시도만 받고
     다른 키는 503으로 거절해 세계관을 잠그기 때문이다. 5xx·호출 불가는 같은 요청으로 한 번만 다시 보내고, 4xx(409·422)는 다시 보내지 않는다. 재시도도 실패하면 첫 오류를 올리되,
     재시도가 4xx로 거절되면(그 사이 초안이 바뀌는 등) 그 이유를 올린다."""
     key = hashlib.sha256(json.dumps([world_id, request], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
@@ -290,31 +290,51 @@ def linked_world(work_id: str, episode: int) -> dict | None:
     try:
         linked = next((w['worldId'] for w in call('world_studio_list', {}) if w.get('linkedWorkId') == work_id), None)
     except (LookupError, TypeError, AttributeError):
-        raise ContentMcpFailure(502, 'Content MCP 결과를 확인할 수 없습니다.') from None
+        raise ContentMcpFailure(502, 'World MCP 결과를 확인할 수 없습니다.') from None
     if linked is None:
         return inherited_world(work_id, episode)
     # None 등 dict가 아닌 응답을 '세계관 없음'으로 오인하지 않게 여기서 막는다(inherited_world와 같은 규칙).
     if not isinstance(read := call('world_studio_read', {'id': linked, 'episode': str(episode)}), dict):
-        raise ContentMcpFailure(502, 'Content MCP 결과를 확인할 수 없습니다.')
+        raise ContentMcpFailure(502, 'World MCP 결과를 확인할 수 없습니다.')
     return read
 
 
-# shortcut: 도구 목록(이름·설명·inputSchema)을 프로세스 안에 한 번 받아 두고 Content가 바뀌어도 다시 받지 않는다. 도구 스키마를 배포 중에 바꾸게 되면 만료·재조회를 둔다.
-_SPECS: dict[str, dict] = {}
+def _server(tool: str) -> tuple[str, str]:
+    """도구를 가진 서비스의 이름과 주소 환경 변수. 두 서버에 같은 세계관 도구가 있어도(#89 전) World 것만 쓴다(DEC-72)."""
+    if tool.startswith(('world_studio_', 'world_analysis_')):
+        return 'World', 'WORLD_SERVICE_BASE_URL'
+    return 'Content', 'CONTENT_SERVICE_BASE_URL'
+
+
+def _url(server: str, variable: str) -> str:
+    if not (base := os.environ.get(variable)):
+        raise ContentMcpFailure(503, f'{server} MCP 설정이 필요합니다.')
+    return f'{base.rstrip("/")}/mcp'
+
+
+# shortcut: 서버별 도구 목록(이름·설명·inputSchema)을 프로세스 안에 한 번 받아 두고 서버가 바뀌어도 다시 받지 않는다. 도구 스키마를 배포 중에 바꾸게 되면 만료·재조회를 둔다.
+_SPECS: dict[str, dict[str, dict]] = {}
 
 
 async def tool_specs(names: tuple[str, ...]) -> list[dict]:
-    """Content MCP `list_tools`에서 허용 목록(names)의 도구 {name, description, schema}만 돌려준다. 인증은 사용자 Bearer를 함께 보낸다(공개 도구 목록도 같은 길이다)."""
-    if not _SPECS:
-        base, authorization = os.environ.get('CONTENT_SERVICE_BASE_URL'), AUTHORIZATION.get()
-        if not base:
-            raise ContentMcpFailure(503, 'Content MCP 설정이 필요합니다.')
-        try:
-            listed = await _list(f'{base.rstrip("/")}/mcp', authorization)
-        except Exception:  # 연결·프로토콜 오류. 메시지에 입력이 섞일 수 있어 고정 문구만 쓴다.
-            raise ContentMcpFailure(503, 'Content MCP를 호출할 수 없습니다.') from None
-        _SPECS.update({t.name: {'name': t.name, 'description': t.description or '', 'schema': t.input_schema} for t in listed})
-    return [_SPECS[n] for n in names if n in _SPECS]
+    """허용 목록(names)의 도구 {name, description, schema}를 각 도구를 가진 서버의 `list_tools`에서 가져온다. 인증은 사용자 Bearer를 함께 보낸다(공개 도구 목록도 같은 길이다).
+
+    한 서버라도 실패하면 실패한다. 받은 쪽은 남겨 두어 다음 호출은 실패한 서버만 다시 받는다.
+    """
+    missing = [server for server in dict.fromkeys(map(_server, names)) if not _SPECS.get(server[0])]
+    for failure in await asyncio.gather(*(_load(*server) for server in missing), return_exceptions=True):
+        if failure:
+            raise failure
+    return [spec for n in names if (spec := _SPECS[_server(n)[0]].get(n))]
+
+
+async def _load(server: str, variable: str) -> None:
+    url = _url(server, variable)
+    try:
+        listed = await _list(url, AUTHORIZATION.get())
+    except Exception:  # 연결·프로토콜 오류. 메시지에 입력이 섞일 수 있어 고정 문구만 쓴다.
+        raise ContentMcpFailure(503, f'{server} MCP를 호출할 수 없습니다.') from None
+    _SPECS[server] = {t.name: {'name': t.name, 'description': t.description or '', 'schema': t.input_schema} for t in listed}
 
 
 async def _list(url: str, authorization: str):
@@ -346,27 +366,26 @@ def _target(arguments: dict) -> str | None:
 
 
 def call(tool: str, arguments: dict) -> dict:
-    """도구 하나를 호출하고 JSON 결과를 돌려준다. 도구 오류는 Content의 상태·detail을 유지한다. 호출마다 진행 목록 한 줄을 알린다(#784)."""
+    """도구 하나를 호출하고 JSON 결과를 돌려준다. 도구 오류는 그 서비스의 상태·detail을 유지한다. 호출마다 진행 목록 한 줄을 알린다(#784)."""
     with agent_runtime.activity(LABELS.get(tool, '작품 자료 읽기'), _target(arguments)):
         return _call(tool, arguments)
 
 
 def _call(tool: str, arguments: dict) -> dict:
-    base, authorization = os.environ.get('CONTENT_SERVICE_BASE_URL'), AUTHORIZATION.get()
-    if not base:
-        raise ContentMcpFailure(503, 'Content MCP 설정이 필요합니다.')
+    server, variable = _server(tool)
+    url, authorization = _url(server, variable), AUTHORIZATION.get()
     if not authorization:
         raise ContentMcpFailure(401, '사용자 인증을 확인할 수 없어요. 다시 로그인한 뒤 승인해 주세요.')
     try:
-        is_error, text = asyncio.run(_request(f'{base.rstrip("/")}/mcp', authorization, tool, arguments))
+        is_error, text = asyncio.run(_request(url, authorization, tool, arguments))
     except Exception:  # 연결·프로토콜 오류. 예외 메시지에 원고가 섞일 수 있어 고정 문구만 쓴다.
-        raise ContentMcpFailure(503, 'Content MCP를 호출할 수 없습니다.') from None
+        raise ContentMcpFailure(503, f'{server} MCP를 호출할 수 없습니다.') from None
     if is_error:
-        raise _failure(text)
+        raise _failure(text, server)
     try:
         return json.loads(text)
     except ValueError:
-        raise ContentMcpFailure(502, 'Content MCP 결과를 확인할 수 없습니다.') from None
+        raise ContentMcpFailure(502, f'{server} MCP 결과를 확인할 수 없습니다.') from None
 
 
 async def _request(url: str, authorization: str, tool: str, arguments: dict) -> tuple[bool, str]:
@@ -376,7 +395,7 @@ async def _request(url: str, authorization: str, tool: str, arguments: dict) -> 
     return result.is_error, ''.join(getattr(block, 'text', '') for block in result.content)
 
 
-def _failure(text: str) -> ContentMcpFailure:
+def _failure(text: str, server: str) -> ContentMcpFailure:
     """도구 오류 텍스트는 첫 줄 `HTTP <상태>[ <코드>]`, 둘째 줄 detail이다(docs/design/content-mcp-contract.md 오류 형식)."""
     head, _, detail = text.partition('\n')
     parts = head.split()
@@ -386,7 +405,7 @@ def _failure(text: str) -> ContentMcpFailure:
         # 상태·코드만 남긴다: 그 밖의 오류 글은 모델이 보낸 인자(원고·계획 글)를 되풀이할 수 있다.
         # status_message는 예외가 감싼 tracing.observe를 빠져나갈 때 고정 문구로 덮이므로 metadata에 남긴다.
         reason = ' '.join(parts[:3]) if status is not None else 'HTTP 형식이 아닌 도구 오류'
-        logger.warning('Content MCP 도구 오류: %s', reason)
-        tracing.client().update_current_span(metadata={'contentError': reason})
-        return ContentMcpFailure(502, 'Content 작업에 실패했습니다.')
-    return ContentMcpFailure(status, detail.strip()[:200] or 'Content 작업을 완료할 수 없습니다.')
+        logger.warning('%s MCP 도구 오류: %s', server, reason)
+        tracing.client().update_current_span(metadata={'contentError': reason, 'mcpServer': server})
+        return ContentMcpFailure(502, f'{server} 작업에 실패했습니다.')
+    return ContentMcpFailure(status, detail.strip()[:200] or f'{server} 작업을 완료할 수 없습니다.')

@@ -17,7 +17,7 @@
 ```mermaid
 flowchart LR
   UI["설정집 화면<br/>AI 검토 시트"] --> C["Content<br/>POST reviews"]
-  CH["집필 채팅<br/>ask_world task=check"] --> M["Content MCP<br/>world_studio_read"]
+  CH["집필 채팅<br/>ask_world task=check"] --> M["World MCP<br/>world_studio_read"]
   C --> S["AI app/world_review<br/>같은 서비스 함수"]
   M --> S
   S --> C2["Content 검증·마지막 결과 저장"]
@@ -45,7 +45,7 @@ flowchart LR
 ## 실행 경로
 
 1. **검토 요청(소설 연결 없이)**: 화면 → Content `POST /api/v1/world-studios/{worldId}/reviews` → AI `POST /internal/v1/world-reviews` → 결과 그대로 응답.
-2. **집필 채팅(소설이 연결된 경우)**: 메인 에이전트의 `ask_world(task=check)` 도구로 부른다(#473·#546). `operation:'world'`이면 Decision Guard가 가드레일만 판정하고, 자유 입력("설정에 오류 없는지 봐줘")은 Decision Guard가 이 기능을 판정한다. 도구는 Content MCP `world_studio_read`(작가 토큰)로 연결 세계관을 읽어 **1과 같은 `app/world_review` 서비스 함수**를 부르고 지적을 채팅 답으로 돌려준다(승인 단계 없음).
+2. **집필 채팅(소설이 연결된 경우)**: 메인 에이전트의 `ask_world(task=check)` 도구로 부른다(#473·#546). `operation:'world'`이면 Decision Guard가 가드레일만 판정하고, 자유 입력("설정에 오류 없는지 봐줘")은 Decision Guard가 이 기능을 판정한다. 도구는 World MCP `world_studio_read`(작가 토큰)로 연결 세계관을 읽어 **1과 같은 `app/world_review` 서비스 함수**를 부르고 지적을 채팅 답으로 돌려준다(승인 단계 없음).
 
 ## Content 공개 API
 
@@ -124,7 +124,7 @@ flowchart LR
 
 집필 채팅의 기능 키 `world_review`를 `world`로, 도구 `ask_world_review`를 `ask_world(request, task)`로 바꾼다. `task`는 `check`·`enrich`·`impact`이고 단계(`steps[]`)의 `task`에 남는다. 기능 키 `world_plot`은 없앤다(미구현 판정·`unsupported`가 사라진다). 저장된 대화의 옛 단계 `world_review`는 계속 읽는다. 설정집 화면의 `POST /world-studios/{id}/reviews`와 이 계약의 HTTP 경로, `app/world_review/` 패키지 이름은 그대로다.
 
-`check`·`impact`는 작가 권한으로 연결된 세계관을 읽고, 연결이 없으면 Fork가 이어받는 원작 세계관을 읽는다(Content MCP `linked_world`: 연결 → 상속). 둘 다 없으면 409다. 상속 응답에는 세계관 이름·설명과 인물 문서가 없어 요청의 이름·설명은 빈 문자열이고 인물 문서는 없다. `enrich`는 수정 제안의 기준 초안 revision이 필요하므로 연결된 세계관만 읽고 없으면 409다. Fork는 `내 세계관으로 만들어 수정하기`(#583)로 독립한 뒤 보강할 수 있다. 카드 본문 링크는 스냅샷에서 벗긴다. 집필 채팅은 이 409를 실패 단계로 두되 사유를 세계관 탭 안내로 바꾸고 응답에 세계관 탭으로 가는 선택지를 덧붙인다(#910, Fork가 원작 세계관을 이어받으면 안내하지 않는다, [집필 AI 아키텍처](../writing-ai-architecture/02-ai-architecture.md)의 되묻기 선택지).
+`check`·`impact`는 작가 권한으로 연결된 세계관을 읽고, 연결이 없으면 Fork가 이어받는 원작 세계관을 읽는다(`content_mcp.linked_world`: 연결은 World MCP → 상속은 Content MCP). 둘 다 없으면 409다. 상속 응답에는 세계관 이름·설명과 인물 문서가 없어 요청의 이름·설명은 빈 문자열이고 인물 문서는 없다. `enrich`는 수정 제안의 기준 초안 revision이 필요하므로 연결된 세계관만 읽고 없으면 409다. Fork는 `내 세계관으로 만들어 수정하기`(#583)로 독립한 뒤 보강할 수 있다. 카드 본문 링크는 스냅샷에서 벗긴다. 집필 채팅은 이 409를 실패 단계로 두되 사유를 세계관 탭 안내로 바꾸고 응답에 세계관 탭으로 가는 선택지를 덧붙인다(#910, Fork가 원작 세계관을 이어받으면 안내하지 않는다, [집필 AI 아키텍처](../writing-ai-architecture/02-ai-architecture.md)의 되묻기 선택지).
 
 | task | 하는 일 | 결과(`step.result`) | 반영 |
 |---|---|---|---|

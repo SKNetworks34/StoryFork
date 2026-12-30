@@ -51,7 +51,7 @@ uv run --locked celery -A app.jobs.worker worker -Q jobs --concurrency=4 --logle
 | `OPENAI_API_KEY`·`OPENAI_MODEL` | 모든 모델 호출(요청 시 AI 런타임에서만 읽음) | 공통/prod 모델 기본값은 비어 있음, dev는 `gpt-5.6-luna`. 키·모델은 AI에만 전달 |
 | `INTERNAL_TOKEN` | 들어오는 요청 검증, Content·운영 호출 | Core·Content·운영과 같은 값(Content는 32자 이상만 받음) |
 | `CONTENT_SERVICE_BASE_URL` | Retrieval·Content MCP·이미지 콜백·전처리 크레딧 progress(`ai-service`·`image-worker`·`ai-worker`) | Compose `http://content-service:8081` |
-| `WORLD_SERVICE_BASE_URL` | 전처리 manuscript-build 콜백(`ai-worker`만) | Compose `http://world-service:8083` |
+| `WORLD_SERVICE_BASE_URL` | 세계관 MCP 도구(`world_studio_*`·`world_analysis_*`, DEC-72)와 전처리 manuscript-build 콜백(`ai-worker`). 비면 세계관 도구는 503이고 Content로 우회하지 않음 | Compose `http://world-service:8083` |
 | `OPERATIONS_SERVICE_BASE_URL` | jobs 워커가 운영 정기 작업 실행 요청 | Compose `http://operations-service:8082` |
 | `AI_CHECKPOINT_DATABASE_URL` | 집필 AI 대화·HITL 체크포인트(LangGraph AsyncPostgresSaver), 자동 개선 advisory lock | 비우면 대화 요청 503 |
 | `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY`·`LANGFUSE_BASE_URL` | 추적·프롬프트·평가 | 키가 없으면 추적 끔. Compose 주소는 `http://langfuse-web:3000` 고정 |
@@ -88,7 +88,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 | `rating` | 회차 19세 이용가 판별 | `POST /internal/v1/ratings` | `gpt-6-luna` | `rating.assess` |
 | `simulation` | 인물 시뮬레이션 장면 에이전트(`ask_character_simulation`) | — | act `gpt-6.1-terra`, 나머지 `gpt-6-luna`, 연출 Decisions | `character_simulation.plan`·`act`·`narrate`·`check`·`direct` |
 | `novelbrain` | 인물 기억 추론 라이브러리 | — | E5(설정·관계 순위) | — |
-| `content_mcp` | 작가 권한 Content MCP 클라이언트 | — | 없음 | — |
+| `content_mcp` | 작가 권한 Content·World MCP 클라이언트 | — | 없음 | — |
 | `preprocessing`·`manuscript_extraction` | 회차 원고 전처리 접수·추출·정체 통합 | `POST /internal/v1/preprocessing/jobs` | `OPENAI_MODEL` | `manuscript_extraction.extract`·`resolve` |
 | `work_tags` | 장르·키워드 후보 | `POST /internal/v1/work-tags/suggestions` | `gpt-6-luna` | `work_tags.suggest` |
 | `serial` | AI 자율 연재 선택지·요약·미리보기·회차 | `/internal/v1/serial/*` | `gpt-6-luna` + 시뮬레이션 엔진 | `serial.choices_v2`·`episode_summary`·`simulation_v2`·`vote_summary`·`episode_draft`·`episode_review_v3` |
@@ -103,7 +103,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 
 ## 내부 API
 
-모든 경로는 내부 토큰이 필요하고(오류 403), 선택 헤더 `X-User-Authorization`은 추적의 회원 식별 또는 Content MCP 작가 권한에만 씁니다.
+모든 경로는 내부 토큰이 필요하고(오류 403), 선택 헤더 `X-User-Authorization`은 추적의 회원 식별 또는 Content·World MCP 작가 권한에만 씁니다.
 
 | 메서드·경로 | 호출자 | 동작·응답 |
 |---|---|---|
@@ -147,7 +147,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 
 ## 집필 AI 오케스트레이션
 
-Content가 보낸 작가 요청 한 턴을 Decision Guard가 판정하고, 메인 에이전트가 허용된 `ask_*` 업무 Agent와 Content MCP 도구를 불러 답을 종합합니다. 쓰기는 작가 승인(HITL) 뒤에만 작가 Bearer로 Content MCP에 반영합니다.
+Content가 보낸 작가 요청 한 턴을 Decision Guard가 판정하고, 메인 에이전트가 허용된 `ask_*` 업무 Agent와 Content·World MCP 도구를 불러 답을 종합합니다. 쓰기는 작가 승인(HITL) 뒤에만 작가 Bearer로 MCP에 반영합니다.
 
 ![집필 AI 다중 에이전트 구조: Decision Guard, 메인 에이전트, 업무 Agent, Content MCP](../../docs/deliverables/plan/assets/fig09-agents.png)
 
@@ -157,7 +157,7 @@ flowchart TD
   DG -->|거절 또는 기능 없음| STOP["rejected / clarify<br/>모델 호출 없음"]
   DG -->|허용 기능| MAIN["메인 에이전트<br/>create_agent · orchestration.main"]
   MAIN <--> ASK["ask_* 업무 Agent 7종<br/>질의응답 · 검수 · World · Writing · Research · Rating · 시뮬레이션"]
-  MAIN -->|읽기 도구 6개 자동| MCP["Content MCP<br/>작가 Bearer"]
+  MAIN -->|읽기 도구 6개 자동| MCP["Content · World MCP<br/>작가 Bearer"]
   MAIN -->|쓰기 도구 4개 · Writing 결과 반영| HITL["HITL 승인 대기<br/>interrupt → waiting"]
   HITL -->|resume approved| MCP
   HITL -->|거절| CANCEL["cancelled"]
@@ -173,7 +173,7 @@ flowchart TD
 | 도구 한도 | `ask_*` 턴당 3회, 기능당 1회(`ask_research`만 2회). 판정 기능의 도구만 노출. 조회형(`PARALLEL`: Q&A·Research·Rating·World·검수·MCP 읽기)만 동시 실행, `ask_writing`·`ask_world(task=enrich)`·`ask_character_simulation`은 `[순차]` |
 | `ask_*` 7종 | `ask_story_qa`, `ask_manuscript_review(check)`, `ask_world(task=check\|enrich\|impact)`, `ask_writing(task, fix, from_review)`, `ask_research(task=web\|platform)`, `ask_rating`, `ask_character_simulation`. 모델 인자는 `request`(2,000자)·`check`·`task`·`fix`·`from_review`뿐, 대상·scope·입력·동의는 상태에서 읽음 |
 | HITL | 입력이 빠지거나 쓰기 승인이 필요하면 `interrupt`로 `waiting`(근거 회차·판본 `basis` 반환). 같은 대화의 `resume {approved, inputs, scope?}`가 멈춘 도구만 이어 실행. 대화가 없으면 `needs_input`, 거절이면 `cancelled` |
-| Content MCP | 승인한 Writing 결과·시뮬레이션 장면은 `episode_read` → `episode_update_draft`, World 보강안·계획 수정안도 작가 권한으로 반영(DEC-49, [계약](../../docs/design/content-mcp-contract.md#집필-ai-연결)). 토큰은 요청 컨텍스트로만 받고 체크포인트에 넣지 않음 |
+| MCP 반영 | 승인한 Writing 결과·시뮬레이션 장면은 Content `episode_read` → `episode_update_draft`, 계획 수정안은 Content, World 보강안은 World MCP에 작가 권한으로 반영(DEC-49·72, [계약](../../docs/design/content-mcp-contract.md#집필-ai-연결)). 토큰은 요청 컨텍스트로만 받고 체크포인트에 넣지 않음 |
 | 대화 요약 | 5턴을 넘긴 대화는 `summarize` 노드가 창 밖 턴을 `orchestration.summary`로 증분 요약해 메인에만 참고로 줌. `SUMMARY_MAX`(2,000자) 초과는 잘라 쓰고 빈 응답은 실패 |
 
 업무 Agent(Q&A·Writing·웹 조사·Manuscript Review·Rating·장르 추천)는 공통 실행 틀 `agent_runtime.run`(`create_agent` + `ChatOpenAI` Responses API·`store=False`·`max_retries=0`·strict JSON schema·`ModelCallLimitMiddleware(run_limit=1)`)으로 실행합니다.
@@ -203,7 +203,7 @@ NovelBrain은 인물마다 허용된 기억만 회상하는 라이브러리이�
 
 | 구성 | 내용 |
 |---|---|
-| 세계관 읽기 | Content MCP `world_studio_list`·`world_studio_read(id, episode)`로 기준 회차 시점. 「동일 인물」은 최신 시점을 한 번 더 읽어 `identity`로 덧붙임. 연결 세계관이 없는 Fork는 `work_inherited_world`로 원작 공개 카드를 이어받음 |
+| 세계관 읽기 | World MCP `world_studio_list`·`world_studio_read(id, episode)`로 기준 회차 시점. 「동일 인물」은 최신 시점을 한 번 더 읽어 `identity`로 덧붙임. 연결 세계관이 없는 Fork는 Content MCP `work_inherited_world`로 원작 공개 카드를 이어받음 |
 | 계획 | `agent.plan`이 모드(IF·흐름)·전제·비트·참여 인물을 정함. [시뮬레이션] 시작 양식이 있으면 계획 모델 없이 `plan_from_form`. 정하지 못하면 `clarify` 한 문장 |
 | 장면 에이전트 | `StageMiddleware`(턴 사이 `interrupt`: next·edit·redo·stop·반려) → `DirectorMiddleware`(Decisions로 턴 종류·화자·시점 결정) → 도구 `narrate`·`monologue`·`speak`·`end_scene` |
 | 한 턴 | 연출 결정 → 대사·나레이션 생성 → 검사(위반 시 최대 2회 재생성). 생성·검사·계획은 `ChatOpenAI`(Responses API·`store=False`·자동 재시도 없음·strict JSON schema) |
@@ -341,7 +341,7 @@ sequenceDiagram
 |---|---|---|
 | 집필 AI 채팅(그래프) 안 일시 장애: 연결 끊김·시간 초과·429·5xx | 같은 입력으로 1초 뒤 1회(업무 Agent `ModelCallMiddleware`, 메인 `MainModelMiddleware`는 쓰던 답을 버림) | 진행 목록 '다시 시도하는 중' |
 | 업무 Agent 출력 문제 502: 스키마 위반·잘림·빈 응답·서비스 검증 502(인용·출처·후보 id 불일치) | `orchestration.tools._ask`가 같은 입력으로 1회 | '다시 시도하는 중 · 출력 문제' |
-| Content 세계관 초안 쓰기 `world_studio_edit_draft`의 5xx·호출 불가 | 같은 키로 1회(#900) | — |
+| World 세계관 초안 쓰기 `world_studio_edit_draft`의 5xx·호출 불가 | 같은 키로 1회(#900) | — |
 | 채팅 밖 호출(REST 업무 API·연재·회귀 평가) | 없음 | — |
 | Content 응답을 읽지 못한 502, 시뮬레이션 턴, 승인 뒤 반영(HITL), 4xx, 크레딧, 가드 거절, 작가 취소 | 없음 | — |
 

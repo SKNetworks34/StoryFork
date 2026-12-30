@@ -115,6 +115,7 @@ flowchart LR
     P -- "내부 API" --> C
     C -- "생성·검수 요청" --> A["AI :8000<br/>(내부 전용)"]
     A -- "Content MCP<br/>(사용자 권한)" --> C
+    A -- "World MCP 세계관 도구<br/>(사용자 권한)" --> WD["World :8083"]
     A -. "Celery" .-> Q[(RabbitMQ)]
     Q -.-> AW["ai-worker · ai-jobs-worker<br/>image-worker"]
     A -.-> O[(OpenAI)]
@@ -190,22 +191,25 @@ sequenceDiagram
     participant Web
     participant Content
     participant AI as AI Service
+    participant World
     작가->>Web: 요청 + 보고 있는 화면(page)
     Web->>Content: 집필 AI 요청 (Bearer·CSRF)
     Content->>Content: 권한·기준 회차 확인, 허용 문맥 구성
     Content->>AI: 오케스트레이션 실행 (내부 토큰, SSE)
     AI->>AI: Decision Guard → 메인 에이전트 → ask_* 업무 Agent
     AI->>Content: Content MCP 읽기 (작가 권한)
+    AI->>World: World MCP 세계관 읽기 (작가 권한)
     AI-->>Web: 진행 단계 · 제안 · 승인 카드
     작가->>Web: 승인 (일부 선택 · 고쳐서 승인 가능)
     AI->>Content: Content MCP 쓰기 (작가 권한)
+    AI->>World: World MCP 세계관 쓰기 (작가 권한)
     Content-->>Web: 초안 · 설정 · 계획 반영
 ```
 
 | 단계 | 하는 일 |
 |---|---|
 | Decision Guard | 프롬프트 인젝션·민감정보·유해 범주만 거절하고 필요한 기능을 판정합니다(DEC-60). |
-| 메인 에이전트 | 업무 Agent(`ask_*`)를 부르고, 기능에 맞지 않는 간단한 작업은 Content MCP 도구 10개(읽기 6 자동·쓰기 4 승인 후)로 직접 처리합니다(DEC-59). |
+| 메인 에이전트 | 업무 Agent(`ask_*`)를 부르고, 기능에 맞지 않는 간단한 작업은 Content·World MCP 도구 10개(읽기 6 자동·쓰기 4 승인 후)로 직접 처리합니다(DEC-59). |
 | 업무 Agent | 작품 Q&A·Writing(기획·집필·부분 수정)·Manuscript Review·World(검토·보강)·Research(웹·플랫폼)·Rating(심의 등급)·인물 시뮬레이션 |
 | 실패 처리 | 일시 장애·출력 문제는 정해진 한 번만 다시 시도하고, 그 뒤 실패는 사유와 함께 그대로 보입니다(DEC-61). |
 

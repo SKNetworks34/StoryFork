@@ -5,7 +5,7 @@
 | 저장소/외부 시스템 | 역할 | 쓰기·읽기 규칙 |
 |---|---|---|
 | Content PostgreSQL | 원고, 회차/설정/플롯 버전, Fork, 제안·적용 영수증의 정본 | Content만 정본을 쓴다. AI 입력은 확인된 판본의 최소 발췌다. |
-| WorldStudio Neo4j | 관계의 단일 정본(회차별 연결로 기록, [DEC-51](../design/worldstudio-independent-schema.md#회차별-관계--dec-51)) | Content가 소유권·world 결합을 검증해 읽는다. AI는 Content MCP `world_studio_read(episode)`로 그 회차 시점 관계를 받는다. Q&A의 내부 검색 API만 아직 최신 관계를 준다(#490). |
+| WorldStudio Neo4j | 관계의 단일 정본(회차별 연결로 기록, [DEC-51](../design/worldstudio-independent-schema.md#회차별-관계--dec-51)) | World가 소유권을 검증해 읽는다. AI는 World MCP `world_studio_read(episode)`로 그 회차 시점 관계를 받는다. Q&A의 내부 검색 API만 아직 최신 관계를 준다(#490). |
 | 원고 Elasticsearch 벡터 인덱스 | Content의 발행 판본 대조 작업 | AI Service의 로컬 E5로 임베딩한다. 검색 시 작품/Fork·회차·revision을 제한하고 근거를 PostgreSQL 원문과 재대조한다. |
 | 회차 Wiki | 후속 RAG 사건·지식·인과 경로 | 원고 판본의 파생 자료. 출처와 coverage가 확인된 뒤에만 사용한다. Neo4j 회차별 관계를 대신하지 않는다. |
 | 템플릿 검색 | 후속 독립 카탈로그 | 작품 비공개 원고와 분리하고 권리·라이선스를 확인한다. 추천만으로 작품 설정이 되지 않는다. |

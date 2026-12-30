@@ -1,9 +1,9 @@
-"""메인 에이전트가 직접 쓰는 Content MCP 도구 10개(#554, DEC-59). 서브 에이전트(`ask_*`)에 해당하지 않는 간단한 작업용이다.
+"""메인 에이전트가 직접 쓰는 MCP 도구 10개(#554, DEC-59). 세계관 도구 2개는 World, 나머지는 Content가 제공한다(DEC-72). 서브 에이전트(`ask_*`)에 해당하지 않는 간단한 작업용이다.
 
 읽기 6개는 자동으로 실행하고 쓰기 4개는 `HumanInTheLoopMiddleware`가 작가 승인을 받은 뒤에만 실행한다. 원고(`episode_update_draft`)는 넣지 않는다:
 원고는 기존 `ask_writing` + `apply` 경로로만 고친다. 허용 목록 밖의 도구는 Content가 알려 줘도 감싸지 않는다.
 
-도구 이름·설명·inputSchema는 Content MCP `list_tools`가 알려 주고(`content_mcp.tool_specs`) 여기서는 LangChain 도구 모양만 입힌다. 실제 실행은 이 도구 함수가 아니라
+도구 이름·설명·inputSchema는 Content·World MCP `list_tools`가 알려 주고(`content_mcp.tool_specs`) 여기서는 LangChain 도구 모양만 입힌다. 실제 실행은 이 도구 함수가 아니라
 `DynamicToolMiddleware.awrap_tool_call`이 `execute`로 한다(승인 뒤 단계 기록·한도·실패 처리를 한 곳에서 하려고). 호출은 작가 Bearer를 쓰는 `content_mcp.call`이고
 모델이 준 id는 인가 근거가 아니다(권한은 Content가 확인한다). 작품 id만 대상 작품(target)과 같아야 한다.
 """
@@ -49,7 +49,7 @@ UNAVAILABLE = '지금은 작품 정보·세계관·플롯 계획을 불러올 �
 
 
 async def specs() -> list[dict] | None:
-    """허용 목록의 도구 정의. Content MCP를 읽을 수 없으면 None: 이번 턴은 MCP 도구 없이 서브 에이전트만 쓰고 답 끝에 UNAVAILABLE을 붙인다."""
+    """허용 목록의 도구 정의. Content·World MCP 중 하나라도 읽을 수 없으면 None: 이번 턴은 MCP 도구 없이 서브 에이전트만 쓰고 답 끝에 UNAVAILABLE을 붙인다."""
     try:
         return await content_mcp.tool_specs(NAMES)
     except ContentMcpFailure:

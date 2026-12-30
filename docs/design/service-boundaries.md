@@ -39,6 +39,7 @@ flowchart TB
     Core -->|"Health"| AI
     AI -->|"/mcp, 사용자 Bearer"| Content
     AI -->|"원고 구축 콜백<br/>INTERNAL_TOKEN"| World
+    AI -->|"/mcp 세계관 도구, 사용자 Bearer"| World
     AI -->|"전처리 진행 등<br/>INTERNAL_TOKEN"| Content
     AI -->|"작업 결과<br/>INTERNAL_TOKEN"| Ops
     Content -. "content.* 사건" .-> MQ[("RabbitMQ<br/>storyfork.events")]
@@ -63,6 +64,7 @@ flowchart TB
 | AI → World | `X-Internal-Token` | `/internal/v1/ai/manuscript-build/**` | 원고 구축 콜백 |
 | AI → Content | `X-Internal-Token` | `/internal/v1/ai/**`(이미지 등), `/internal/v1/preprocessing-jobs/*/progress`, Q&A 검색 | — |
 | AI → Content MCP | `Authorization`(AI를 부른 사용자 Bearer) | `/mcp`(DEC-49, [계약](content-mcp-contract.md)) | 20s |
+| AI → World MCP | `Authorization`(AI를 부른 사용자 Bearer) | `/mcp` 세계관 도구(DEC-72, [계약](world-service-extraction-contract.md#world-mcp-도구--dec-72)) | 20s |
 | AI 워커 → 운영 | `X-Internal-Token` | `/internal/v1/jobs/**` | — |
 | Core → AI | 없음 | `GET /internal/v1/health` | 연결 1s · 읽기 12s |
 
@@ -93,7 +95,7 @@ nginx(`frontend/nginx.conf`)와 Vite 개발 프록시가 같은 규칙으로 보
 | 사건(routing key) | 발행 | 받는 사람 |
 |---|---|---|
 | `content.episode.published` | Content(업무 트랜잭션 안 outbox → 스케줄 발행기) | 관심 작품으로 담은 독자(작가 제외)([독서 관리 계약](reading-management-contract.md)) |
-| `content.mcp.world-changed` · `content.mcp.work-changed` | Content MCP 쓰기 도구 | 도구를 부른 작가. 대상 화면이 다시 불러온다([MCP 변경 알림 계약](mcp-change-notice-contract.md)) |
+| `content.mcp.world-changed` · `content.mcp.work-changed` | Content·World MCP 쓰기 도구(World는 `world-changed`만, world-port로 Content outbox에 기록) | 도구를 부른 작가. 대상 화면이 다시 불러온다([MCP 변경 알림 계약](mcp-change-notice-contract.md)) |
 | `content.operator.{work,world}-{restricted,unrestricted}` · `content.operator.comment-{hidden,restored}` | Content(운영 요청 적용 뒤) | 작품·세계관 소유자, 댓글 작성자 |
 | `operations.alert.raised` | 운영 | `llm`·`jobs` 권한 운영자 |
 | `core.credit.expiring` · `core.member.withdrawal-requested` | Core outbox | 해당 회원 |

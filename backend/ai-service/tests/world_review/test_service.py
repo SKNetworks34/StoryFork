@@ -266,7 +266,7 @@ def test_an_episode_request_rejects_malformed_worlds(monkeypatch, world):
     monkeypatch.setattr(service.content_mcp, 'linked_world', lambda work_id, episode: world)
     with pytest.raises(WorldReviewFailure) as error:
         service.linked_request('work-1', 3)
-    assert (error.value.status, str(error.value)) == (502, service.BAD_CONTENT)
+    assert (error.value.status, str(error.value)) == (502, '세계관 응답을 확인할 수 없습니다.')
 
 
 def test_an_episode_request_propagates_content_mcp_failures(monkeypatch):

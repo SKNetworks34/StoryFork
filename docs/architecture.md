@@ -43,6 +43,7 @@ flowchart LR
     P -- "평가 · 누설 판정 · 작업 접수" --> A
     R -- "Health" --> A
     A -- "Content MCP /mcp<br/>사용자 Bearer" --> C
+    A -- "World MCP /mcp 세계관 도구<br/>사용자 Bearer" --> WD
     A -. "Celery" .-> Q[(RabbitMQ)]
     Q -.-> AW["ai-worker · ai-jobs-worker<br/>image-worker"]
     AW -- "원고 구축 콜백" --> WD
@@ -70,6 +71,7 @@ flowchart LR
 | Content → AI | `/internal/v1/proposals`, `/internal/v1/orchestrations`(`/stream`), `/internal/v1/preprocessing/jobs`, `/internal/v1/images/jobs` 등 | `X-Internal-Token`(`INTERNAL_TOKEN`) | 생성 읽기 75초, 집필 AI는 SSE |
 | Operations → AI | 회귀 평가·누설 판정·작업 접수 | `INTERNAL_TOKEN` | 읽기 30초 |
 | AI → Content MCP | Content `/mcp` | AI를 부른 사용자의 Bearer 또는 회원 API Key(`sfk_…`, DEC-69) | 인가는 기존 Content Service가 판단(DEC-49) |
+| AI → World MCP | World `/mcp`(세계관 도구 `world_studio_*`·`world_analysis_*`) | AI를 부른 사용자의 Bearer(API Key 거절) | 인가는 World Service가 판단(DEC-72) |
 | Content → World | `/internal/v1/content-port/**` | `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN` | WorldStudio·공개·원고 구축 포트 |
 | World → Content | `/internal/v1/world-port/**` | `X-World-Service-Token`=`WORLD_SERVICE_TOKEN` | 연결·접근·이벤트 outbox·회차 원고 |
 | Operations → World | `/internal/v1/world-studios`, `/internal/v1/card-categories` | `X-Operations-Service-Token` | 세계관·카드 카테고리 운영 |
@@ -96,7 +98,7 @@ flowchart LR
 | `/assets/` | 정적 파일 | 없으면 404 |
 | 그 밖의 경로 | `index.html` | UI deep link만 SPA로 연결, `Cache-Control: no-cache` |
 
-- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이고(DEC-69) World `/mcp`는 아직 내부 전용이고 호출하는 곳이 없다(DEC-72).
+- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이고(DEC-69) World `/mcp`는 내부 전용이고 AI 서비스만 부릅니다(DEC-72).
 - API 404는 SPA HTML로 바꾸지 않습니다.
 - `proxy_read_timeout`은 90초입니다(브라우저 80초, AI 생성 75초보다 김).
 - 익명 인증 경로(login·signup·resend-verification·forgot-password·reset-password)는 `X-Forwarded-For` 마지막 값별로 분당 30회(burst 10)까지 받고 넘으면 429입니다(NV-14).
@@ -250,7 +252,7 @@ API·실패·재시도 한계는 [현재 계약](design/worldstudio-independent-
 | 구분 | 흐름 |
 |---|---|
 | 단일 호출 | `Router → 실행 함수 → 모델 SDK`(OpenAI Responses API) |
-| 집필 AI | `orchestration/router.py → service.run → LangGraph(main_agent → scene ⇄ apply → finish → summarize)`. Decision Guard → 메인 에이전트 → `ask_*` 업무 Agent, Content MCP 도구 10개(DEC-59) |
+| 집필 AI | `orchestration/router.py → service.run → LangGraph(main_agent → scene ⇄ apply → finish → summarize)`. Decision Guard → 메인 에이전트 → `ask_*` 업무 Agent, Content·World MCP 도구 10개(DEC-59) |
 | 대화 체크포인트 | `AsyncPostgresSaver`, `AI_CHECKPOINT_DATABASE_URL`(전용 DB `storyfork_ai`). 없으면 대화 요청 503 |
 | 추적 | 요청마다 Langfuse trace 하나. 키가 없으면 추적을 끄고 코드 지시문 사용 |
 
@@ -354,7 +356,7 @@ sequenceDiagram
 
 - 원작·Fork·초안·시뮬레이션 상태를 구분합니다. Fork는 기준 회차·버전을 보존하고, 최초 수정 전에는 원본 변경을 따라가며 독립 후에는 원본 변경을 받지 않습니다(DEC-34·37).
 - 설정은 항목별 공개·비공개와 회차별 공개 범위를 두며 기본은 비공개입니다. 사용자 권한·미발행 원고·인물별 인지 범위를 구분합니다(DEC-36).
-- AI 생성·제안과 사용자 승인·정본 반영을 구분합니다. Content MCP는 AI 자체 권한이 아니라 호출한 사용자 권한으로만 씁니다(DEC-49).
+- AI 생성·제안과 사용자 승인·정본 반영을 구분합니다. Content·World MCP는 AI 자체 권한이 아니라 호출한 사용자 권한으로만 씁니다(DEC-49·72).
 - 외부 IP 등록 때 2차 창작 권리 확인 여부를 묻지만 플랫폼이 작품별 권리를 직접 검증한다고 가정하지 않습니다(DEC-38).
 - Agent 역할·검색·파일·랭킹마다 서버를 만들지 않습니다. 새 계층·인프라는 실제 계약과 요구가 정해질 때만 추가합니다.
 

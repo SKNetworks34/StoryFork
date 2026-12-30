@@ -1,6 +1,6 @@
 """원고 검수(#59): 작가의 회차 초안을 Mechanical·Semantic 중 하나 또는 둘 다(both, 병렬)로 검수해 위치·이유·근거가 있는 지적을 돌려준다.
 
-초안과 세계관은 Content MCP(DEC-49)로 요청한 작가의 권한으로 읽는다. Mechanical은 초안만, Semantic은 초안과 그 회차 시점에
+초안은 Content MCP(DEC-49), 세계관은 World MCP(Fork 상속은 Content, DEC-72)로 요청한 작가의 권한으로 읽는다. Mechanical은 초안만, Semantic은 초안과 그 회차 시점에
 공개된 세계관·발행 원고 발췌만 모델에 보낸다. 60,000자를 넘으면 NovelBrain이 초안과 관련된 것만 고른다.
 원고 발췌는 초안 전체를 질의어로 한 낱말 검색(BM25)이다(Elasticsearch는 질문 앞 500자만 쓴다, #1055).
 Simulation은 부르지 않는다. 결과는 제안이며 원고를 고치지 않는다.

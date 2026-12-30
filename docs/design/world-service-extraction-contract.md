@@ -168,14 +168,14 @@
 ```mermaid
 flowchart LR
   AI["AI Service<br/>사용자 JWT"] -->|"작품·회차 도구"| C
-  AI -.->|"세계관 도구"| W
+  AI -->|"세계관 도구"| W
   EXT["외부 에이전트<br/>API Key"] --> N["nginx /mcp"]
   N -->|"그 밖의 도구"| C["Content /mcp"]
   N -.->|"world_studio_* · world_analysis_*"| W["World /mcp"]
   W --> WS["World Service"]
 ```
 
-점선은 아직 구현하지 않은 목표다. 지금은 nginx와 AI 모두 세계관 도구도 Content `/mcp`로 보낸다. AI는 서비스 간 의존을 줄이려고 nginx를 거치지 않고 두 서비스를 직접 부른다.
+점선은 아직 구현하지 않은 목표다. 지금은 nginx만 세계관 도구도 Content `/mcp`로 보낸다. AI는 nginx를 거치지 않고 두 서비스를 직접 부른다(#86, 주소는 `CONTENT_SERVICE_BASE_URL`·`WORLD_SERVICE_BASE_URL`, [계약](content-mcp-contract.md#집필-ai-연결)).
 
 | 항목 | 계약 |
 |---|---|
@@ -188,12 +188,12 @@ flowchart LR
 
 **Content에 남는 도구:** 옛 설정집 8개(`work_world_*`·`work_setting_*`·`world_checkpoint_*`)와 `work_link_world_studio`·`work_inherited_world`·`work_fork_world_change` 등 작품과 세계관을 함께 다루는 도구다.
 
-**전환 순서(2026-12-23 사용자 결정):** 공개 주소는 `/mcp` 하나로 둔다. World에 추가(#85) → AI가 세계관 도구만 World로 직접 호출(#86) → World에 API Key 금지 도구·호출 제한 적용, nginx가 외부 요청을 도구 이름으로 나누고 `tools/list`는 두 서버 것을 합침 → Content의 `WorldStudioMcpTools`와 쓰지 않는 위임 코드 삭제. 그때까지 두 서버의 도구를 함께 고친다.
+**전환 순서(2026-12-23 사용자 결정):** 공개 주소는 `/mcp` 하나로 둔다. World에 추가(#85, 완료) → AI가 세계관 도구만 World로 직접 호출(#86, 완료) → World에 API Key 금지 도구·호출 제한 적용, nginx가 외부 요청을 도구 이름으로 나누고 `tools/list`는 두 서버 것을 합침 → Content의 `WorldStudioMcpTools`와 쓰지 않는 위임 코드 삭제. 그때까지 두 서버의 도구를 함께 고친다.
 
 **한계:**
 - Content가 멈추면 목록은 실패하고, 생성·읽기·초안 수정은 연결된 소설을 확인하지 못한 채 성공한다(조회 제한 시간만큼 늦어진다).
 - 업무 변경과 알림은 한 트랜잭션이 아니다. 그 사이 장애가 나면 알림이 빠질 수 있다.
-- 속도 향상은 측정하지 않았다.
+- 속도(2026-12-30, 로컬 Compose, 도구마다 50회씩 3번 잰 중앙값의 범위): `world_studio_list`는 Content 경유 55.5~58.5ms → World 직접 52.0~56.6ms, `world_studio_read`는 82.4~87.2ms → 78.6~80.7ms로 약 3~7% 빠르다. p95는 회차마다 순서가 바뀌어 차이를 말할 수 없다.
 
 ---
 

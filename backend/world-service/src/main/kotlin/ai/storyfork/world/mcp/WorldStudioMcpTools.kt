@@ -24,7 +24,7 @@ private val log = LoggerFactory.getLogger("ai.storyfork.world.mcp.WorldStudioMcp
 /**
  * 세계관(WorldStudio)·공개 세계관·분석·승인 반영 도구 18개다(DEC-72, docs/design/world-service-extraction-contract.md).
  * World Service를 직접 부르는 어댑터이며 새 규칙·인가를 두지 않는다. 도구 이름·설명·입력·응답·오류 형식은 Content `WorldStudioMcpTools`와 같고,
- * AI 전환(#86) 전까지 두 곳을 함께 고친다.
+ * Content의 같은 도구를 지울 때(#89)까지 두 곳을 함께 고친다.
  */
 @Component
 class WorldStudioMcpTools(

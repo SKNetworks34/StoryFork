@@ -58,7 +58,7 @@ MVP는 팀 시연용 핵심 흐름입니다. DEC-22~25 중 새 결정과 충돌�
 - Core를 모든 업무 요청의 중앙 프록시로 만들지 않습니다. 공개 진입점이 경로별로 Core·Content·운영에 보냅니다.
 - Core는 인증·크레딧·회원 알림, Content는 콘텐츠 인가·채택·저장·발행, 운영은 사건·판단·조치 요청과 결과를 소유합니다. 운영은 다른 서비스 정본을 직접 고치지 않습니다.
 - AI 문맥의 대상·기준 버전·공개·인물별 인지 범위는 Content가 정합니다. AI 자체에는 정본 쓰기 권한이 없습니다.
-- 예외로 AI는 Content MCP로 **호출한 사용자의 권한**(전달된 Bearer) 안에서 그 사용자가 화면에서 할 수 있는 작업을 합니다(DEC-49, [계약](content-mcp-contract.md)).
+- 예외로 AI는 Content·World MCP로 **호출한 사용자의 권한**(전달된 Bearer) 안에서 그 사용자가 화면에서 할 수 있는 작업을 합니다(DEC-49·72, [계약](content-mcp-contract.md)).
 - 정기 작업의 실행·중복 방지·복구는 업무 소유 서비스, 감시·재실행 요청은 운영이 맡습니다. 중앙 스케줄러·Start 서버·공통 starter는 두지 않습니다.
 - LLMOps는 운영 영역입니다. self-host Langfuse를 운영 화면이 API로 통합합니다(DEC-55, [계약](operations-llmops-contract.md)).
 - 서비스 간 호출은 내부 서비스 토큰으로 확인합니다. Compose는 TLS 없는 구성이며 포트 비공개는 인증이 아닙니다.
@@ -139,7 +139,8 @@ stateDiagram-v2
 
 | 경로 | 용도 | 인가 |
 |---|---|---|
-| Content MCP `/mcp` | 세계관·작품·회차·플롯 읽기와 승인된 쓰기 | 호출한 사용자의 Bearer를 기존 Content Service가 판단(DEC-49) |
+| Content MCP `/mcp` | 작품·회차·플롯 읽기와 승인된 쓰기 | 호출한 사용자의 Bearer를 기존 Content Service가 판단(DEC-49) |
+| World MCP `/mcp` | 세계관 읽기와 승인된 쓰기 | 호출한 사용자의 Bearer를 World Service가 판단(DEC-72) |
 | Content 내부 검색 `/internal/v1/ai/qa/retrieval` | 집필 AI Retrieval | 내부 토큰 + 요청 범위를 Content가 제한 |
 
 - AI는 관계만이 아니라 작업에 필요한 설정 문서와 원고도 참고합니다. 사용자·작품·기준 회차·인물별 지식에 맞춰 문맥을 제한합니다.

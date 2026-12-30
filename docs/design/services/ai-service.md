@@ -2,7 +2,7 @@
 
 [메인 README](../../../README.md) · [문서 목록](../../README.md)
 
-AI Service는 Python·FastAPI 앱으로, Content·운영이 허용한 문맥에서 생성·시뮬레이션·검토 결과를 **후보**로 돌려줍니다. 정본 수정·권한·발행·정산은 판단하지 않으며, 작가가 승인한 쓰기만 그 작가의 권한으로 Content MCP에 요청합니다.
+AI Service는 Python·FastAPI 앱으로, Content·운영이 허용한 문맥에서 생성·시뮬레이션·검토 결과를 **후보**로 돌려줍니다. 정본 수정·권한·발행·정산은 판단하지 않으며, 작가가 승인한 쓰기만 그 작가의 권한으로 Content·World MCP에 요청합니다.
 모듈별 실행 경계는 [AI 구현 경계](../../../backend/ai-service/docs/agent-structure.md), 집필 AI 구조는 [집필 AI 아키텍처](../../writing-ai-architecture/02-ai-architecture.md)를 봅니다.
 
 ## 한눈에 보기
@@ -39,7 +39,7 @@ flowchart LR
     API -->|"preprocessing 큐"| W1["ai-worker"]
     API -->|"jobs 큐"| W2["ai-jobs-worker"]
     API -->|"storyfork.images 큐"| W3["image-worker"]
-    API -->|"/mcp, 사용자 Bearer"| MCP["Content MCP"]
+    API -->|"/mcp, 사용자 Bearer"| MCP["Content · World MCP"]
     W1 -->|"진행·결과 콜백"| Content
     W3 -->|"이미지 결과 콜백"| Content
     W2 -->|"/internal/v1/jobs/runs"| Ops

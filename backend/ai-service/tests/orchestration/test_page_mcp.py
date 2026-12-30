@@ -723,6 +723,7 @@ def test_the_stream_lists_content_reads_and_shows_a_write_only_after_approval(mo
     fake_agents(monkeypatch, only_content([('world_studio_read', {'id': 'w1'})], ('world_studio_edit_draft', EDIT)))
     monkeypatch.setattr(content_mcp, 'call', REAL_CALL)  # 실제 호출이 진행 목록을 알린다. 전송만 대역이다
     monkeypatch.setenv('CONTENT_SERVICE_BASE_URL', 'http://content.test')
+    monkeypatch.setenv('WORLD_SERVICE_BASE_URL', 'http://world.test')
 
     async def request(url, auth, tool, arguments):
         return False, json.dumps({'world_studio_read': WORLD_READ, 'world_studio_edit_draft': {'draftRevision': 5}}[tool])
