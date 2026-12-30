@@ -24,7 +24,7 @@ class AuthVerificationApiKeyTest {
     private val apiKeys = mock(ApiKeyRepository::class.java)
     private val tokens = AuthTokenHelper()
     private val jwtDecoder = mock(JwtDecoder::class.java)
-    private val service = AuthVerificationService(members, apiKeys, tokens, jwtDecoder, "", "", "")
+    private val service = AuthVerificationService(members, apiKeys, tokens, jwtDecoder, "", "", "", "")
 
     @Test
     fun `유효한 API Key는 credential api-key와 operator false로 통과하고 last_used_at을 갱신한다`() {
