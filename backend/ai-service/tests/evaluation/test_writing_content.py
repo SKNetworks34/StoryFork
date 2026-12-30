@@ -92,3 +92,25 @@ def test_a_token_near_its_expiry_is_renewed_before_the_next_request_and_a_401_is
     session.logged_in -= content.TOKEN_TTL + 1   # 토큰을 받은 지 오래됐다(Windows 시계 해상도로 같은 값이 나오지 않게 1초 더)
     assert session.call('GET', '/api/v1/works') == []
     assert works == ['Bearer token-1', 'Bearer token-2'] and len(logins) == 2
+
+
+def test_a_failed_renewal_fails_that_request_and_the_next_one_logs_in_again(monkeypatch):
+    monkeypatch.setenv('WRITING_EVAL_PASSWORD', 'pw')
+    logins, works = [], []
+
+    def handle(request: httpx.Request):
+        if request.url.path == '/api/v1/auth/csrf':
+            return httpx.Response(200, json={'csrfToken': 'c'})
+        if request.url.path == '/api/v1/auth/login':
+            logins.append(request.headers.get('authorization'))
+            return httpx.Response(503 if len(logins) == 2 else 200, json={'accessToken': f'token-{len(logins)}'})
+        works.append(request.headers.get('authorization'))
+        return httpx.Response(200 if works[-1] else 401, json=[])
+    session = content.Session(httpx.Client(base_url='http://web', transport=httpx.MockTransport(handle)))
+    session.logged_in -= content.TOKEN_TTL + 1
+
+    with pytest.raises(content.ContentCallFailed) as error:   # 갱신이 실패한 요청은 다시 보내지 않는다
+        session.call('GET', '/api/v1/works')
+    assert error.value.status == 503 and works == []
+    assert session.call('GET', '/api/v1/works') == [] and session.call('GET', '/api/v1/works') == []
+    assert works == ['Bearer token-3'] * 2 and logins == [None] * 3
