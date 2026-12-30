@@ -167,13 +167,19 @@ S를 뺀 뒤 다시 확인(2026-12-02): 결과 3,406줄(S 193줄 제외), G 889/
 
 **사용자 결정(2026-11-30)**: 격리 작품은 기존 시드 작가 계정(`WRITING_EVAL_EMAIL`, 기본 `writer@example.test`, 비밀번호 `WRITING_EVAL_PASSWORD`)으로 만들고 **지우지 않는다**. 해리 포터 고정 자료는 self-host Langfuse에만 둔다. 1회 비용 상한은 없고(관리자가 누를 때·정기 작업일 때만 돈다) 화면에 추정 비용을 보인다. G·P 실행기를 현재 앱 코드로 옮겼다. N은 작가 계정·Content를 쓰지 않는다(2026-12-02, 검색 S 대체).
 
+**전체 파이프라인(P) 실행 전 크레딧 준비**(#92): 집필 채팅은 평가 계정(`WRITING_EVAL_EMAIL`)의 사용 가능 잔액이 0보다 커야 시작된다. 가입 체험 지급은 기본 0이라 새 계정은 잔액이 없다.
+
+- 관리자 화면 '크레딧 관리'(권한 `credits`)에서 평가 계정의 잔액을 확인하고, 모자라면 사유를 적어 지급한다.
+- 운영자가 지급한 크레딧은 다음 달 1일 0시(한국 시간)에 소멸한다. 매월 도는 정기 평가는 그달에 다시 지급해야 한다.
+- 도중에 잔액이 0 이하가 되면 이후 채팅은 거절되고 그 반복은 미채점으로 남는다. 33회 실행에 필요한 양은 아직 측정하지 않았다.
+
 | 경로 | 내용 |
 |---|---|
 | AI `POST /internal/v1/writing-evaluations` `{role?}` | 202 `{runId}`. 같은 대상(전체 또는 그 역할)이 접수·대기·실행 중이면 409, 잠금용 DB를 못 쓰면 접수하지 않고 503, 큐에 못 올리면 그 실행을 실패로 닫고 503. 접수 때 역할별 production 프롬프트 버전을 실행 정보 `prompts`에 남긴다 |
 | AI `GET /internal/v1/writing-evaluations` | 최근 180일 실행 목록(최신 먼저, 요약 없음). 끝나지 않은 실행이 있는데 잠금용 DB를 못 쓰면 503(상세도 같다) |
 | AI `GET /internal/v1/writing-evaluations/{runId}` | 실행 하나와 요약(끝난 실행만), 없으면 404 |
 | 운영 `GET·POST /api/v1/operations/llmops/writing-evaluations`, `GET …/{runId}` | 권한 `llm`. 역할은 8역할만(그 밖은 400). AI 응답을 그대로 옮긴다(집계하지 않는다). 시작은 활동 기록 `WRITING_EVAL_START` |
-| 운영 정기 작업 kind `writing_eval` | params `role`(선택, 없으면 P). 작업 기록은 'AI가 접수함'이고 결과·상태는 그 실행(target = runId)이다 |
+| 운영 정기 작업 kind `writing_eval` | params `role`(선택, 없음·`null`·공백이면 P). `role`이 문자열이 아니거나 8역할 밖이거나 다른 키가 있으면 평가를 시작하지 않고 작업 기록이 실패한다(일정 저장 때는 검사하지 않는다, #92). 작업 기록은 'AI가 접수함'이고 결과·상태는 그 실행(target = runId)이다 |
 
 **상태**: 종료 관측(`writing_eval.finished`, 여럿이면 가장 늦은 것)의 `completed`·`failed`, 없고 워커가 그 실행의 잠금을 잡고 있으면 `running`(얼마나 오래 걸려도), 시작 관측(`writing_eval.started`)만 있고 잠금이 없으면 워커가 죽은 것이라 `failed`, 접수만 있으면 `queued`이고 2시간을 넘기면 `failed`(고정 문구)다. 실패 이유는 고정 문구뿐이고 서버 로그에는 예외 이름만 남긴다.
 
