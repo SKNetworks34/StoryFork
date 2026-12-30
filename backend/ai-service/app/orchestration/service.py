@@ -955,7 +955,7 @@ async def stream(data: OrchestrationRequest, authorization: str = '') -> AsyncIt
             response = _response(state)
             turn.status = _outcome(response)
             yield ServerSentEvent(event='done', data=response.model_dump(mode='json'))  # 요청 루트가 done까지 덮는다
-    except OrchestrationFailure as error:  # 크레딧 상한(402). Content가 예약을 해제한다
+    except OrchestrationFailure as error:  # 크레딧 상한(402). 예약한 쪽이 해제한다
         yield ServerSentEvent(event='error', data={'message': str(error), 'code': error.code})
         return
     except (SceneRejected, IntentFailure) as error:  # 판정 실패는 원인별 고정 문구(제공사 한도·인증·시간 초과 등)를 그대로 보인다

@@ -1,5 +1,6 @@
 import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -7,6 +8,7 @@ from app.main import create_app
 
 from traced import MEMBER, attrs, bearer, status_of
 
+from .conftest import PREPARED
 from .stubs import QA, fake_agents, plan
 
 pytestmark = pytest.mark.integration
@@ -23,14 +25,23 @@ def test_orchestration_route_runs_graph(monkeypatch):
     assert body['status'] == 'completed' and body['steps'][0]['result']['claims'][0]['sourceIds'] == ['a']
 
 
-def test_orchestration_stream_sends_sse_events(monkeypatch):
-    monkeypatch.setenv('INTERNAL_TOKEN', 'test-token')
+CHAT = '/api/v1/ai/works/work/chat/sessions/t1/messages'
+
+
+@pytest.fixture
+def content(upstream):
+    """화면이 보낸 JSON을 그대로 AI 실행 본문으로 돌려주는 Content 대역. 본문 규칙은 Content 테스트가 본다."""
+    upstream.answers['messages'] = lambda request: httpx.Response(200, json={
+        'conversation': PREPARED['conversation'], 'creditLimit': 50, **json.loads(request.content)})
+    return upstream
+
+
+def test_orchestration_stream_sends_sse_events(monkeypatch, content):
     fake_agents(monkeypatch, plan('story_context'))
     with TestClient(create_app()) as client:
-        denied = client.post('/internal/v1/orchestrations/stream', json={'request': '요청'})
-        response = client.post('/internal/v1/orchestrations/stream', headers={'X-Internal-Token': 'test-token'},
-                               json={'request': '길드 규칙 알려줘', 'inputs': {'story_context': QA}})
-    assert denied.status_code == 403
+        denied = client.post(CHAT, json={'request': '요청'})
+        response = client.post(CHAT, headers={'Authorization': bearer()}, json={'request': '길드 규칙 알려줘', 'inputs': {'story_context': QA}})
+    assert denied.status_code == 401
     assert response.headers['content-type'].startswith('text/event-stream')
     events = [line[7:] for line in response.text.splitlines() if line.startswith('event: ')]
     assert events == ['activity', 'activity', 'plan', 'started', 'activity', 'activity', 'step', 'done']
@@ -41,11 +52,10 @@ def test_orchestration_stream_sends_sse_events(monkeypatch):
 
 
 
-def test_orchestration_stream_is_one_request_trace_of_the_author(monkeypatch, spans):
-    monkeypatch.setenv('INTERNAL_TOKEN', 'test-token')
+def test_orchestration_stream_is_one_request_trace_of_the_author(monkeypatch, spans, content):
     fake_agents(monkeypatch, plan('story_context'))
     with TestClient(create_app()) as client:
-        client.post('/internal/v1/orchestrations/stream', headers={'X-Internal-Token': 'test-token', 'X-User-Authorization': bearer()},
+        client.post(CHAT, headers={'Authorization': bearer()},
                     json={'request': '길드 규칙 알려줘', 'inputs': {'story_context': QA}})
     [request] = [s for s in spans() if s.name == 'orchestration']  # SSE를 끝까지 흘린 요청의 루트
     found = attrs(request)
@@ -59,12 +69,11 @@ def _events(response) -> list[tuple[str, dict]]:
     return [(lines[i][7:], json.loads(lines[i + 1][6:])) for i, line in enumerate(lines) if line.startswith('event: ')]
 
 
-def test_approval_card_round_trips_over_http_review_picks_rewrite_then_approve(monkeypatch):
+def test_approval_card_round_trips_over_http_review_picks_rewrite_then_approve(monkeypatch, content):
     """#795 스모크: 검수 → 확정 지적 둘 고르기 → 다시 쓰기 → 승인이 같은 대화의 SSE resume으로 이어진다(모델·Content는 대역)."""
     from app.manuscript_review.models import Finding, ReviewResponse
     from app.orchestration import tools
     from app.writing.models import PatchResponse
-    monkeypatch.setenv('INTERNAL_TOKEN', 'test-token')
     fake_agents(monkeypatch, plan('manuscript_review', ('writing_editing', 'if_issues_found')))
     found = lambda q: Finding(category='repetition', quote=q, reason=f'{q} 맞춤법', status='confirmed', evidenceRefs=[], suggestion='고친 말', start=0, end=len(q))  # noqa: E731
     monkeypatch.setattr(tools.manuscript_review, 'review', lambda data, scope=None: ReviewResponse(workId=data.workId, episode=data.episode, revision=4, check=data.check,
@@ -74,9 +83,9 @@ def test_approval_card_round_trips_over_http_review_picks_rewrite_then_approve(m
     monkeypatch.setattr(tools.writing, 'patch', lambda data: written.append(data) or PatchResponse(before=data.selection, after=f'버전{len(written)}', model='m', providerResponseId='r', usage=None))
     monkeypatch.setattr(tools.content_mcp, 'apply_writing', lambda work, number, result, expected_revision=None: applied.append(result['after']) or {'episode': number, 'revision': 5})
     talk = {'conversation': {'threadId': 'smoke-795', 'scope': 'user:1/work:work'}}
-    headers = {'X-Internal-Token': 'test-token', 'X-User-Authorization': bearer()}
+    headers = {'Authorization': bearer()}
     with TestClient(create_app()) as client:
-        post = lambda body: _events(client.post('/internal/v1/orchestrations/stream', headers=headers, json={**talk, **body}))  # noqa: E731
+        post = lambda body: _events(client.post(CHAT, headers=headers, json={**talk, **body}))  # noqa: E731
         first = post({'request': '검수하고 고쳐줘', 'target': {'workId': 'work', 'episode': 3}, 'inputs': {'manuscript_review': {'check': 'mechanical'}}})
         assert first[-1][1]['missingInputs'] == ['writing_editing']
         picked = post({'resume': {'approved': True, 'inputs': {'writing_editing': {'fix': [0, 1]}}}})

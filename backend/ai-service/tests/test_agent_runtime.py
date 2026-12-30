@@ -258,7 +258,7 @@ def test_a_step_from_an_agent_inside_an_orchestration_node_reaches_the_outer_cus
     graph.add_edge('step', END)
 
     async def collect():
-        # 바깥 오케스트레이션(orchestrate_stream)과 같은 스트림 설정
+        # 바깥 오케스트레이션(service.stream)과 같은 스트림 설정
         return [(mode, data) async for _, mode, data in graph.compile().astream({'done': False}, stream_mode=['updates', 'custom'], subgraphs=True)]
 
     assert ('custom', {'feature': 'character_simulation'}) in asyncio.run(collect())

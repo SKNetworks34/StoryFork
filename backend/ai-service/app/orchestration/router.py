@@ -1,4 +1,4 @@
-"""집필 AI 오케스트레이션 내부 API. 결과는 Agent별 제안이며 저장·승인은 Content가 한다."""
+"""집필 AI 오케스트레이션 내부 API와 집필 채팅 공개 SSE(DEC-73). 결과는 Agent별 제안이며 저장·승인은 Content가 한다."""
 
 from collections.abc import AsyncIterator
 from contextlib import contextmanager
@@ -8,7 +8,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.intent.errors import IntentFailure
 from app.internal_auth import require_internal_token
-from app.orchestration import service
+from app.orchestration import chat, service
 from app.orchestration.models import ChatHistory, ChatSession, FeedbackRequest, OrchestrationRequest, OrchestrationResponse, RenameRequest
 
 router = APIRouter()
@@ -40,17 +40,17 @@ async def orchestrate(data: OrchestrationRequest, x_internal_token: str = Header
         raise HTTPException(422, str(error)) from None
 
 
-def internal_token(x_internal_token: str = Header(default='')) -> None:
-    """스트림은 응답 헤더 전에 막아야 하므로 내부 인증을 의존성으로 먼저 검사한다."""
-    require_internal_token(x_internal_token)
+CHAT_PATH = '/api/v1/ai/works/{work_id}/chat/sessions/{thread_id}/messages'
 
 
-@router.post('/internal/v1/orchestrations/stream', response_class=EventSourceResponse,
-             dependencies=[Depends(internal_token)])
-async def orchestrate_stream(data: OrchestrationRequest,
-                             x_user_authorization: str = Header(default='')) -> AsyncIterator[ServerSentEvent]:
-    """실행을 SSE로 흘린다. 저장한 턴은 실패 상태를 포함해 done, 처리하지 못한 요청은 error로 끝난다."""
-    async for event in service.stream(data, x_user_authorization):
+@router.post(CHAT_PATH, response_class=EventSourceResponse)
+@router.put(CHAT_PATH + '/{index:int}', response_class=EventSourceResponse)
+async def send_message(turn: chat.Turn = Depends(chat.open_turn)) -> AsyncIterator[ServerSentEvent]:
+    """집필 채팅의 새 메시지·이어가기(POST)와 메시지 수정(PUT). 공개 진입점이 AI로 보내는 유일한 경로다(DEC-73).
+
+    확인·제한·예약 실패는 스트림 전의 HTTP 오류다. 저장한 턴은 실패 상태를 포함해 done, 처리하지 못한 요청은 error로 끝난다.
+    """
+    async for event in turn.events():
         yield event
 
 
