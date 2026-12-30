@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -9,8 +10,9 @@ EPISODE = {'number': 3, 'draft': {'title': '3화', 'body': '그는 웃었다. �
 
 
 def content(monkeypatch, replies, authorization='Bearer user'):
-    """Content MCP 대역. replies는 도구 이름별 (is_error, text). 호출 기록 list를 돌려준다."""
+    """Content·World MCP 대역. replies는 도구 이름별 (is_error, text). 호출 기록 list를 돌려준다."""
     monkeypatch.setenv('CONTENT_SERVICE_BASE_URL', 'http://content.test/')
+    monkeypatch.setenv('WORLD_SERVICE_BASE_URL', 'http://world.test/')
     service.AUTHORIZATION.set(authorization)
     calls = []
 
@@ -443,22 +445,85 @@ def test_edit_world_keeps_a_content_conflict_as_it_is(monkeypatch):
     assert (error.value.status, str(error.value)) == (409, '세계관 초안이 바뀌었어요.')
 
 
-def test_tool_specs_lists_the_content_tools_once_and_returns_only_the_allowed_names(monkeypatch):
-    import asyncio
+@pytest.mark.parametrize('tool, url', [
+    ('world_studio_read', 'http://world.test/mcp'), ('world_studio_public_card_search', 'http://world.test/mcp'), ('world_analysis_list', 'http://world.test/mcp'),
+    ('episode_read', 'http://content.test/mcp'), ('work_inherited_world', 'http://content.test/mcp'), ('world_checkpoint_list', 'http://content.test/mcp')])
+def test_world_studio_and_analysis_tools_go_to_world_and_the_rest_to_content_with_the_same_token(monkeypatch, tool, url):
+    calls = content(monkeypatch, {tool: (False, '{}')})
+    service.call(tool, {})
+    assert calls == [(url, 'Bearer user', tool, {})]
+
+
+def test_a_world_tool_without_the_world_address_is_503_and_never_falls_back_to_content(monkeypatch):
+    calls = content(monkeypatch, {'world_studio_read': (False, '{}')})
+    monkeypatch.delenv('WORLD_SERVICE_BASE_URL')
+    with pytest.raises(ContentMcpFailure) as error:
+        service.call('world_studio_read', {})
+    assert (error.value.status, str(error.value), calls) == (503, 'World MCP 설정이 필요합니다.', [])
+
+
+def test_a_retried_world_edit_goes_to_world_again_and_a_failure_names_world(monkeypatch):
+    failed = (True, 'HTTP 503 WORLD_INCOMPLETE\n저장을 마치지 못했어요.')
+    calls = content(monkeypatch, {'world_studio_read': world_read(), 'world_studio_edit_draft': failed})
+    with pytest.raises(ContentMcpFailure) as error:
+        service.apply_world(WORLD_ID, 7, [fix_of()])
+    assert (error.value.status, str(error.value)) == (502, 'World 작업에 실패했습니다.')
+    assert [(c[0], c[2]) for c in calls] == [('http://world.test/mcp', t) for t in ('world_studio_read', 'world_studio_edit_draft', 'world_studio_edit_draft')]
+    assert calls[1][3] == calls[2][3]
+
+
+def listing(monkeypatch, down):
+    """list_tools 대역. 두 서버 모두 world_studio_read를 알려 준다(#89 전). down에 든 주소는 실패한다. 조회한 (주소, 토큰) 기록을 돌려준다."""
     from mcp.types import Tool  # 실제 SDK 타입(필드 이름이 inputSchema가 아니라 input_schema)이어야 대역이 실서버와 같다
     monkeypatch.setenv('CONTENT_SERVICE_BASE_URL', 'http://content.test/')
+    monkeypatch.setenv('WORLD_SERVICE_BASE_URL', 'http://world.test/')
     monkeypatch.setattr(service, '_SPECS', {})
     asked = []
 
     async def listed(url, authorization):
         asked.append((url, authorization))
-        return [Tool(name=n, description=f'{n} 설명', inputSchema={'type': 'object'}) for n in ('episode_read', 'episode_update_draft')]
+        if url in down:
+            raise OSError('down')
+        return [Tool(name=n, description=url, inputSchema={'type': 'object'}) for n in ('episode_read', 'episode_update_draft', 'world_studio_read')]
 
     monkeypatch.setattr(service, '_list', listed)
     service.AUTHORIZATION.set('Bearer user')
-    assert asyncio.run(service.tool_specs(('episode_read', 'work_read'))) == [{'name': 'episode_read', 'description': 'episode_read 설명', 'schema': {'type': 'object'}}]
-    asyncio.run(service.tool_specs(('episode_read',)))
-    assert asked == [('http://content.test/mcp', 'Bearer user')]  # 두 번째는 캐시
+    return asked
+
+
+CONTENT_MCP, WORLD_MCP = 'http://content.test/mcp', 'http://world.test/mcp'
+
+
+def test_tool_specs_lists_each_server_once_and_takes_each_allowed_tool_from_its_own_server(monkeypatch):
+    asked = listing(monkeypatch, set())
+    names = ('world_studio_read', 'episode_read', 'work_read')
+    assert asyncio.run(service.tool_specs(names)) == [
+        {'name': 'world_studio_read', 'description': WORLD_MCP, 'schema': {'type': 'object'}},
+        {'name': 'episode_read', 'description': CONTENT_MCP, 'schema': {'type': 'object'}}]
+    asyncio.run(service.tool_specs(names))
+    assert sorted(asked) == [(CONTENT_MCP, 'Bearer user'), (WORLD_MCP, 'Bearer user')]  # 두 번째는 캐시
+
+
+@pytest.mark.parametrize('broken, name', [(WORLD_MCP, 'World'), (CONTENT_MCP, 'Content')])
+def test_tool_specs_fails_when_either_server_is_down_and_then_asks_only_that_server_again(monkeypatch, broken, name):
+    down = {broken}
+    asked = listing(monkeypatch, down)
+    names = ('world_studio_read', 'episode_read')
+    with pytest.raises(ContentMcpFailure) as error:
+        asyncio.run(service.tool_specs(names))
+    assert (error.value.status, str(error.value)) == (503, f'{name} MCP를 호출할 수 없습니다.')
+    asked.clear()
+    down.clear()
+    assert [s['name'] for s in asyncio.run(service.tool_specs(names))] == list(names)
+    assert asked == [(broken, 'Bearer user')]
+
+
+def test_tool_specs_without_the_world_address_is_503(monkeypatch):
+    listing(monkeypatch, set())
+    monkeypatch.delenv('WORLD_SERVICE_BASE_URL')
+    with pytest.raises(ContentMcpFailure) as error:
+        asyncio.run(service.tool_specs(('world_studio_read', 'episode_read')))
+    assert (error.value.status, str(error.value)) == (503, 'World MCP 설정이 필요합니다.')
 
 
 def test_edit_world_without_the_read_revision_refuses_instead_of_overwriting(monkeypatch):

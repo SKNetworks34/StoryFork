@@ -54,7 +54,7 @@ CARDS_PER_WORLD = 20  # 세계관마다 읽는 일치 카드 수 상한
 CARD_CHARS = 800  # 모델 2회차에 보내는 카드 본문의 장당 상한
 TOTAL_CHARS = 24000  # 모든 카드 본문의 합 상한
 SUMMARY_CHARS = 300  # 2회차에 보내는 세계관 설명 상한
-UNREADABLE = 'Content MCP 결과를 확인할 수 없습니다.'
+UNREADABLE = 'World MCP 결과를 확인할 수 없습니다.'
 NO_MATCH = '요청에 맞는 공개 세계관을 찾지 못했어요.'
 
 

@@ -39,6 +39,7 @@ flowchart TB
     Core -->|"Health"| AI
     AI -->|"/mcp, 사용자 Bearer"| Content
     AI -->|"원고 구축 콜백<br/>INTERNAL_TOKEN"| World
+    AI -->|"/mcp 세계관 도구, 사용자 Bearer"| World
     AI -->|"전처리 진행 등<br/>INTERNAL_TOKEN"| Content
     AI -->|"작업 결과<br/>INTERNAL_TOKEN"| Ops
     Content -. "content.* 사건" .-> MQ[("RabbitMQ<br/>storyfork.events")]
@@ -63,6 +64,7 @@ flowchart TB
 | AI → World | `X-Internal-Token` | `/internal/v1/ai/manuscript-build/**` | 원고 구축 콜백 |
 | AI → Content | `X-Internal-Token` | `/internal/v1/ai/**`(이미지 등), `/internal/v1/preprocessing-jobs/*/progress`, Q&A 검색 | — |
 | AI → Content MCP | `Authorization`(AI를 부른 사용자 Bearer) | `/mcp`(DEC-49, [계약](content-mcp-contract.md)) | 20s |
+| AI → World MCP | `Authorization`(AI를 부른 사용자 Bearer) | `/mcp` 세계관 도구(DEC-72, [계약](world-service-extraction-contract.md#world-mcp-도구--dec-72)) | 20s |
 | AI 워커 → 운영 | `X-Internal-Token` | `/internal/v1/jobs/**` | — |
 | Core → AI | 없음 | `GET /internal/v1/health` | 연결 1s · 읽기 12s |
 

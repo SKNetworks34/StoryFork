@@ -43,6 +43,7 @@ flowchart LR
     P -- "평가 · 누설 판정 · 작업 접수" --> A
     R -- "Health" --> A
     A -- "Content MCP /mcp<br/>사용자 Bearer" --> C
+    A -- "World MCP /mcp 세계관 도구<br/>사용자 Bearer" --> WD
     A -. "Celery" .-> Q[(RabbitMQ)]
     Q -.-> AW["ai-worker · ai-jobs-worker<br/>image-worker"]
     AW -- "원고 구축 콜백" --> WD
@@ -70,6 +71,7 @@ flowchart LR
 | Content → AI | `/internal/v1/proposals`, `/internal/v1/orchestrations`(`/stream`), `/internal/v1/preprocessing/jobs`, `/internal/v1/images/jobs` 등 | `X-Internal-Token`(`INTERNAL_TOKEN`) | 생성 읽기 75초, 집필 AI는 SSE |
 | Operations → AI | 회귀 평가·누설 판정·작업 접수 | `INTERNAL_TOKEN` | 읽기 30초 |
 | AI → Content MCP | Content `/mcp` | AI를 부른 사용자의 Bearer 또는 회원 API Key(`sfk_…`, DEC-69) | 인가는 기존 Content Service가 판단(DEC-49) |
+| AI → World MCP | World `/mcp`(세계관 도구 `world_studio_*`·`world_analysis_*`) | AI를 부른 사용자의 Bearer(API Key 거절) | 인가는 World Service가 판단(DEC-72) |
 | Content → World | `/internal/v1/content-port/**` | `X-Content-Service-Token`=`CONTENT_WORLD_SERVICE_TOKEN` | WorldStudio·공개·원고 구축 포트 |
 | World → Content | `/internal/v1/world-port/**` | `X-World-Service-Token`=`WORLD_SERVICE_TOKEN` | 연결·접근·이벤트 outbox·회차 원고 |
 | Operations → World | `/internal/v1/world-studios`, `/internal/v1/card-categories` | `X-Operations-Service-Token` | 세계관·카드 카테고리 운영 |
@@ -96,7 +98,7 @@ flowchart LR
 | `/assets/` | 정적 파일 | 없으면 404 |
 | 그 밖의 경로 | `index.html` | UI deep link만 SPA로 연결, `Cache-Control: no-cache` |
 
-- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이고(DEC-69) World `/mcp`는 아직 내부 전용이고 호출하는 곳이 없다(DEC-72).
+- `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이고(DEC-69) World `/mcp`는 내부 전용이고 AI 서비스만 부릅니다(DEC-72).
 - API 404는 SPA HTML로 바꾸지 않습니다.
 - `proxy_read_timeout`은 90초입니다(브라우저 80초, AI 생성 75초보다 김).
 - 익명 인증 경로(login·signup·resend-verification·forgot-password·reset-password)는 `X-Forwarded-For` 마지막 값별로 분당 30회(burst 10)까지 받고 넘으면 429입니다(NV-14).
