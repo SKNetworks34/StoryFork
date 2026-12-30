@@ -110,3 +110,13 @@ def test_search_reports_an_activity_with_the_question(monkeypatch):
     service.retrieve(SCOPE, '용은 언제 왔나?')
     assert [(s['activity']['label'], s['activity']['target'], s['activity']['status']) for s in seen] == [
         ('원고·설정 검색', '용은 언제 왔나?', 'running'), ('원고·설정 검색', '용은 언제 왔나?', 'done')]
+
+
+@pytest.mark.parametrize('kwargs, status', [({'status': 500, 'body': {}}, 500), ({'status': 429, 'body': {}}, 429), ({'body': {'status': 'found'}}, 502),
+                                            ({'status': 409, 'body': {'detail': '변경됨'}}, 409)])
+def test_the_step_status_keeps_the_original_status_of_a_content_outage(monkeypatch, kwargs, status):
+    from app.orchestration.errors import step_status
+    content(monkeypatch, **kwargs)
+    with pytest.raises(RetrievalFailure) as error:
+        service.retrieve(SCOPE, '질문')
+    assert step_status(error.value) == status

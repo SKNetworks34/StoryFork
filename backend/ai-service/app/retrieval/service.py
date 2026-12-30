@@ -49,7 +49,9 @@ def retrieve(scope: RetrievalScope, question: str) -> RetrievalResult:
 
 def _failure(response: httpx.Response) -> RetrievalFailure:
     if response.status_code not in PASSED_STATUSES:
-        return RetrievalFailure(502, 'Content 검색에 실패했습니다.')
+        failure = RetrievalFailure(502, 'Content 검색에 실패했습니다.')
+        failure.status_code = response.status_code  # 평가가 의존 서비스 장애를 제품 실패와 구분한다(#91). 응답은 status(502)만 본다
+        return failure
     try:
         message = response.json().get('detail') or 'Content 검색을 완료할 수 없습니다.'
     except ValueError:

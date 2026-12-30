@@ -505,17 +505,17 @@ def test_qa_fills_the_settings_after_the_manuscript_excerpts_in_e5_order(monkeyp
     assert ids[:3] == ['manuscript:2:0', 'card:hit', 'card:pad0'] and len(ids) == 16
 
 
-@pytest.mark.parametrize(('error', 'message'), [
-    (RuntimeError('model failure'), '로컬 원고 임베딩을 실행할 수 없습니다.'),
-    (ValueError('input limit'), '원고 임베딩 입력 한도 초과'),
+@pytest.mark.parametrize(('error', 'message', 'status'), [
+    (RuntimeError('model failure'), '로컬 원고 임베딩을 실행할 수 없습니다.', 503),
+    (ValueError('input limit'), '원고 임베딩 입력 한도 초과', 422),
 ])
-def test_qa_encoder_failure_is_a_failed_step_without_asking_the_answer_model(monkeypatch, fake_encoder, error, message):
+def test_qa_encoder_failure_is_a_failed_step_without_asking_the_answer_model(monkeypatch, fake_encoder, error, message, status):
     encoder = fake_encoder()
     monkeypatch.setattr(encoder, 'encode', lambda texts: (_ for _ in ()).throw(error))
     calls = fake_agents(monkeypatch, plan('story_context'))
     linked_world(monkeypatch, calls)
     result = run('카엘은 누구?', scope=SCOPE, target=TARGET)
-    assert (result.status, result.steps[0].status, result.steps[0].error) == ('failed', 'failed', message)
+    assert (result.status, result.steps[0].status, result.steps[0].error, result.steps[0].errorStatus) == ('failed', 'failed', message, status)
     assert 'story_context' not in names(calls)
 
 
@@ -662,7 +662,7 @@ def test_rating_failure_fails_only_the_step(monkeypatch):
     fake_agents(monkeypatch, plan('rating'), fail={'rating': RatingFailure(503, '심의 판별 모델 호출에 실패했습니다.')})
     result = run('19세 이용가인지 봐줘', target=TARGET)
     assert result.status == 'failed'
-    assert (result.steps[0].status, result.steps[0].error) == ('failed', '심의 판별 모델 호출에 실패했습니다.')
+    assert (result.steps[0].status, result.steps[0].error, result.steps[0].errorStatus) == ('failed', '심의 판별 모델 호출에 실패했습니다.', 503)
 
 
 def test_rating_without_a_target_fails_the_step_without_a_model_call(monkeypatch):
@@ -1462,7 +1462,7 @@ def test_failed_write_fails_the_step_and_keeps_its_result_and_the_earlier_steps(
     writer(monkeypatch, fail=ContentMcpFailure(409, '초안이 최신이 아니에요.'))
     write_turn(thread, request='고치고 조사해줘', target=TARGET, inputs={'writing_editing': PATCH, 'research': WEB})
     done = write_turn(thread, resume={'approved': True})
-    assert done.status == 'failed' and done.steps[0].error == '초안이 최신이 아니에요.'
+    assert done.status == 'failed' and (done.steps[0].error, done.steps[0].errorStatus) == ('초안이 최신이 아니에요.', 409)
     assert done.steps[0].result.after == '그는 차갑게 웃었다.' and done.steps[1].status == 'completed'
     assert names(calls).count('research') == 1  # 승인은 메인 에이전트가 끝난 뒤라 앞선 도구를 다시 부르지 않는다
 
@@ -3703,13 +3703,13 @@ def test_rewriting_also_reruns_the_same_turns_candidate_review_on_the_new_result
     write_turn(thread, request='고치고 검수해줘', target=TARGET, inputs={'writing_editing': PATCH, 'manuscript_review': REVIEW})
     again = rewrite(thread)
     if fails_once:
-        assert (again.steps[1].status, again.steps[1].error) == ('failed', '검수 실패')
+        assert (again.steps[1].status, again.steps[1].error, again.steps[1].errorStatus) == ('failed', '검수 실패', 503)
     else:
         assert again.steps[1].result.providerResponseId == 'r2'
     third = rewrite(thread)
     assert [after for *_, after in reviewed] == ['버전1', '버전2', '버전3']
     assert reviewed[0][:2] == reviewed[1][:2] == reviewed[2][:2]
-    assert (third.steps[1].feature, third.steps[1].status, third.steps[1].error) == ('manuscript_review', 'completed', None)
+    assert (third.steps[1].feature, third.steps[1].status, third.steps[1].error, third.steps[1].errorStatus) == ('manuscript_review', 'completed', None, None)
     assert third.steps[1].result.providerResponseId == 'r3'
 
 
@@ -3807,6 +3807,7 @@ def test_a_failed_rewrite_keeps_the_last_result_and_fails_the_step(monkeypatch):
     monkeypatch.setattr(tools.writing, 'patch', broken)
     done = rewrite(thread)
     assert (done.status, done.steps[0].status, done.steps[0].error, done.steps[0].result.after) == ('failed', 'failed', '수정안을 만들지 못했어요.', '그는 차갑게 웃었다.')
+    assert done.steps[0].errorStatus == 502
     assert applied == []
 
 
@@ -4030,3 +4031,10 @@ def test_a_summary_that_breaks_outside_the_failure_handling_does_not_leave_the_c
         chats(thread, TURNS[5])
     conversation('rename', thread, ME, '새 제목')  # 턴은 저장됐고 도는 실행은 없다
     assert conversation('history', thread, ME).title == '새 제목'
+
+
+def test_a_content_outage_keeps_the_message_but_tells_its_original_status(monkeypatch):
+    calls = fake_agents(monkeypatch, plan('story_context'))
+    linked_world(monkeypatch, calls, fail=tools.content_mcp._failure('HTTP 503 DOWN', 'World'))
+    result = run(scope=SCOPE, target=TARGET)
+    assert [(s.status, s.error, s.errorStatus) for s in result.steps] == [('failed', 'World 작업에 실패했습니다.', 503)]

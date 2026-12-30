@@ -63,7 +63,7 @@ from app.intent import service as intent
 from app.intent.errors import IntentFailure
 from app.intent.prompt import CLARIFY_MESSAGE, REJECT_MESSAGES
 from app.orchestration import agent, mcp_tools, tools
-from app.orchestration.errors import OrchestrationFailure
+from app.orchestration.errors import OrchestrationFailure, step_status
 from app.orchestration.models import (CONTENT_ACTION, ChatHistory, ChatSession, ChatTurn, OrchestrationRequest,
                                       OrchestrationResponse, Resume)
 from app.orchestration.prompt import SUMMARY_HEADER, SUMMARY_INSTRUCTIONS, screen
@@ -331,6 +331,7 @@ def apply(state: State) -> State:
         # 조작은 scene 노드가 새 에이전트 실행의 시작에서 처리한다.
         step.update(status='not_started')
         step.pop('error', None)
+        step.pop('errorStatus', None)
         return {'steps': steps, 'sceneAction': answer['scene'], 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
     step['approval'] = 'approved' if answer['approved'] else 'declined'
     if answer['approved']:
@@ -358,7 +359,7 @@ def apply(state: State) -> State:
                     result = step['result'] if feature == 'writing_editing' else {'text': '\n\n'.join(t['prose'] for t in step['result']['turns'])}
                     step['applied'] = content_mcp.apply_writing(target['workId'], target['episode'], result, expected_revision=expected_revision)
         except ContentMcpFailure as error:
-            step.update(status='failed', error=str(error))
+            step.update(status='failed', error=str(error), errorStatus=step_status(error))
     return {'steps': steps, 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
 
 
@@ -372,7 +373,7 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
         with tracing.observe('step.writing_editing', as_type='agent'):
             step['result'] = tools.write(call).model_dump(mode='json')
     except tools.FAILURES as error:
-        step.update(status='failed', error=str(error))
+        step.update(status='failed', error=str(error), errorStatus=step_status(error))
     # 후보 검수는 같은 턴에서 Writing 단계 뒤에 돈 검수다. 첫 실행이 실패해 result가 없어도 찾고, check는 작가 입력, 없으면 직전 검수 결과에서 읽는다.
     reviewed = next((s for s in steps[steps.index(step) + 1:] if s['feature'] == 'manuscript_review'), None)
     check = tools._check(state['inputs'], ((reviewed or {}).get('result') or {}).get('check'))
@@ -384,8 +385,9 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
                                                             call['base'], step['result']).model_dump(mode='json')
                 reviewed.update(status='completed', result=result)
                 reviewed.pop('error', None)
+                reviewed.pop('errorStatus', None)
         except tools.FAILURES as error:
-            reviewed.update(status='failed', error=str(error))
+            reviewed.update(status='failed', error=str(error), errorStatus=step_status(error))
     return {'steps': steps, 'rewrites': state.get('rewrites', 0) + 1, 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
 
 

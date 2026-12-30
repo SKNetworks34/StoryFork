@@ -258,7 +258,7 @@ def test_a_content_conflict_stays_a_failed_step_without_retry_or_overwrite(monke
     thread = str(uuid4())
     turn(thread, page=PAGE)
     done = resume(thread, True)
-    assert done.status == 'failed' and [(s.feature, s.status, s.error) for s in done.steps] == [('content_action', 'failed', '세계관 초안이 바뀌었어요.')]
+    assert done.status == 'failed' and [(s.feature, s.status, s.error, s.errorStatus) for s in done.steps] == [('content_action', 'failed', '세계관 초안이 바뀌었어요.', 409)]
     assert len(writes(log)) == 1
 
 

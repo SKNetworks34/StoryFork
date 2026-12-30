@@ -6,7 +6,7 @@ import pytest
 from openai import APIConnectionError, APITimeoutError, AuthenticationError, OpenAIError, PermissionDeniedError, RateLimitError
 
 from app import tracing
-from app.intent.errors import IntentFailure
+from app.intent.errors import FAILED_PREFIXES, IntentFailure
 from app.intent import agent, prompt, service
 from app.intent.models import DecisionResult
 
@@ -390,6 +390,7 @@ def test_provider_errors_get_distinct_messages_without_provider_text(monkeypatch
     with pytest.raises(IntentFailure) as failure:
         service.judge('검수해줘', operation=operation)
     assert str(failure.value) == message and 'provider said no' not in str(failure.value)
+    assert message.startswith(FAILED_PREFIXES)   # 집필 평가(P)가 이 시작으로 장애를 알아본다(#91)
 
 
 def test_moderation_quota_error_is_also_distinct(monkeypatch):

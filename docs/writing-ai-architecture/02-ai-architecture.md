@@ -242,6 +242,7 @@ flowchart TD
 #### 응답·스트리밍·추적
 
 - 응답은 `OrchestrationResponse` 모양을 유지하고, `message`에 메인 에이전트의 종합 답변(실행하지 않은 턴은 고정 문구)을 담는다. `steps[]`의 기능별 원본 결과·`sources`·`coverage`·상태와 `waiting`·`awaitingApproval`·`missingInputs`는 그대로다.
+- 실패한 단계는 고정 문구 `error`와 함께 상태 코드 `errorStatus`를 싣는다(#91). 제공사 장애(503 등)와 제품이 실패로 끝낸 것(409·422·502)을 문구로 판단하지 않게 하는 칸이고 집필 평가(P)가 읽는다. Content·World 오류를 502로 닫은 단계에는 서비스가 답한 원래 상태를 싣는다. 화면 동작은 바뀌지 않는다. 이 칸을 넣기 전의 기록에는 없다.
 - SSE는 `plan` 이벤트에 Decision Guard 판정(노출 기능을 대기 단계로)을 싣고, 서브 에이전트 도구가 입력을 다 받고 실행하기 직전(custom stream)에 `started`, 결과가 나오면 `step`, 마지막에 `done`이다. 병렬 묶음의 `started`·`step`은 실제로 일어난 순서로 보내고 `done`의 `steps`는 모델이 부른 순서다(#474). `plan`은 Decision Guard 판정일 뿐이다. 메인 에이전트가 부르지 않은 기능은 `done`의 `steps`와 대화 이력에 없으므로, 진행 중 대기로 보이던 그 단계는 턴이 끝나면 화면에서 사라진다(현행 유지). 단계 결과는 완성본 단위로, 메인 에이전트의 답변 본문만 조각으로 보낸다([답변 본문 스트리밍](#답변-본문-스트리밍-618)).
 - Langfuse trace는 `plan` 자리에 `decision_guard`, 메인 모델 호출마다 `main_agent` generation, 서브 에이전트마다 기존 `step.<기능>`을 붙인다. 병렬 묶음의 단계는 같은 부모 아래 시간이 겹친 span으로 보인다.
 

@@ -182,7 +182,7 @@ class DynamicToolMiddleware(AgentMiddleware):
         # 도구는 항상 Command로 답한다. 오류 ToolMessage만 왔다면 ToolNode가 인자 검증 실패를 돌려준 것이라 그 기능 단계를 실패로 남긴다.
         if isinstance(result, ToolMessage) and result.status == 'error' and call['name'] != tools.ask_author.name:  # 되묻기 인자 오류는 단계가 아니라 모델에게 돌려준다
             feature = next(f for f, t in TOOLS.items() if t.name == request.tool_call['name'])
-            step = {'feature': feature, 'when': 'always', 'status': 'failed', 'error': BAD_ARGUMENTS}
+            step = {'feature': feature, 'when': 'always', 'status': 'failed', 'error': BAD_ARGUMENTS, 'errorStatus': 422}
             return Command(update={'steps': [step], 'messages': [result.model_copy(update={'content': tools._summary(step)})]})
         return result
 

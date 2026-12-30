@@ -160,7 +160,8 @@ def _guard(thread: str) -> tuple[list[dict], str | None]:
 
 
 def score(case: dict, result: dict, fx: Fixtures) -> None:
-    """역할별 필수 지표(metrics)와 통과(passed)를 결과에 채운다. 채점 장애는 그 지표를 비워 두고(미채점) 통과 판정을 하지 않는다."""
+    """역할별 필수 지표(metrics)와 통과(passed)를 결과에 채운다. 채점 장애는 그 지표를 비워 두고(미채점) 통과 판정을 하지 않는다.
+    제공사 장애로 끝난 턴(_outage)도 장애 때문에 결과가 없는 역할과, 경로·답이 장애로 끊긴 메인을 비워 둔다(G와 같은 기준, #91)."""
     out = result['output']
     # 이어간 턴의 응답은 앞 단계를 다시 담으므로 마지막 턴만 본다. 취소한 턴에는 취소한 단계가 없어 그 단계를 기다리던 턴을 본다
     steps = out['turns'][-1].get('steps', [])
@@ -169,6 +170,8 @@ def score(case: dict, result: dict, fx: Fixtures) -> None:
     guard = result['evidence']
     metrics = result.setdefault('metrics', {})
     checks = _checks(case, out)
+    if outage := _outage(out, steps):
+        result['execution_error'] = outage
     for role, names in case['required'].items():
         feature = next((k for k, v in STAGES.items() if v == role), None)
         outputs = [s['result'] for s in steps if s['feature'] == feature and s['status'] == 'completed' and s.get('result')]
@@ -181,6 +184,9 @@ def score(case: dict, result: dict, fx: Fixtures) -> None:
         else:
             actual = outputs
         empty = role not in ('main', 'guard') and not outputs
+        own = [s for s in steps if s['feature'] == feature and s['status'] == 'failed']
+        if outage and (role == 'main' or any(map(_unavailable, own)) or empty and not own):   # 두 번 부른 역할은 하나만 장애여도 온전히 잰 것이 아니다
+            continue
         for name in names:
             try:
                 if empty:
@@ -199,11 +205,26 @@ def score(case: dict, result: dict, fx: Fixtures) -> None:
                 continue
             metrics.setdefault(role, {})[name] = value
     result['contracts'] = checks
-    if all(metrics.get(r, {}).get(m) is not None for r, ms in case['required'].items() for m in ms):
+    if not outage and all(metrics.get(r, {}).get(m) is not None for r, ms in case['required'].items() for m in ms):
         try:
             result['passed'] = contract_ok(case, result, checks, metrics)
         except Exception as error:
             result.setdefault('judge_errors', {})['contract'] = judge.safe_error(error)
+
+
+def _unavailable(step: dict) -> bool:
+    return step['status'] == 'failed' and step.get('errorStatus') not in judge.PRODUCT_STATUSES
+
+
+def _outage(out: dict, steps: list[dict]) -> dict | None:
+    """제품 실패가 아닌 장애로 끊긴 턴이면 그 종류와 상태. 단계는 상태 코드로, 메인·판정 모델 호출 실패는 답변 자리의 고정 문구로 안다(뒤에 다른 안내가 붙을 수 있다)."""
+    from app.intent.errors import FAILED_PREFIXES
+    from app.orchestration.agent import MAIN_FAILED_MESSAGE, MAIN_FAILED_NOTHING_MESSAGE
+    from app.orchestration.service import MODEL_UNSET_MESSAGE
+    if lost := next(filter(_unavailable, steps), None):
+        return {'type': 'StageUnavailable', 'status': lost.get('errorStatus')}
+    fixed = (MAIN_FAILED_MESSAGE, MAIN_FAILED_NOTHING_MESSAGE, MODEL_UNSET_MESSAGE, *FAILED_PREFIXES)
+    return {'type': 'MainAgentUnavailable'} if any((turn.get('message') or '').startswith(fixed) for turn in out['turns']) else None
 
 
 def expected(case: dict, role: str) -> dict:

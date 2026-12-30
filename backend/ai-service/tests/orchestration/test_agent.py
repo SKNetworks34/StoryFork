@@ -250,7 +250,7 @@ def test_a_tool_call_with_invalid_arguments_fails_its_step_instead_of_clarifying
     fake_main(monkeypatch, ('ask_story_qa', {'request': '가' * 2001}))
     result = run(inputs={'story_context': QA})
     assert 'story_context' not in names(calls)
-    assert [(s.feature, s.status, s.error) for s in result.steps] == [('story_context', 'failed', agent.BAD_ARGUMENTS)]
+    assert [(s.feature, s.status, s.error, s.errorStatus) for s in result.steps] == [('story_context', 'failed', agent.BAD_ARGUMENTS, 422)]
     assert result.status == 'failed'
 
 
@@ -1245,3 +1245,12 @@ def test_a_failure_without_the_retry_mark_is_not_retried_and_closes_every_tool(m
     result = run(inputs={'story_context': QA})
     assert [(s.feature, s.status) for s in result.steps] == [('story_context', 'failed')] and exposed(calls)[-1] == []
     assert len(count) == 1 and updates == []  # 다시 부르지 않았으니 재시도 표시도 없다
+
+
+def test_a_main_model_failure_stays_at_the_start_of_the_message_while_waiting_for_approval(monkeypatch):
+    """집필 평가(P)는 이 시작 문구로 메인 호출 실패를 안다(#91)."""
+    fake_agents(monkeypatch, plan('writing_editing'))
+    fake_main(monkeypatch, ('ask_writing', {'request': '고쳐줘', 'task': 'patch'}), answer=OpenAIError('down'))
+    applied(monkeypatch)
+    waiting = turn(str(uuid4()), target=TARGET, inputs={'writing_editing': PATCH})
+    assert waiting.status == 'waiting' and waiting.message.startswith(agent.MAIN_FAILED_MESSAGE)

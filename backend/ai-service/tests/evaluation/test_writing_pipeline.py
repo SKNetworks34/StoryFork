@@ -6,6 +6,8 @@ import pytest
 from app.evaluation.writing import content, judge, pipeline
 from app.evaluation.writing.fixtures import Fixtures
 from app.evaluation.writing.results import frame
+from app.intent.errors import IntentFailure
+from app.orchestration import agent, service
 
 QA = {'id': 'pipeline.qa-01', 'family': 'qa', 'role': 'qa', 'episode': 17, 'tools': ['story_context'], 'first_status': 'completed',
       'final_status': ['completed'], 'request': '질문', 'expected': '헤드위그', 'required': {'guard': ['geval'], 'main': ['geval', 'trajectory'], 'qa': ['geval', 'faithfulness']}}
@@ -113,8 +115,8 @@ def step(feature, status='completed', result=None, **extra):
     return {'feature': feature, 'status': status, 'result': result, **extra}
 
 
-def scored(case, *turns, fx=None):
-    result = {'output': {'turns': [{'status': status, 'steps': steps} for status, steps in turns], 'draft_changed': False},
+def scored(case, *turns, fx=None, message=None):
+    result = {'output': {'turns': [{'status': status, 'steps': steps, 'message': message} for status, steps in turns], 'draft_changed': False},
               'evidence': [{'allowed': True, 'capabilities': [t.split(':')[0] for t in case['tools']]}]}
     pipeline.score(case, result, fx or Fixtures({}))
     return result
@@ -192,3 +194,69 @@ def test_a_skipped_conditional_edit_is_not_a_call_in_either_check(graded):
     result = scored(case, ('completed', steps))
 
     assert result['contracts']['tools_ok'] == 1 and result['metrics']['main']['trajectory'] == 1
+
+
+def failed(feature, status):
+    return step(feature, 'failed', error='고정 문구', errorStatus=status)
+
+
+def test_a_provider_outage_is_unscored_for_the_stage_and_the_main_agent(graded):
+    result = scored(QA, ('failed', [failed('story_context', 503)]))
+
+    assert result['metrics'] == {'guard': {'geval': 1.0}} and 'passed' not in result   # 판정은 장애 전에 끝났다
+    seen = pipeline.observed(result)
+    assert (seen['error'], seen['http'], seen['contract']) == ('StageUnavailable', 503, False)
+
+
+@pytest.mark.parametrize('status', judge.PRODUCT_STATUSES)
+def test_a_stage_the_product_failed_is_still_zero(graded, status):
+    result = scored(QA, ('failed', [failed('story_context', status)]))
+
+    assert result['metrics']['qa'] == {'geval': 0.0, 'faithfulness': 0.0} and result['metrics']['main'] == {'geval': 1.0, 'trajectory': 1}
+    assert result['passed'] is False
+
+
+def test_a_product_failure_next_to_an_outage_keeps_its_zero(graded):
+    both = {**QA, 'tools': ['story_context', 'research:web'], 'required': {'qa': ['geval'], 'research': ['geval']}}
+
+    result = scored(both, ('failed', [failed('story_context', 422), failed('research', 503)]))
+
+    assert result['metrics'] == {'qa': {'geval': 0.0}}
+
+
+@pytest.mark.parametrize('message', [agent.MAIN_FAILED_MESSAGE, agent.MAIN_FAILED_NOTHING_MESSAGE + '\n\n안내', service.MODEL_UNSET_MESSAGE, str(IntentFailure()),
+                                     'AI 제공사에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'])
+def test_a_failed_main_or_guard_model_call_is_unscored(graded, message):
+    result = scored(QA, ('failed', []), message=message)
+
+    assert result['metrics'] == {'guard': {'geval': 1.0}} and pipeline.observed(result)['error'] == 'MainAgentUnavailable'
+
+
+@pytest.mark.parametrize('status', ['failed', 'waiting'])   # 승인을 기다리는 턴은 실패 문구 뒤에 승인 안내가 붙는다
+def test_stages_finished_before_a_failed_main_model_call_keep_their_scores(graded, status):
+    answer = step('story_context', result={'claims': [], 'sources': []})
+
+    done = scored(QA, (status, [answer]), message=agent.MAIN_FAILED_MESSAGE + '\n\n반영할지 승인해 주세요.')
+    refused = scored(QA, (status, [failed('story_context', 422)]), message=agent.MAIN_FAILED_NOTHING_MESSAGE)
+
+    assert set(done['metrics']) == {'guard', 'qa'}
+    assert set(refused['metrics']) == {'guard', 'qa'} and refused['metrics']['qa']['geval'] == 0.0
+
+
+def test_a_turn_that_failed_on_its_own_wrong_reads_is_the_main_agents_failure(graded):
+    result = scored(QA, ('failed', []), message='작품을 읽지 못했어요.')   # 메인이 읽기 도구만 잘못 불러 모두 거절된 턴(#639)
+
+    assert result['metrics']['main']['trajectory'] == 0 and result['metrics']['qa'] == {'geval': 0.0, 'faithfulness': 0.0}
+
+
+@pytest.mark.parametrize('first', [step('research', result={'findings': []}, task='web'), step('research', 'failed', task='web', errorStatus=422)])
+def test_a_role_with_one_call_lost_to_an_outage_is_unscored(graded, first):
+    result = scored({**WEB, 'resume': []}, ('failed', [first, step('research', 'failed', task='platform', errorStatus=503)]))
+
+    assert 'research' not in result['metrics']
+
+
+def test_a_stage_the_main_agent_never_called_is_still_zero(graded):
+    result = scored(QA, ('clarify', []))
+
+    assert result['metrics']['qa'] == {'geval': 0.0, 'faithfulness': 0.0} and result['metrics']['main']['trajectory'] == 0
