@@ -112,7 +112,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 | `POST /internal/v1/proposals` | Content `ProposalService` | 이어쓰기 제안. 모델·응답 ID·사용량 포함, 미설정·제공사 실패 503 |
 | `POST /internal/v1/initial-world/extractions` | Content | #219 Input → 검증된 후보 Output만. 저장·승인 없음([계약](../../docs/design/initial-world-ai-extraction.md)) |
 | `POST /internal/v1/orchestrations` | Content | 집필 AI 한 턴 실행. 판정 실패 503 |
-| `POST /api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`, `PUT …/{index}` | 브라우저(공개, DEC-73) | 사용자 Bearer. 확인·제한·예약 실패는 HTTP 오류, 이후 같은 실행을 SSE로. 끊기면 멈추고 예약 해제. 저장한 턴은 실패 포함 `done`, 처리 못 한 요청은 `error` |
+| `POST /api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`, `PUT …/{index}` | 브라우저(공개, DEC-73) | 사용자 Bearer. 확인·제한·예약 실패는 HTTP 오류, 이후 같은 실행을 SSE로. 끊기면 도는 단계까지만 하고 멈춰 예약 해제. 멈추는 중인 대화의 새 요청은 409. 저장한 턴은 실패 포함 `done`, 처리 못 한 요청은 `error` |
 | `GET /internal/v1/conversations` | Content | scope의 대화 목록(최근 순) |
 | `GET /internal/v1/conversations/{thread_id}` | Content | 제목과 턴별 요청·응답. 멈춘 턴은 마지막에 `waiting` |
 | `PATCH /internal/v1/conversations/{thread_id}` | Content | 제목 변경(204). 승인·입력 대기 중 409 |

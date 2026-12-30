@@ -31,7 +31,7 @@
 ## 생성 경계
 
 - 허용 문맥과 작업 범위로만 조회하고 정본 수정·권한·승인·과금을 확정하지 않는다. 결과는 제안으로 반환한다.
-- 공개 경로는 집필 채팅 SSE(`app/orchestration/chat.py`, `POST /api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`, 수정 `PUT …/{index}`) 하나뿐이다(DEC-73). 회원은 Core verify, 작품 권한·입력·실행 본문은 Content, 예약·정산·해제는 Core의 응답만 따르고 토큰 내용을 직접 읽어 인증에 쓰지 않는다. 확인·호출 제한·예약은 첫 이벤트 전에 끝내고, 끊기면 실행을 멈춘 뒤 해제한다. 정산·해제는 취소로부터 보호하고 한 번만 한다. 나머지 경로는 모두 `/internal/v1/**`다.
+- 공개 경로는 집필 채팅 SSE(`app/orchestration/chat.py`, `POST /api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`, 수정 `PUT …/{index}`) 하나뿐이다(DEC-73). 회원은 Core verify, 작품 권한·입력·실행 본문은 Content, 예약·정산·해제는 Core의 응답만 따르고 토큰 내용을 직접 읽어 인증에 쓰지 않는다. 확인·호출 제한·예약은 첫 이벤트 전에 끝내고, 끊기면 바로 취소하지 않고 도는 노드의 체크포인트가 남은 뒤 다음 모델 호출·도구 앞에서 멈춰 해제한다(`service.LEAVING`). 그때까지 예약·자리를 쥔다. 정산·해제는 취소로부터 보호하고 한 번만 한다([규칙](../../docs/design/service-boundaries.md#집필-채팅-직접-연결--dec-73)). 나머지 경로는 모두 `/internal/v1/**`다.
 - 콘텐츠 생성의 기준 버전·조회 범위·제안 저장과 채택은 Content가 소유한다. Content 조회·작업 도구는 Content MCP 창구(DEC-49), 세계관 도구는 World MCP(DEC-72)를 호출한 사용자의 토큰으로만 쓰고, 모델이 제시한 식별자는 인가 근거로 사용하지 않는다.
 - 설정 카드 본문 링크(`[글자](card:<uuid>)`, DEC-53)는 MCP 응답을 스냅샷·요청으로 바꾸는 곳(`novelbrain.world_snapshot`, `world_review`의 채팅 경로)에서 `app/card_links.strip_card_links`로 모두 글자로 벗기고 링크가 아닌 모양에 남은 `card:<uuid>`도 지운다. 모델 입력과 BM25에 카드 id가 섞이지 않게 하는 입력 경계라, 스냅샷을 두고 응답 원본에서 카드·관계 본문을 따로 읽지 않는다([링크 규칙](../../docs/design/worldstudio-independent-schema.md#카드-본문-링크--dec-53)).
 - 실행용 상태·색인은 해당 기능의 설계 계약을 따른다. 실행 완료·제안 채택·원고 반영·과금 확정은 각각 소유 서비스가 검증한다.
