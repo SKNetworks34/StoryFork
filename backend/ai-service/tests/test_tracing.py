@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from langfuse.api import NotFoundError
+from langgraph.errors import GraphDrained
 from openai import APITimeoutError
 
 from app import tracing
@@ -25,6 +26,15 @@ def test_failure_is_level_error_with_fixed_message_and_no_exception_event(spans)
     assert step.attributes['langfuse.observation.status_message'] == 'Q&A 모델 응답을 확인할 수 없습니다.'
     assert bug.attributes['langfuse.observation.status_message'] == 'ValueError'
     assert not step.events and not bug.events
+
+
+def test_a_graph_that_stopped_on_request_is_not_an_error(spans):
+    """받던 쪽이 떠나 멈춘 단계(#84)는 실패가 아니다. 운영 화면의 오류 건수에 들어가지 않게 한다."""
+    with pytest.raises(GraphDrained):
+        with tracing.observe('step.story_context'):
+            raise GraphDrained('left')
+    [step] = spans()
+    assert 'langfuse.observation.level' not in step.attributes
 
 
 def test_child_joins_given_trace_from_another_request(spans):

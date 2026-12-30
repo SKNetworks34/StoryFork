@@ -25,6 +25,7 @@ from uuid import UUID, uuid4
 
 from langfuse import Langfuse, propagate_attributes
 from langfuse.api import NotFoundError
+from langgraph.errors import GraphBubbleUp
 
 _OFF = '0' * 32
 logger = logging.getLogger(__name__)
@@ -50,7 +51,9 @@ def observe(name: str, **fields):
         except Exception as exc:  # span 밖에서 다시 올린다.
             error = exc
             # 기능 실패(status가 있는 예외)의 메시지는 고정 문구다. 그 밖의 예외는 입력값을 담을 수 있어 이름만 남긴다.
-            span.update(level='ERROR', status_message=str(exc) if hasattr(exc, 'status') else type(exc).__name__)
+            # 그래프가 스스로 멈춘 것(승인 대기, 받던 쪽이 떠남)은 실패가 아니다.
+            if not isinstance(exc, GraphBubbleUp):
+                span.update(level='ERROR', status_message=str(exc) if hasattr(exc, 'status') else type(exc).__name__)
     if error is not None:
         raise error
 
