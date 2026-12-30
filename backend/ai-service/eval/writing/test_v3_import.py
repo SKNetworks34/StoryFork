@@ -187,7 +187,7 @@ def test_upload_completes_only_after_the_scores_can_be_read_back(upload):
 
     assert upload(client) == 0
 
-    assert client.sent[0] == ACCEPTED and client.sent[-1] == FINISHED and set(client.sent[1:-1]) == {'score'}
+    assert client.sent[-2:] == [ACCEPTED, FINISHED] and set(client.sent[:-2]) == {'score'}
     assert client.observed[-1].output['status'] == 'completed' and client.observed[-1].output['summary']['pipeline']['passed'] == 5
 
 
@@ -204,7 +204,7 @@ def test_upload_fails_without_completing_when_a_score_was_dropped(upload, capsys
 
     assert upload(client) != 0
 
-    assert FINISHED not in client.sent and '1개' in capsys.readouterr().err
+    assert set(client.sent) == {'score'} and '1개' in capsys.readouterr().err
 
 
 def test_upload_fails_when_an_older_value_is_still_stored(v3, upload):
@@ -214,7 +214,7 @@ def test_upload_fails_when_an_older_value_is_still_stored(v3, upload):
 
     assert upload(client) != 0
 
-    assert FINISHED not in client.sent
+    assert set(client.sent) == {'score'}   # 접수만 남으면 화면에 '대기 중'으로 보인다
 
 
 def test_upload_fails_when_the_scores_cannot_be_read(upload, capsys):
@@ -223,7 +223,7 @@ def test_upload_fails_when_the_scores_cannot_be_read(upload, capsys):
     assert upload(client) != 0
 
     err = capsys.readouterr().err
-    assert FINISHED not in client.sent and 'TimeoutError' in err and 'secret' not in err
+    assert set(client.sent) == {'score'} and 'TimeoutError' in err and 'secret' not in err
 
 
 def test_upload_does_not_accept_a_finish_left_by_an_earlier_upload(upload, capsys):

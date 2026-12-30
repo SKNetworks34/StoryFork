@@ -71,7 +71,7 @@ def main(argv=None) -> int:
 
 
 def _upload(client, results, summary: dict, run: dict) -> str | None:
-    """올리고 다시 읽어 확인한다. 점수가 모두 확인된 뒤에만 완료를 남긴다. 실패하면 그 이유(키·응답 본문 없이)를 돌려준다."""
+    """올리고 다시 읽어 확인한다. 점수가 모두 확인된 뒤에만 접수와 완료를 남긴다(접수만 남으면 화면에 대기 중으로 보인다). 실패하면 그 이유(키·응답 본문 없이)를 돌려준다."""
     try:
         authorized = client.auth_check()
     except Exception as error:  # 예외 메시지에 응답 본문이 섞일 수 있다
@@ -89,12 +89,12 @@ def _upload(client, results, summary: dict, run: dict) -> str | None:
     def missing_events():
         return sum(all(o.trace_id != trace for o in runs._observations(client, name=name, from_start_time=since)) for name in (store.ACCEPTED, store.FINISHED))
 
-    store.accepted(client, run)
     store.scores(client, results, at)
     client.flush()
     problem = _wait('점수', len(expected), missing_scores)
     if problem:
         return problem
+    store.accepted(client, run)
     store.finished(client, run['id'], 'completed', summary=summary)
     client.flush()
     return _wait('접수·종료 기록', 2, missing_events)
