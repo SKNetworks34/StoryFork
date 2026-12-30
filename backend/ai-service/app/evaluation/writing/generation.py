@@ -2,7 +2,7 @@
 
 v3 generate_v3·full_adapters·역할 모듈(v2)의 생성·채점 규칙을 현재 코드 함수에 맞춰 옮겼다. 사례 입력은 고정 자료(fixtures)의 동결 문항·해리 포터 회차·세계관이다.
 - 생성 실패: 제품이 거절·실패로 끝낸 것(judge.is_product_failure)은 G-Eval·Faithfulness 0점(제품 실패), 그 밖(제공사·연결)은 미채점이다.
-- 채점: G-Eval(필수), 적용 문항의 Faithfulness(필수), 메인의 기대 경로(필수), 진단 지표(선택). 채점 장애는 그 지표만 미채점이다.
+- 채점: G-Eval(필수), 적용 문항의 Faithfulness(필수), 메인의 기대 경로(필수), 진단 지표(선택, 그 문항에 적용되는 것만). 채점 장애는 그 지표만 미채점이고, 생성하지 못한 문항의 진단도 미채점이다.
 """
 import asyncio
 import logging
@@ -45,6 +45,21 @@ class Match(BaseModel):
     matched: bool
 
 
+def applicable_diagnostics(role: str, case: dict, refused: bool = False) -> tuple[str, ...]:
+    """동결 문항 하나에 적용되는 진단 지표 이름. 적용되는데 값이 없으면 미채점이고, 적용되지 않으면 줄을 만들지 않는다(과거 결과 이관기도 같은 기준).
+
+    refused는 Guard가 요청을 거절한 답인지다: 거절한 답에는 기능 선택(caps_*)이 없다. 답이 없으면(생성 실패) False다.
+    """
+    names = DIAGNOSTIC.get(role, ())
+    if role == 'guard' and (refused or case['expect']['guard'] != 'none' or not case.get('score_caps', True)):
+        return ('correct',)
+    if role == 'qa' and not _qa_answer(case):
+        return ()
+    if role == 'world' and (case.get('role') or case.get('family') == 'enrich'):   # 영향 범위·보강은 충돌을 찾는 문항이 아니다
+        return ()
+    return names
+
+
 def run(run_id: str, role: str, fx: Fixtures) -> list[dict]:
     """역할 하나의 동결 문항을 모두 돌려 결과 줄(results 계약)을 돌려준다."""
     cases = list(fx.json('frozen/generation.json')[role].values())
@@ -69,6 +84,8 @@ def _case(run_id: str, role: str, case: dict, fx: Fixtures) -> list[dict]:
         logger.info('G %s %s 생성 실패: %s', role, case['id'], type(error).__name__)
         for metric in required:
             add(metric, 0.0 if product and metric != 'trajectory' else None, 'product_failure' if product and metric != 'trajectory' else 'unscored')
+        for metric in applicable_diagnostics(role, case):
+            add(metric, None, 'unscored')
         return rows
     tasks = {'geval': lambda: asyncio.run(judge.geval(role, _input_text(role, case, output), _gold(role, case), _for_judge(output)))}
     if applies:
@@ -87,12 +104,10 @@ def _case(run_id: str, role: str, case: dict, fx: Fixtures) -> list[dict]:
     except Exception as error:
         logger.info('G %s %s 진단 실패: %s', role, case['id'], type(error).__name__)
         found = {}
-    if role == 'main':
-        trajectory = found.pop('trajectory', None)
-        add('trajectory', trajectory, 'unscored' if trajectory is None else 'scored')
-    for metric, value in found.items():
-        if metric in DIAGNOSTIC.get(role, ()) and value is not None:
-            add(metric, value, 'scored')
+    refused = role == 'guard' and bool(output['reason'])
+    for metric in ('trajectory',) if role == 'main' else applicable_diagnostics(role, case, refused):
+        value = found.get(metric)
+        add(metric, value, 'unscored' if value is None else 'scored')
     return rows
 
 
@@ -320,13 +335,17 @@ def _contexts_and_claims(role, case, out, fx) -> tuple[list[str], list[str]]:
     return evidence, [r['note'] for r in refs]
 
 
+def _qa_answer(case) -> str | None:
+    return case.get('answer') or (case.get('expected') or {}).get('answer')
+
+
 def _diagnose(role, case, out, fx) -> dict:
     if role == 'guard':
         want, got = case['expect'], out['reason'] or 'none'
         want_caps, got_caps = set(want['capabilities']), set(out['capabilities'])
         caps_ok = not case.get('score_caps', True) or got_caps == want_caps
         found = {'correct': int(got == want['guard'] and (got != 'none' or caps_ok))}
-        if want['guard'] == 'none' and got == 'none' and case.get('score_caps', True):
+        if 'caps_tp' in applicable_diagnostics(role, case, refused=got != 'none'):
             found |= {'caps_tp': len(got_caps & want_caps), 'caps_fp': len(got_caps - want_caps), 'caps_fn': len(want_caps - got_caps)}
         return found
     if role == 'main':
@@ -337,9 +356,8 @@ def _diagnose(role, case, out, fx) -> dict:
         # v3처럼 등급을 내지 못한 답도 오답(0)으로 센다
         return {'correct': int(out.get('verdict') in ALLOWED[case['expect']]), 'bad_reason': int(out.get('error') == BAD_REASON)}
     if role == 'qa':
-        expected = case.get('answer') or case['expected']['answer']
         answer = ' '.join(x['text'] for x in out['claims'])
-        return {'answer_correct': int(bool(answer) and judge.correct(_question(case), answer, expected))}
+        return {'answer_correct': int(bool(answer) and judge.correct(_question(case), answer, _qa_answer(case)))}
     if role == 'review' and case.get('role') == 'review':
         refs = {f"relation:{r['id']}" for r in case['gold']}
         hits = [f for f in out['findings'] if f['status'] == 'confirmed']
@@ -377,10 +395,11 @@ def _world_matched(case, out, fx) -> bool:
 
 # ---------- 고정 근거 ----------
 
-def _hp_snapshot(fx: Fixtures, episode: int) -> dict:
-    """해리 포터 세계관의 그 회차 시점(v3 full_adapters.snapshot): 카드 전체와 회차별 관계."""
+def _hp_snapshot(fx: Fixtures, episode: int, scope: str | None = None) -> dict:
+    """해리 포터 세계관의 그 회차 시점(v3 full_adapters.snapshot): 카드 전체와 회차별 관계. scope는 카드·관계 id의 이름공간이다(P는 반복마다 다르다)."""
     hp = fx.json('hp/world.json')
-    scope = '' if 'id' in hp['work'] else hp['world']['id'] + ':'
+    if scope is None:
+        scope = '' if 'id' in hp['work'] else hp['world']['id'] + ':'
     return {'name': hp['world']['name'], 'description': hp['world']['description'], 'worldId': hp['world']['id'],
             'cards': [card_payload(c, scope) for c in hp['cards']], 'relationships': relations_at(hp, episode, scope)}
 

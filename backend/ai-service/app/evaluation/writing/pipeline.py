@@ -3,7 +3,7 @@
 v3 pipeline_v3·run_pipeline_full·pipeline(v2)의 규칙을 옮겼다. 달라진 점(운영 실행이라):
 - 격리 작품은 작가 계정의 반복별 작품을 제목으로 다시 쓴다(사용자 결정: 지우지 않는다). 대화는 반복·실행마다 새로 연다.
 - Decision Guard 판정과 실행 기록 id는 컨테이너 캡처 대신 그 대화(session)의 Langfuse 관측 `decision_guard`에서 읽는다.
-- 검수·세계관 Faithfulness 근거는 컨테이너 캡처 대신 같은 고정 자료로 시드한 세계관의 그 회차 설정·관계다.
+- 검수·세계관 Faithfulness 근거는 컨테이너 캡처 대신 같은 고정 자료로 시드한 세계관의 그 회차 설정·관계다. 검수는 그 회차까지 발행한 원고 발췌도 본다.
 """
 import asyncio
 import json
@@ -22,6 +22,7 @@ from app.evaluation.writing.generation import ALLOWED, _fetch, _hp_snapshot, _re
 logger = logging.getLogger(__name__)
 
 REPS = 3
+PUBLISHED = range(1, 31)  # 해리 포터 격리 작품에 발행하는 회차
 STAGES = {'story_context': 'qa', 'manuscript_review': 'review', 'world': 'world', 'writing_editing': 'editing', 'research': 'research', 'rating': 'rating'}
 TRACE_WAIT = (2, 4, 8, 15, 30)  # Langfuse 수집이 비동기라 관측이 보일 때까지 기다리는 초
 # 시나리오 표시 이름(평가 자료의 일부라 화면이 아니라 여기서 정한다). v3 보고서의 시나리오 이름을 역할 이름으로 다시 썼다.
@@ -70,14 +71,14 @@ def seed(session: Session, cases: list[dict], rep: int, fx: Fixtures) -> list[di
     hp = fx.json('hp/world.json')
     work = content.make_work(session, f'STORYFORK v3 pipeline HP {rep}', hp['work'])
     content.seed_world(session, hp, uid(tag + '-hp'), hp['world']['name'], work)
-    content.store(session, work, {n: (*fx.episode(n), True) for n in range(1, 31)} | {n: (*fx.episode(n), False) for n in (50, 193)})
+    content.store(session, work, {n: (*fx.episode(n), True) for n in PUBLISHED} | {n: (*fx.episode(n), False) for n in (50, 193)})
     # 시나리오 초안은 발행한 뒤 새 비공개 버전으로 따로 남긴다(Content는 앞 회차부터 순서대로 발행해야 해서 덮어쓰면 그 뒤 회차 발행이 막힌다)
     drafts = {c['episode']: (c['fixture'].get('title') or fx.episode(c['episode'])[0], c['fixture']['body'], False)
               for c in cases if c['family'] in ('review', 'rating_adult')}
     if drafts:
         content.store(session, work, drafts)
     for case in cases:
-        case['work'] = work
+        case['work'], case['tag'] = work, tag
         if case['family'] == 'world':
             case['work'] = _conflict_world(session, case, tag, hp, fx)
         if case['family'].endswith('_relation'):
@@ -161,7 +162,8 @@ def _guard(thread: str) -> tuple[list[dict], str | None]:
 def score(case: dict, result: dict, fx: Fixtures) -> None:
     """역할별 필수 지표(metrics)와 통과(passed)를 결과에 채운다. 채점 장애는 그 지표를 비워 두고(미채점) 통과 판정을 하지 않는다."""
     out = result['output']
-    steps = [step for turn in out['turns'] for step in turn.get('steps', [])]
+    # 이어간 턴의 응답은 앞 단계를 다시 담고, 취소한 턴은 단계가 비어 있다: 단계가 가장 많은 턴(같으면 나중 턴) 하나만 본다
+    steps = max((turn.get('steps', []) for turn in reversed(out['turns'])), key=len)
     guard = result['evidence']
     metrics = result.setdefault('metrics', {})
     checks = _checks(case, out)
@@ -268,18 +270,15 @@ def contract_ok(case: dict, result: dict, checks: dict, metrics: dict) -> bool:
 
 
 def _stage_claims(case: dict, role: str, outputs: list[dict], fx: Fixtures) -> tuple[list[str], list[str]]:
-    """(주장, 근거). 검수·세계관 근거는 시드한 세계관과 같은 고정 자료의 그 회차 설정·관계다."""
-    from app.novelbrain.models import world_snapshot
-    from app.novelbrain.service import episode_settings
+    """(주장, 근거). 검수·세계관 근거는 시드한 세계관과 같은 고정 자료의 그 회차 설정·관계(검수는 발행 원고 발췌도)다."""
     if role == 'qa':
         claims = [c for out in outputs for c in out.get('claims', [])]
         refs = {i for c in claims for i in c['sourceIds']}
         return [c['text'] for c in claims], [s['quote'] for out in outputs for s in out.get('sources', []) if s['id'] in refs and s.get('quote')]
     if role == 'review':
         findings = [f for out in outputs for f in out.get('findings', []) if f['status'] == 'confirmed']
-        snap = _relation_snapshot(case['fixture'], fx) if case['family'].endswith('_relation') else _hp_snapshot(fx, case['episode'])
-        settings = {s['ref']: s['text'] for s in episode_settings(world_snapshot(snap, case['episode']), case['episode'])}
-        return [f['reason'] for f in findings], [settings[r] for f in findings for r in f['evidenceRefs'] if r in settings]
+        evidence = _review_evidence(case, fx)
+        return [f['reason'] for f in findings], [evidence[r] for f in findings for r in f['evidenceRefs']]   # 못 찾은 근거는 KeyError: 버리지 않고 미채점
     if role == 'world':
         claims = [r['message'] for out in outputs for r in out.get('findings', [])] + [r['reason'] for out in outputs for r in out.get('affected', [])]
         if case['family'].endswith('_relation'):
@@ -291,6 +290,22 @@ def _stage_claims(case: dict, role: str, outputs: list[dict], fx: Fixtures) -> t
     claims = [r['text'] for out in outputs for r in out.get('findings', []) if r.get('sourceUrls')]
     urls = {u for out in outputs for r in out.get('findings', []) for u in r.get('sourceUrls', [])}
     return claims, [page for u in urls if (page := _fetch(u))]
+
+
+def _review_evidence(case: dict, fx: Fixtures) -> dict[str, str]:
+    """검수가 근거로 받을 수 있는 ref → 글: 그 반복에 시드한 id의 설정·관계와, 운영과 같은 함수·질의어(초안)로 다시 만든 발행 원고 발췌."""
+    from app.novelbrain.models import world_snapshot
+    from app.novelbrain.service import episode_settings, word_passages
+    number, tag, passages = case['episode'], case['tag'], []
+    if case['family'].endswith('_relation'):   # 발행한 원고가 없는 작품이다. id는 content.prepare_world와 같이 반복 이름공간으로 바꾼다
+        snap = _relation_snapshot(case['fixture'], fx)
+        renamed = lambda item: item | {k: uid(f'{item[k]}:{tag}') for k in ('id', 'sourceCardId', 'targetCardId') if k in item}  # noqa: E731
+        snap |= {k: [renamed(item) for item in snap[k]] for k in ('cards', 'relationships')}
+    else:
+        snap = _hp_snapshot(fx, number, uid(tag + '-hp') + ':')
+        rows = [{'number': n, 'versionId': str(hash(body)), 'title': title, 'body': body} for n in PUBLISHED for title, body in [fx.episode(n)]]
+        passages, _, _ = word_passages('writing-eval', rows, number, case['fixture']['body'], False)
+    return {s['ref']: s['text'] for s in [*episode_settings(world_snapshot(snap, number), number), *passages]}
 
 
 def _rows(run_id: str, case: dict, rep: int, result: dict) -> list[dict]:

@@ -68,6 +68,10 @@ def items(files: dict) -> list[dict]:
     return out
 
 
+class IncompleteFixture(ValueError):
+    """고정 자료 파일의 조각이 빠졌다. 불완전한 문항으로 채점하지 않게 실행 처음에 멈춘다."""
+
+
 class Fixtures:
     def __init__(self, files: dict):
         self.files = files
@@ -99,5 +103,7 @@ def load(client) -> Fixtures:
     files = {}
     for key, parts in grouped.items():
         count = parts.get(0, {}).get('parts', len(parts))
-        files[key] = merge([parts[n]['data'] for n in sorted(parts) if n < count])
+        if missing := [n for n in range(count) if n not in parts]:
+            raise IncompleteFixture(f'{key} 조각 {missing}')
+        files[key] = merge([parts[n]['data'] for n in range(count)])
     return Fixtures(files)

@@ -1,5 +1,9 @@
 """집필 v3 P 실행(app/evaluation/writing/pipeline.py, #1029): 모델·Content 없이 확인할 수 있는 규칙."""
-from app.evaluation.writing import pipeline
+from types import SimpleNamespace
+
+import pytest
+
+from app.evaluation.writing import content, judge, pipeline
 from app.evaluation.writing.fixtures import Fixtures
 from app.evaluation.writing.results import frame
 
@@ -81,3 +85,95 @@ def test_a_seed_failure_logs_the_safe_content_call_detail(monkeypatch, caplog):
 
     assert 'POST publish HTTP 409' in caplog.text   # 메서드·경로 끝 마디·상태만(본문·토큰 없음)
     assert executions[0]['observed']['error'] == 'ContentCallFailed' and executions[0]['observed']['http'] == 409
+
+
+@pytest.fixture
+def graded(monkeypatch):
+    """채점 모델은 항상 1점이다: 여기서 보이는 0점·미채점은 모두 평가 코드가 정한 것이다. 받은 (주장, 근거)를 모은다."""
+    seen = []
+
+    async def geval(*args):
+        return 1.0
+
+    async def faithfulness(question, claims, contexts):
+        seen.append((claims, contexts))
+        return 1.0
+    monkeypatch.setattr(judge, 'geval', geval)
+    monkeypatch.setattr(judge, 'faithfulness', faithfulness)
+    monkeypatch.setattr(judge, 'ask', lambda *a: SimpleNamespace(ok=True))
+    return seen
+
+
+WEB = {'id': 'pipeline.research-01', 'family': 'research', 'role': 'research', 'episode': 17, 'tools': ['research:web'], 'resume': [{'approved': True}],
+       'first_status': 'waiting', 'final_status': ['completed'], 'request': '조사해줘', 'expected': '사실',
+       'required': {'guard': ['geval'], 'main': ['geval', 'trajectory'], 'research': ['geval']}}
+
+
+def step(feature, status='completed', result=None, **extra):
+    return {'feature': feature, 'status': status, 'result': result, **extra}
+
+
+def scored(case, *turns, fx=None):
+    result = {'output': {'turns': [{'status': status, 'steps': steps} for status, steps in turns], 'draft_changed': False},
+              'evidence': [{'allowed': True, 'capabilities': [t.split(':')[0] for t in case['tools']]}]}
+    pipeline.score(case, result, fx or Fixtures({}))
+    return result
+
+
+def test_a_step_resumed_after_approval_counts_once(graded):
+    waiting = step('research', 'not_started', task='web')
+
+    done = scored(WEB, ('waiting', [waiting]), ('completed', [step('research', result={'findings': []}, task='web')]))
+
+    assert done['metrics']['main']['trajectory'] == 1 and done['passed'] is True
+
+
+def test_a_cancelled_approval_keeps_the_waiting_step_and_a_second_real_call_is_still_wrong(graded):
+    waiting, done = step('research', 'not_started', task='web'), step('research', result={'findings': []}, task='web')
+    cancelled = {**WEB, 'family': 'hitl', 'final_status': ['cancelled'], 'role': None, 'required': {'main': ['geval', 'trajectory']}}
+
+    assert scored(cancelled, ('waiting', [waiting]), ('cancelled', []))['metrics']['main']['trajectory'] == 1
+    assert scored(WEB, ('waiting', [waiting]), ('completed', [done, done]))['metrics']['main']['trajectory'] == 0
+
+
+REVIEW = {'id': 'pipeline.review-01', 'family': 'review', 'role': 'review', 'episode': 3, 'tools': ['manuscript_review'], 'first_status': 'completed',
+          'final_status': ['completed'], 'request': '검수해줘', 'expected': '부엉이 색', 'fixture': {'body': '검은 부엉이가 날았다.'}, 'tag': 'pipeline-1',
+          'required': {'review': ['geval', 'faithfulness']}}
+HP = {'work': {}, 'world': {'id': 'hp', 'name': 'HP', 'description': ''}, 'relationships': [],
+      'cards': [{'key': 'owl', 'cardType': 'object', 'title': '부엉이', 'body': '흰 부엉이다.', 'areaCode': 'basic', 'classification': '', 'tags': [], 'aliases': [],
+                 'visibility': 'public'}]}
+
+
+def hp_fixtures():
+    return Fixtures({'hp/world.json': HP} | {f'hp/episodes/{n:03d}.md': f'{n}화\n{n}화의 흰 부엉이.' for n in range(1, 31)})
+
+
+def reviewed(*refs):
+    return ('completed', [step('manuscript_review', result={'findings': [{'status': 'confirmed', 'reason': '색이 바뀌었다', 'evidenceRefs': list(refs)}]})])
+
+
+def test_review_evidence_includes_the_cited_manuscript_and_the_card_of_that_repetition(graded):
+    card = 'card:' + content.card_id('owl', content.uid('pipeline-1-hp') + ':')   # 반복마다 세계관 id가 달라 카드 id도 다르다
+
+    result = scored(REVIEW, reviewed(card, 'manuscript:3:2'), fx=hp_fixtures())   # 끝 번호는 1화부터 이어 센 순번이다
+
+    assert graded == [(['색이 바뀌었다'], ['흰 부엉이다.', '3화의 흰 부엉이.'])]
+    assert result['metrics']['review'] == {'geval': 1.0, 'faithfulness': 1.0}
+
+
+def test_review_evidence_that_cannot_be_found_is_unscored_not_dropped(graded):
+    result = scored(REVIEW, reviewed('manuscript:3:0'), fx=hp_fixtures())   # 0번은 1화 문단이다
+
+    assert graded == [] and result['metrics']['review'] == {'geval': 1.0}
+    assert {(r['metric'], r['status']) for r in pipeline._rows('r1', REVIEW, 0, result)} >= {('geval', 'scored'), ('faithfulness', 'unscored')}
+
+
+def test_relation_review_evidence_uses_the_ids_of_that_repetition(graded):
+    cards = [{'id': c, 'title': c, 'body': f'{c} 카드', 'cardType': 'character', 'areaCode': 'basic', 'lifecycle': 'active'} for c in ('a', 'b')]
+    rel = {'id': 'r1', 'sourceCardId': 'a', 'targetCardId': 'b', 'label': '스승', 'direction': 'directed', 'lifecycle': 'active'}
+    fx = Fixtures({'frozen/relations.json': {'review': {'worldId': 'w', 'name': 'w', 'description': '', 'cards': cards, 'history': {'3': [rel]}}}})
+    case = {**REVIEW, 'family': 'review_relation', 'fixture': {'role': 'review', 'episode': 3, 'body': ''}}
+
+    scored(case, reviewed('relation:' + content.uid('r1:pipeline-1')), fx=fx)
+
+    assert graded == [(['색이 바뀌었다'], ['스승'])]

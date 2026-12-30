@@ -2,6 +2,8 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from app.evaluation.writing import fixtures
 
 
@@ -45,3 +47,20 @@ def test_parts_left_over_from_a_bigger_earlier_upload_are_ignored():
 
     assert fixtures.load(client).json('novelbrain/qa.json') == [{'id': 'new'}]
     assert {i['input']['parts'] for i in fixtures.items({'a.json': [1]})} == {1}
+
+
+def client_of(*inputs):
+    page = SimpleNamespace(data=[SimpleNamespace(input=i) for i in inputs], meta=SimpleNamespace(total_pages=1))
+    return SimpleNamespace(api=SimpleNamespace(dataset_items=SimpleNamespace(list=lambda **query: page)))
+
+
+@pytest.mark.parametrize('lost', [0, 1, 2])
+def test_a_missing_part_stops_the_run_before_scoring(lost):
+    parts = [{'key': 'hp/world.json', 'part': n, 'parts': 3, 'data': [n]} for n in range(3) if n != lost]
+
+    with pytest.raises(fixtures.IncompleteFixture, match='hp/world.json'):
+        fixtures.load(client_of(*parts))
+
+
+def test_old_items_without_a_part_count_are_all_merged():
+    assert fixtures.load(client_of(*({'key': 'a.json', 'part': n, 'data': [n]} for n in range(3)))).json('a.json') == [0, 1, 2]

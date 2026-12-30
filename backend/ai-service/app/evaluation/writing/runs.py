@@ -13,7 +13,7 @@ from app import tracing
 from app.evaluation.writing import locks, novelbrain, runner, store
 from app.evaluation.writing.models import (Status, WritingEvaluationFailure, WritingEvaluationRequest, WritingRun, WritingRunAccepted,
                                            WritingRunDetail, WritingRuns)
-from app.evaluation.writing.results import ROLES, summarize
+from app.evaluation.writing.results import ROLES, every_mode_scored, summarize
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,7 @@ NOT_QUEUED = '평가를 큐에 올리지 못했어요.'
 EXPIRED = '대기 시간이 2시간을 넘어 평가를 실행하지 않았어요.'
 DUPLICATE = '같은 평가가 먼저 실행돼 이 평가는 실행하지 않았어요.'
 RUN_FAILED = '평가를 끝내지 못했어요.'
+NOTHING_SCORED = '필수 지표를 하나도 채점하지 못한 평가가 있어요.'
 # 역할이 쓰는 프롬프트(app/prompts.py SEEDS). 실행 때 production 버전을 실행 기록에 남긴다.
 ROLE_PROMPTS = {
     'guard': ('decision_guard.judge',), 'main': ('orchestration.main',), 'qa': ('story_context.answer',),
@@ -129,7 +130,9 @@ def _execute(client, run: dict) -> None:
         client.flush()  # 시작 직후 죽어도 '대기 중'으로 남지 않게 바로 보낸다
         results, scenarios, executions = runner.run(run)
         store.scores(client, results, datetime.fromisoformat(run['startedAt']))
-        store.finished(client, run['id'], 'completed', summary=summarize(results, scenarios, executions))
+        scored = every_mode_scored(results, run['modes'])   # 하나도 못 잰 종류가 있으면 점수·요약은 남기고 실패로 닫는다
+        store.finished(client, run['id'], 'completed' if scored else 'failed', summary=summarize(results, scenarios, executions),
+                       error=None if scored else NOTHING_SCORED)
     except Exception as error:  # 입력·응답 본문이 섞일 수 있어 메시지를 남기지 않는다
         logger.error('집필 평가 %s 실패: %s', run['id'], type(error).__name__)
         store.finished(client, run['id'], 'failed', error=RUN_FAILED)
