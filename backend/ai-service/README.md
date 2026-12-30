@@ -34,11 +34,11 @@ FastAPI 기반 내부 서비스입니다. Content·운영 서비스가 내부 �
 
 ```bash
 uv sync --locked --extra dev
-uv run --locked uvicorn app.main:create_app --factory --reload --port 8000
+uv run --locked --extra manuscript --extra eval uvicorn app.main:create_app --factory --reload --port 8000
 # 회차 원고 전처리 워커(큐 preprocessing)
 uv run --locked celery -A app.preprocessing.worker worker -Q preprocessing --concurrency=1 --loglevel=INFO
 # 회귀 평가·자동 개선·운영 정기 작업 워커(큐 jobs)
-uv run --locked celery -A app.jobs.worker worker -Q jobs --concurrency=4 --loglevel=INFO
+uv run --locked --extra manuscript --extra eval celery -A app.jobs.worker worker -Q jobs --concurrency=4 --loglevel=INFO
 ```
 
 - 직접 실행은 루트 `.env`를 자동으로 읽지 않습니다. 필요한 변수만 해당 터미널에 설정합니다.

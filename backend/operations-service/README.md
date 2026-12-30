@@ -403,6 +403,7 @@ sequenceDiagram
 | `leak_sample_check` | `LeakSampleCheckService.run(from, to)`: 아래 누설 검사. 직전 구간 기본 60분, `params.windowMinutes` 1~10080 |
 | `regression_eval` | `params`의 `dataset`·`prompt`·`version`(셋 다 필수, 없거나 형식이 틀리면 AI를 부르지 않고 실패)으로 AI에 평가 요청, Run 이름을 `targetId`에 남김. 성공은 AI가 받았다는 뜻 |
 | `alert_cleanup` | `AlertCleanupService.run()`: 90일 지난 해결 경고 삭제 |
+| `writing_eval` | 집필 AI 평가 요청. `params.role`은 선택이고 없으면 유료 전체 파이프라인 평가. `role`이 문자열이 아니거나 8역할 밖이거나 다른 키가 있으면 평가를 시작하지 않고 실패. 성공은 AI가 받았다는 뜻 |
 
 - 실행 기록의 `done`은 서비스가 알려 준 수(만든 경고·의심 판정 답변·지운 경고)입니다.
 - **누설 검사**: 끝난 요청이 있는 `metadata.fork=true` trace를 한 번씩 표본 비율로 뽑아 답변(루트 출력, 없으면 마지막 generation 출력)을 Content의 원작 비공개 카드·미발행 회차 제목과 글자 대조합니다. 걸린 것만 사용자 질문(루트 input의 `request`, 없으면 null)과 함께 AI 누설 판정에 넘기고, 걸린 게 없으면 AI를 부르지 않고 `suspected=false`입니다. 작품별 Content 호출은 실행당 한 번이고, 의심이면 `leak_suspected` 경고입니다.

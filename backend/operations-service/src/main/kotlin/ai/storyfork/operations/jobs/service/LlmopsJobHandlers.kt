@@ -72,11 +72,17 @@ class AlertCleanupJob(private val cleanup: AlertCleanupService) : ScheduledJobHa
 
 /**
  * Writing AI v3 evaluation on a schedule (#1029): `role` (optional) picks one role's G and S, no role is the whole pipeline (P).
+ * A role that is not text or any other key fails the run, so a typo never starts the paid whole pipeline (#92).
  * ponytail: like the regression evaluation the run record means "the AI service accepted it"; the result and its state are the Langfuse run its target names.
  */
 @Component
 class WritingEvalJob(private val evaluations: WritingEvaluationService) : ScheduledJobHandler {
     override val kind = "writing_eval"
 
-    override fun run(params: Map<String, Any?>) = JobOutcome(targetId = evaluations.startScheduled((params["role"] as? String)?.trim()?.takeIf { it.isNotEmpty() }))
+    override fun run(params: Map<String, Any?>): JobOutcome {
+        require(params.keys.all { it == "role" }) { "writing_eval takes only role" }
+        val role = params["role"]
+        require(role == null || role is String) { "role must be text" }
+        return JobOutcome(targetId = evaluations.startScheduled(role?.trim()?.takeIf { it.isNotEmpty() }))
+    }
 }

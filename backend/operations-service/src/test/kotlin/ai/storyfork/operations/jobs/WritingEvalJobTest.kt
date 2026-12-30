@@ -27,4 +27,19 @@ class WritingEvalJobTest {
 
         assertEquals(JobOutcome(targetId = "writing-rating-1"), job.run(mapOf("role" to "rating")))
     }
+
+    @Test
+    fun `a null role runs the whole pipeline`() {
+        `when`(evaluations.startScheduled(null)).thenReturn("writing-pipeline-1")
+
+        assertEquals(JobOutcome(targetId = "writing-pipeline-1"), job.run(mapOf("role" to null)))
+    }
+
+    @Test
+    fun `a role that is not text or an unknown key fails before the paid evaluation starts`() {
+        listOf(mapOf("role" to listOf("qa")), mapOf("role" to 123), mapOf("roles" to "qa"), mapOf("role" to "qa", "mode" to "G")).forEach {
+            assertThrows(IllegalArgumentException::class.java, { job.run(it) }, it.toString())
+        }
+        verifyNoInteractions(evaluations)
+    }
 }

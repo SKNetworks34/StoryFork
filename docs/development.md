@@ -121,7 +121,7 @@ docker compose down
 (cd backend/core-service && ./gradlew bootRun)
 (cd backend/content-service && ./gradlew bootRun)
 (cd backend/operations-service && ./gradlew bootRun)
-(cd backend/ai-service && uv run --locked --extra manuscript uvicorn app.main:create_app --factory --reload --port 8000)
+(cd backend/ai-service && uv run --locked --extra manuscript --extra eval uvicorn app.main:create_app --factory --reload --port 8000)
 ```
 
 **환경 변수 전달 규칙**
@@ -148,7 +148,7 @@ docker compose down
 
 **AI 임베딩 모델**: 원고 임베딩, 작가 설정·관계 검색, 인물 시뮬레이션의 인물 회상(DEC-64)은 E5 모델을 씁니다.
 
-- `MANUSCRIPT_EMBEDDING_MODEL_DIR`을 `model_qint8_avx512_vnni.onnx`, `tokenizer.json`이 있는 디렉터리로 지정하고 `uv run --locked --extra manuscript`로 실행합니다. Docker 이미지는 모델과 패키지를 포함합니다.
+- `MANUSCRIPT_EMBEDDING_MODEL_DIR`을 `model_qint8_avx512_vnni.onnx`, `tokenizer.json`이 있는 디렉터리로 지정하고 `uv run --locked --extra manuscript --extra eval`로 실행합니다. Docker 이미지는 모델과 패키지를 포함합니다.
 - 모델이 없거나 실행에 실패하면 해당 검색은 오류로 끝납니다.
 
 | 기능 | 모델 사용 시점 |

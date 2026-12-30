@@ -122,7 +122,7 @@ flowchart LR
 | `GET /jobs/schedules`, `POST /jobs/schedules`, `PUT /jobs/schedules/{id}`, `DELETE /jobs/schedules/{id}` | `jobs` | 정기 작업 일정 등록·조회·변경·취소(취소는 `enabled=false` 소프트). PUT은 `{kind,cron,enabled,params}` 전체 교체이며 종류 변경은 422 |
 
 실행 기록 모양(출처 독립): `{id, kind, source, status(queued|running|succeeded|failed|cancelled), trigger(schedule|manual|user), progress{done,total}, startedAt, finishedAt, error, targetId}`.
-정기 작업 kind는 `llm_alert_check`·`leak_sample_check`·`regression_eval`·`alert_cleanup`·`writing_eval`(집필 v3 평가, params `role` 선택, #1029)이다. `source`는 `operations-scheduler`·`content-preprocessing`·`ai-evaluation`이고 Airflow를 붙이면 `airflow`가 더해진다.
+정기 작업 kind는 `llm_alert_check`·`leak_sample_check`·`regression_eval`·`alert_cleanup`·`writing_eval`(집필 v3 평가, params `role` 선택, #1029. 잘못된 `role`이나 다른 키는 저장 때가 아니라 실행 때 실패하고 평가를 시작하지 않는다, #92)이다. `source`는 `operations-scheduler`·`content-preprocessing`·`ai-evaluation`이고 Airflow를 붙이면 `airflow`가 더해진다.
 회귀 평가 실행(Langfuse Run)은 `kind=evaluation`, `id`·`targetId`=Run 이름, `startedAt`=Run 생성 시각, `trigger=manual`(Run은 요청 주체를 모르고 일정으로 시작한 평가는 `regression_eval` 기록이 따로 있다), 끝난 시각·진행률은 없고,
 `status`는 평가의 `running|completed|failed`를 `running|succeeded|failed`로 옮기며(통과 여부와 무관, 실패는 고정 `error`: 시작 후 2시간이 지나도 결과 점수가 없는 Run) 최신 Run 50개까지다.
 
