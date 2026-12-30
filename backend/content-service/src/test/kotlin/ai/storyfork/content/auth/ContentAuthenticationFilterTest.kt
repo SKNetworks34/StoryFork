@@ -147,4 +147,26 @@ class ContentAuthenticationFilterTest {
             SecurityContextHolder.clearContext()
         }
     }
+
+    @Test fun `a required bearer that is missing is a 401 even when a service token already authenticated the call`() {
+        for (header in listOf(null, "Basic dXNlcjpwYXNz")) {
+            val request = mock(HttpServletRequest::class.java)
+            val response = mock(HttpServletResponse::class.java)
+            val chain = mock(FilterChain::class.java)
+            `when`(request.getHeader("Authorization")).thenReturn(header)
+            `when`(response.writer).thenReturn(PrintWriter(StringWriter()))
+            SecurityContextHolder.getContext().authentication =
+                org.springframework.security.authentication.TestingAuthenticationToken("ai_service", null, "AI_SERVICE")
+            try {
+                ContentAuthenticationFilter(CoreAuthVerificationService(mock(CoreAuthClient::class.java)), JsonMapper.builder().build(), required = true)
+                    .doFilter(request, response, chain)
+                verify(response).setStatus(401)
+                verify(response).setHeader("WWW-Authenticate", "Bearer")
+                verifyNoInteractions(chain)
+                assertNull(SecurityContextHolder.getContext().authentication)
+            } finally {
+                SecurityContextHolder.clearContext()
+            }
+        }
+    }
 }

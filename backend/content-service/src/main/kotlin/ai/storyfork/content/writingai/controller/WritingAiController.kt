@@ -6,12 +6,10 @@ import ai.storyfork.content.writingai.service.dto.ChatRename
 import ai.storyfork.content.writingai.service.dto.ChatSessionCreated
 import ai.storyfork.content.writingai.service.dto.WritingAiRequest
 import ai.storyfork.content.writingai.service.dto.WritingAiResponse
-import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import java.security.Principal
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.*
 import tools.jackson.databind.JsonNode
 
@@ -50,23 +48,14 @@ internal class WritingAiController(private val service: WritingAiService) {
     fun delete(@PathVariable id: String, @PathVariable threadId: String, principal: Principal) =
         service.delete(id, principal.name, threadId)
 
-    /** 새 턴 또는 resume을 AI 오케스트레이션 SSE(plan·started·answer·step·waiting·done·error)로 그대로 중계한다. */
-    @PostMapping("/api/v1/works/{id}/chat/sessions/{threadId}/messages")
-    fun send(@PathVariable id: String, @PathVariable threadId: String, principal: Principal,
-             @RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String, @Valid @RequestBody request: WritingAiRequest,
-             response: HttpServletResponse) =
-        service.limited(principal.name) {
-            stream(principal.name, service.message(id, principal.name, threadId, request), authorization, response)
-        }
-
-    /** index번 메시지를 고쳐 그 턴부터 다시 실행한다. 그 뒤 대화는 지워진다. */
-    @PutMapping("/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}")
-    fun edit(@PathVariable id: String, @PathVariable threadId: String, @PathVariable index: Int, principal: Principal,
-             @RequestHeader(HttpHeaders.AUTHORIZATION) authorization: String, @Valid @RequestBody request: WritingAiRequest,
-             response: HttpServletResponse) =
-        service.limited(principal.name) {
-            stream(principal.name, service.message(id, principal.name, threadId, request, index), authorization, response)
-        }
+    /**
+     * AI가 여는 집필 채팅 SSE(DEC-73)의 실행 본문. 권한·입력을 확인한 결과만 돌려주는 짧은 요청이고 답변은 AI가 화면으로 직접 보낸다.
+     * 서비스 토큰과 작가의 Bearer가 모두 있어야 한다. [fromTurn]이 있으면 그 메시지를 고쳐 그 턴부터 다시 실행하는 본문이다.
+     */
+    @PostMapping("/internal/v1/chat/works/{id}/sessions/{threadId}/messages")
+    fun turn(@PathVariable id: String, @PathVariable threadId: String, @RequestParam(required = false) fromTurn: Int?, principal: Principal,
+             @Valid @RequestBody request: WritingAiRequest): Map<String, Any?> =
+        service.turn(id, principal.name, threadId, request, fromTurn)
 
     /** index번 메시지와 그 뒤 대화를 지운다. */
     @DeleteMapping("/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}")
@@ -80,18 +69,4 @@ internal class WritingAiController(private val service: WritingAiService) {
     fun feedback(@PathVariable id: String, @PathVariable threadId: String, @PathVariable index: Int, principal: Principal,
                  @Valid @RequestBody body: ChatFeedback) =
         service.feedback(id, principal.name, threadId, index, body.feedback)
-
-    /**
-     * 요청 스레드에서 응답에 바로 써 흘린다. 비동기 응답(StreamingResponseBody)은 끝날 때 ASYNC dispatch가 Security에서
-     * 다시 거부돼 연결이 비정상 종료되므로 쓰지 않는다(Security 설정은 바꾸지 않는다). 검증 실패는 쓰기 전에 JSON 오류가 된다.
-     * shortcut: 대화 하나가 끝날 때까지(최대 3분) Tomcat 스레드 하나를 잡는다. send·edit는 회원별 동시 3건·분당 30건 상한([WritingAiService.limited])을
-     * 넘으면 응답을 쓰기 전에 429로 거절해 한 회원이 스레드를 독차지하지 못하게 한다(NV-08). 전체 동시 대화가 많아지면 비동기 응답과 ASYNC 허용을 함께 검토한다.
-     */
-    private fun stream(owner: String, body: Map<String, Any?>, authorization: String, response: HttpServletResponse) {
-        service.relay(owner, body, authorization, response.outputStream) {
-            response.contentType = MediaType.TEXT_EVENT_STREAM_VALUE
-            response.characterEncoding = "UTF-8"
-            response.setHeader("X-Accel-Buffering", "no") // nginx가 이벤트를 모아 보내지 않게 한다.
-        }
-    }
 }

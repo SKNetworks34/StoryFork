@@ -29,7 +29,7 @@ import org.mockito.Mockito.*
 import jakarta.servlet.http.Cookie
 import java.time.Instant
 
-@WebMvcTest(controllers=[WorkController::class,EpisodeController::class,EpisodeVersionController::class,PublicationController::class,ai.storyfork.content.context.controller.ContextController::class,ManuscriptQaController::class,ai.storyfork.content.plan.controller.StoryPlanController::class],properties=["app.cors.allowed-origin=http://localhost:5173","AUTH_JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="])
+@WebMvcTest(controllers=[WorkController::class,EpisodeController::class,EpisodeVersionController::class,PublicationController::class,ai.storyfork.content.context.controller.ContextController::class,ManuscriptQaController::class,ai.storyfork.content.plan.controller.StoryPlanController::class,ai.storyfork.content.writingai.controller.WritingAiController::class],properties=["INTERNAL_TOKEN=test-only-internal-token-32-characters","app.cors.allowed-origin=http://localhost:5173","AUTH_JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="])
 @Import(ContentSecurityConfig::class,WebCorsConfig::class,ai.storyfork.content._common.exception.ContentExceptionHandler::class,ContentAuthorizationTest.MvcSecurity::class)
 class ContentAuthorizationTest {
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
@@ -54,6 +54,7 @@ class ContentAuthorizationTest {
     @MockitoBean lateinit var publication: PublicationService
     @MockitoBean lateinit var context: ai.storyfork.content.context.service.ContextService
     @MockitoBean internal lateinit var manuscriptQa: ManuscriptQaService
+    @MockitoBean internal lateinit var writingAi: ai.storyfork.content.writingai.service.WritingAiService
     @MockitoBean lateinit var plans: ai.storyfork.content.plan.service.StoryPlanService
     private fun token(): String {
         `when`(verification.verify("Bearer opaque-user-token")).thenReturn(ai.storyfork.content.auth.client.VerifiedMemberResponse(verifiedUser))
@@ -72,6 +73,29 @@ class ContentAuthorizationTest {
         mvc.perform(mutation("/api/v1/works/work-id/context/qa").header("Authorization", "Bearer " + token()).content(body))
             .andExpect(status().isNotFound())
         verifyNoInteractions(manuscriptQa)
+    }
+
+    @Test fun `the AI chat turn needs both the service token and the author's session bearer`() {
+        val path = "/internal/v1/chat/works/work-id/sessions/t1/messages"
+        val service = "test-only-internal-token-32-characters"
+        val body = """{"request":"길드 규칙은?","episode":2}"""
+        fun call(token: String?, bearer: String?) = post(path).contentType("application/json").content(body).apply {
+            token?.let { header("X-Internal-Token", it) }
+            bearer?.let { header("Authorization", "Bearer $it") }
+        }
+        val user = token()
+        mvc.perform(call(null, user)).andExpect(status().isForbidden())
+        mvc.perform(call("x".repeat(32), user)).andExpect(status().isForbidden())
+        mvc.perform(call(service, null)).andExpect(status().isUnauthorized())
+        `when`(verification.verify("Bearer sfk_key")).thenReturn(ai.storyfork.content.auth.client.VerifiedMemberResponse(verifiedUser, false, "api-key"))
+        mvc.perform(call(service, "sfk_key")).andExpect(status().isUnauthorized())
+        verifyNoInteractions(writingAi)
+        val request = ai.storyfork.content.writingai.service.dto.WritingAiRequest(request = "길드 규칙은?", episode = 2)
+        `when`(writingAi.turn("work-id", verifiedUser.toString(), "t1", request, 3)).thenReturn(mapOf("creditLimit" to 50))
+        mvc.perform(call(service, user).param("fromTurn", "3")).andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.creditLimit").value(50))
+        // 옛 Content 중계 경로는 없어졌다.
+        mvc.perform(mutation("/api/v1/works/work-id/chat/sessions/t1/messages").header("Authorization", "Bearer $user").content(body)).andExpect(status().isNotFound())
     }
 
     @Test fun `browser demo identity and forged headers cannot authorize`() {

@@ -42,6 +42,21 @@ class ContentSecurityConfig {
         return http.build()
     }
 
+    // AI → Content 집필 채팅 실행 본문(DEC-73): INTERNAL_TOKEN과 사용자 Bearer를 모두 확인한다. 서비스 토큰을 먼저 보고(403), 그다음 Core가
+    // 확인한 회원만 Principal이 된다(401). 작품 권한은 그 회원으로 WritingAiService가 판단한다. 운영 체인보다 먼저 매칭한다.
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
+    fun chatInternalSecurityFilterChain(http: HttpSecurity, @Value("\${INTERNAL_TOKEN:}") token: String,
+                                        service: CoreAuthVerificationService, mapper: JsonMapper): SecurityFilterChain {
+        http.securityMatcher("/internal/v1/chat/**").csrf { it.disable() }.cors { it.disable() }
+            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .authorizeHttpRequests { it.anyRequest().authenticated() }
+            .addFilterBefore(OperationsServiceTokenFilter(token, "X-Internal-Token", "AI_SERVICE"), AnonymousAuthenticationFilter::class.java)
+            .addFilterAfter(ContentAuthenticationFilter(service, mapper, required = true), OperationsServiceTokenFilter::class.java)
+            .httpBasic { it.disable() }.formLogin { it.disable() }.logout { it.disable() }
+        return http.build()
+    }
+
     // World → Content 포트: WORLD_SERVICE_TOKEN만 확인한다. 운영 체인보다 먼저 매칭한다.
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 2)

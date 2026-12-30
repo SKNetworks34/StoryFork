@@ -30,32 +30,24 @@ fun operatorReading(): Boolean {
 /**
  * 사용자 ID 헤더/쿠키는 신뢰하지 않고 Core가 확인한 UUID만 Principal로 만든다.
  * [allowApiKey]가 false면(기본) `credential=api-key`는 경로와 상관없이 401이다. MCP 체인만 true로 둔다.
+ * [required]면 Bearer가 없는 요청도 401이다. 서비스 토큰이 이미 인증을 채운 내부 체인에서 사용자 확인을 빠뜨리지 않게 한다.
  */
 class ContentAuthenticationFilter(
     private val service: CoreAuthVerificationService,
     private val mapper: JsonMapper,
     private val allowApiKey: Boolean = false,
+    private val required: Boolean = false,
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val authorization = request.getHeader(HttpHeaders.AUTHORIZATION)
         if (authorization != null && authorization.startsWith("Bearer", ignoreCase = true)) {
             val member = try { service.verify(authorization) } catch (error: CoreAuthException) {
-                SecurityContextHolder.clearContext()
-                response.status = error.status
-                response.contentType = "application/json"
-                response.characterEncoding = "UTF-8"
-                if (error.status == 401) response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-                mapper.writeValue(response.writer, VerificationErrorResponse(error.message.orEmpty(), error.code))
+                deny(response, error.status, error.message.orEmpty(), error.code)
                 return
             }
             // 경로 문자열 검사 없음(인코딩 우회 방지). MCP 체인만 allowApiKey=true.
             if (member.credential == "api-key" && !allowApiKey) {
-                SecurityContextHolder.clearContext()
-                response.status = 401
-                response.contentType = "application/json"
-                response.characterEncoding = "UTF-8"
-                response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-                mapper.writeValue(response.writer, VerificationErrorResponse("API Key는 MCP 접속에만 쓸 수 있어요.", "API_KEY_NOT_ALLOWED"))
+                deny(response, 401, "API Key는 MCP 접속에만 쓸 수 있어요.", "API_KEY_NOT_ALLOWED")
                 return
             }
             val context = SecurityContextHolder.createEmptyContext()
@@ -64,8 +56,20 @@ class ContentAuthenticationFilter(
                 member.memberId.toString(), member.credential, authorities,
             )
             SecurityContextHolder.setContext(context)
+        } else if (required) {
+            deny(response, 401, "서버 인증이 필요합니다.", "UNAUTHORIZED")
+            return
         }
         chain.doFilter(request, response)
+    }
+
+    private fun deny(response: HttpServletResponse, status: Int, detail: String, code: String) {
+        SecurityContextHolder.clearContext()
+        response.status = status
+        response.contentType = "application/json"
+        response.characterEncoding = "UTF-8"
+        if (status == 401) response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+        mapper.writeValue(response.writer, VerificationErrorResponse(detail, code))
     }
 }
 
