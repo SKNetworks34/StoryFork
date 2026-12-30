@@ -821,7 +821,7 @@ PR #1123으로 OWASP Top 10:2025의 A10이 미적용에서 부분으로 바뀌�
 | SA-04 | 요청 하나의 디코딩 상한은 3,000번(장당 최대 1,600만 화소)이고 동시 요청 수 제한은 없다. 기존 회차에 EPUB를 가져올 때 이미지 DB 장애가 나면 그 회차 전체가 실패한다 |
 | SA-06 | 가입된 주소와 새 주소의 응답 시간 차이는 측정하지 않았다. 가입된 주소로 가입을 요청하면 그 주소로 안내 메일이 가고, 횟수는 요청 제한(NV-14)이 묶는다 |
 | NV-02 | 검사는 독자에게 안 보이는 카드 본문을 30자 이상 그대로 옮긴 경우만 잡고 바꿔 쓴 내용은 잡지 못한다. 반대로 AI가 비공개 카드 문장을 30자 이상 그대로 옮기면 정상 회차도 발행이 보류된다(오탐). 실행 중에 원작자가 숨긴 이어받는 원작 카드는 다시 판정하지 않는다(`[content]/serial/service/SerialRunner.kt:308-313`). 독자 제안 글과 비공개 설정을 한 요청에 넣고 소유자 확인 없이 발행하는 흐름은 그대로다. 홈랩 E2E로 재현하지 못해 단위·통합 테스트로만 확인했다 |
-| NV-03, NV-08 | 집필 AI와 AI 제안의 한도를 서비스별로 따로 세어 회원 한 명이 합쳐 동시 6건까지 부를 수 있다(`[content]/writingai/service/WritingAiService.kt:49`, `[content]/proposal/service/ProposalService.kt:44`). 카운터는 프로세스 메모리에 있어 Content 인스턴스가 여럿이면 한도가 인스턴스 수만큼 늘어난다(`[content]/_common/helper/MemberLimiter.kt:9-10`). 크레딧 예약은 연결하지 않았다 |
+| NV-03, NV-08 | 집필 AI와 AI 제안의 한도를 서비스별로 따로 세어 회원 한 명이 합쳐 동시 6건까지 부를 수 있다(DEC-73부터 집필 채팅은 AI 메모리에서 따로 세어 합쳐 9건, `[ai]/orchestration/chat.py`)(`[content]/writingai/service/WritingAiService.kt:49`, `[content]/proposal/service/ProposalService.kt:44`). 카운터는 프로세스 메모리에 있어 Content 인스턴스가 여럿이면 한도가 인스턴스 수만큼 늘어난다(`[content]/_common/helper/MemberLimiter.kt:9-10`). 크레딧 예약은 연결하지 않았다 |
 | NV-04, NV-12 | 한도 확인과 기록을 한 줄로 세우는 잠금이 프로세스 하나 안에서만 유효하다(`[content]/imagegeneration/service/ImageJobService.kt:35`, `[content]/world/service/WorldCardImageService.kt:35-36`). Content 인스턴스가 여럿이면 한도를 넘길 수 있다 |
 | NV-05 | 익명 경로(가입, 인증 메일 재발송, 비밀번호 찾기)만 옮겼다. 로그인한 회원의 이메일 변경 요청은 아직 회원 행을 잠근 트랜잭션 안에서 메일을 보낸다(`[core]/auth/service/ProfileService.kt:86-93`) |
 | NV-07 | 해제 합계 200 MiB 한도 안의 입력은 그대로 파싱한다. 그 비용은 JVM 힙에 달려 있다(12.1) |

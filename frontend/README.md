@@ -51,6 +51,7 @@ React·TypeScript·Vite·Tailwind CSS로 만든 STORYFORK 화면입니다.
 | `VITE_DEV_PROXY_TARGET` | Core 프록시 대상(기본 `http://localhost:8080`) |
 | `VITE_CONTENT_DEV_PROXY_TARGET` | Content 프록시 대상(기본 `http://localhost:8081`) |
 | `VITE_OPERATIONS_DEV_PROXY_TARGET` | Operations 프록시 대상(기본 `http://localhost:8082`) |
+| `VITE_AI_DEV_PROXY_TARGET` | 집필 채팅 SSE의 AI 프록시 대상(기본 `http://localhost:8000`) |
 | `VITE_CORE_API_BASE_URL` 등 | 직접 실행 시 필요한 공개 변수만 터미널에 설정 |
 
 - 루트 `.env`는 자동으로 읽지 않습니다. 루트 설정 자동 전달은 Compose가 하며 서비스별 `.env`는 만들지 않습니다.

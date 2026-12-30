@@ -50,6 +50,7 @@ uv run --locked --extra manuscript --extra eval celery -A app.jobs.worker worker
 |---|---|---|
 | `OPENAI_API_KEY`·`OPENAI_MODEL` | 모든 모델 호출(요청 시 AI 런타임에서만 읽음) | 공통/prod 모델 기본값은 비어 있음, dev는 `gpt-5.6-luna`. 키·모델은 AI에만 전달 |
 | `INTERNAL_TOKEN` | 들어오는 요청 검증, Content·운영 호출 | Core·Content·운영과 같은 값(Content는 32자 이상만 받음) |
+| `CORE_AUTH_BASE_URL`·`AI_SERVICE_TOKEN` | 집필 채팅의 Core verify·예약·정산·해제(`X-AI-Service-Token`) | Compose `http://core-service:8080`. 토큰은 Core와 같은 32자 이상 값. 없으면 채팅 503 |
 | `CONTENT_SERVICE_BASE_URL` | Retrieval·Content MCP·이미지 콜백·전처리 크레딧 progress(`ai-service`·`image-worker`·`ai-worker`) | Compose `http://content-service:8081` |
 | `WORLD_SERVICE_BASE_URL` | 세계관 MCP 도구(`world_studio_*`·`world_analysis_*`, DEC-72)와 전처리 manuscript-build 콜백(`ai-worker`). 비면 세계관 도구는 503이고 Content로 우회하지 않음 | Compose `http://world-service:8083` |
 | `OPERATIONS_SERVICE_BASE_URL` | jobs 워커가 운영 정기 작업 실행 요청 | Compose `http://operations-service:8082` |
@@ -103,7 +104,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 
 ## 내부 API
 
-모든 경로는 내부 토큰이 필요하고(오류 403), 선택 헤더 `X-User-Authorization`은 추적의 회원 식별 또는 Content·World MCP 작가 권한에만 씁니다.
+`/internal/v1/**`은 모두 내부 토큰이 필요하고(오류 403), 선택 헤더 `X-User-Authorization`은 추적의 회원 식별 또는 Content·World MCP 작가 권한에만 씁니다.
 
 | 메서드·경로 | 호출자 | 동작·응답 |
 |---|---|---|
@@ -111,7 +112,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 | `POST /internal/v1/proposals` | Content `ProposalService` | 이어쓰기 제안. 모델·응답 ID·사용량 포함, 미설정·제공사 실패 503 |
 | `POST /internal/v1/initial-world/extractions` | Content | #219 Input → 검증된 후보 Output만. 저장·승인 없음([계약](../../docs/design/initial-world-ai-extraction.md)) |
 | `POST /internal/v1/orchestrations` | Content | 집필 AI 한 턴 실행. 판정 실패 503 |
-| `POST /internal/v1/orchestrations/stream` | Content | 같은 실행을 SSE로. 저장한 턴은 실패 포함 `done`, 처리 못 한 요청은 `error` |
+| `POST /api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`, `PUT …/{index}` | 브라우저(공개, DEC-73) | 사용자 Bearer. 확인·제한·예약 실패는 HTTP 오류, 이후 같은 실행을 SSE로. 끊기면 멈추고 예약 해제. 저장한 턴은 실패 포함 `done`, 처리 못 한 요청은 `error` |
 | `GET /internal/v1/conversations` | Content | scope의 대화 목록(최근 순) |
 | `GET /internal/v1/conversations/{thread_id}` | Content | 제목과 턴별 요청·응답. 멈춘 턴은 마지막에 `waiting` |
 | `PATCH /internal/v1/conversations/{thread_id}` | Content | 제목 변경(204). 승인·입력 대기 중 409 |

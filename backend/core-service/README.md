@@ -66,6 +66,7 @@ JDK **21**에서 이 디렉터리를 기준으로 실행합니다.
 | `AI_SERVICE_CONNECT_TIMEOUT` / `AI_SERVICE_READ_TIMEOUT` | `1s` / `12s` (Health) |
 | `CONTENT_CORE_AUTH_TOKEN` | 빈 값. Content 인증 연결 시 32자 이상·개행 없는 별도 자격 |
 | `WORLD_SERVICE_TOKEN` | 빈 값. World → Core verify·닉네임(`X-World-Service-Token`) 32자 이상. 비면 World 자격은 항상 403 |
+| `AI_SERVICE_TOKEN` | 빈 값. 집필 채팅 AI → Core verify·크레딧 예약·정산·해제(`X-AI-Service-Token`) 32자 이상. 비면 AI 자격은 항상 403(DEC-73) |
 | `OPERATIONS_SERVICE_TOKEN` | 빈 값. 운영 서비스 연결 시 32자 이상. 비면 운영 자격은 항상 403 |
 | `CORE_RABBITMQ_HOST`·`_PORT`·`_USER`·`_PASSWORD` | `localhost`·`5672`·빈 값·빈 값. 알림 사건 소비·Outbox 발행 |
 | `PUSH_SNS_ENABLED` | `false`. `true`면 Android 푸시 발송 |
