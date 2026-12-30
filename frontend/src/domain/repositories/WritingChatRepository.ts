@@ -1,6 +1,6 @@
 import type { ChatEvent, ChatFeedback, ChatHistory, ChatMessageInput, ChatSession } from '../entities/writingChat'
 
-/** 집필 AI 채팅 세션 API(Content `/works/{id}/chat/sessions`). 저장은 AI 체크포인터가 하고 Content는 권한만 확인한다. */
+/** 집필 AI 채팅 세션 API(Content `/works/{id}/chat/sessions`). 저장은 AI 체크포인터가 하고 Content는 권한만 확인한다. 전송(`send`)만 AI `/ai/works/{id}/chat/sessions`로 직접 간다(DEC-73). */
 export interface WritingChatRepository {
   sessions(workId: string, signal?: AbortSignal): Promise<ChatSession[]>
   open(workId: string, signal?: AbortSignal): Promise<string>
