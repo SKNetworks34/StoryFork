@@ -3,34 +3,36 @@
 
     cd backend/ai-service
     uv run --locked --extra dev python eval/writing/v3_import.py <v3 폴더>            # 다시 집계하고 원본과 대조만 한다
-    uv run --locked --extra dev python eval/writing/v3_import.py <v3 폴더> --upload   # 같으면 Langfuse에 올린다(LANGFUSE_* 키 필요)
+    uv run --locked --extra dev python eval/writing/v3_import.py <v3 폴더> --upload   # 같으면 Langfuse에 올리고 저장됐는지 읽어 확인한다(LANGFUSE_* 키 필요)
 
 v3 폴더는 manifest.json·aggregate.json·frozen/·main/이 있는 폴더다. 옮기는 동결 자료(generation·pipeline)·metrics_v3.py가 manifest의 해시와 다르면 멈춘다.
 v3의 S(검색) 결과는 옮기지 않는다: 검색 평가는 NovelBrain 평가(N)로 바뀌었고 v3에는 N이 없다(docs/evaluation/writing-v3.md).
+--upload의 종료 코드 0은 점수·접수·종료 기록을 Langfuse에서 다시 읽어 확인했다는 뜻이다. 실패하면 같은 명령을 다시 실행한다.
 다시 올려도 결과 점수는 같은 id라 덮어쓰고, 접수·종료 관측은 하나씩 더 생긴다(읽는 쪽이 가장 늦은 것을 쓴다).
 """
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
 import sys
+import time
 from pathlib import Path
 
 from app import tracing
-from app.evaluation.writing import store
+from app.evaluation.writing import runs, store
+from app.evaluation.writing.generation import applicable_diagnostics
 from app.evaluation.writing.metrics import latest
 from app.evaluation.writing.pipeline import SCENARIOS
 from app.evaluation.writing.results import ROLES, frame, summarize
 
 REPS = 3
-DIAGNOSTICS = {'guard': ('correct',), 'qa': ('answer_correct',), 'review': ('consistency_detected',), 'world': ('world_conflict_detected',), 'rating': ('correct', 'bad_reason')}
-CAPS = ('caps_tp', 'caps_fp', 'caps_fn')
 TOOL_ROLES = {'story_context': 'qa', 'manuscript_review': 'review', 'world': 'world', 'writing_editing': 'editing', 'research': 'research', 'rating': 'rating'}
 PROMPT_DIRS = {'guard': ('intent',), 'main': ('orchestration',), 'qa': ('story_qa',), 'review': ('manuscript_review',), 'world': ('world_review',),
                'editing': ('writing',), 'research': ('research',), 'rating': ('rating',)}
 FROZEN = ('frozen/generation.json', 'frozen/pipeline.json', 'metrics_v3.py')
 TOLERANCE = 1e-9
+WAIT, POLL = 120, 5   # 올린 것이 읽힐 때까지 기다리는 시간과 다시 읽는 간격(초). Langfuse는 받은 뒤 비동기로 반영한다
 
 
 def rebuild(directory: Path):
@@ -61,12 +63,73 @@ def main(argv=None) -> int:
     counts, pipeline = summary['counts'], summary['pipeline']
     print(json.dumps({'run': run['id'], 'counts': counts, 'official': pipeline['official'], 'passed': pipeline['passed'], 'rows': len(results)}, ensure_ascii=False))
     if args.upload:
-        client = tracing.client()
-        store.accepted(client, run)
-        store.scores(client, results, datetime.fromisoformat(run['startedAt']))
-        store.finished(client, run['id'], 'completed', summary=summary)
-        client.flush()
+        problem = _upload(tracing.client(), results, summary, run)
+        if problem:
+            print(f'올리지 못했습니다: {problem}', file=sys.stderr)
+            return 1
     return 0
+
+
+def _upload(client, results, summary: dict, run: dict) -> str | None:
+    """올리고 다시 읽어 확인한다. 점수가 모두 확인된 뒤에만 접수와 완료를 남긴다(접수만 남으면 화면에 대기 중으로 보인다). 실패하면 그 이유(키·응답 본문 없이)를 돌려준다."""
+    try:
+        authorized = client.auth_check()
+    except Exception as error:  # 예외 메시지에 응답 본문이 섞일 수 있다
+        return f'Langfuse 키를 확인하지 못했습니다({type(error).__name__}).'
+    if not authorized:
+        return 'Langfuse 키를 확인하지 못했습니다.'
+    since = datetime.now(timezone.utc).replace(microsecond=0)   # 서버가 시각을 밀리초로 잘라도 이번 기록이 빠지지 않게 초로 내린다
+    at, trace = datetime.fromisoformat(run['startedAt']), store.trace_id(run['id'])
+    expected = {store.score_id(row): store.score_value(row) for row in results.to_dict('records')}
+
+    def missing_scores():
+        stored = _stored_scores(client, trace, at)
+        return sum(not _same_value(stored.get(id), value) for id, value in expected.items())
+
+    def missing_events():
+        return sum(all(o.trace_id != trace for o in runs._observations(client, name=name, from_start_time=since)) for name in (store.ACCEPTED, store.FINISHED))
+
+    store.scores(client, results, at)
+    client.flush()
+    problem = _wait('점수', len(expected), missing_scores)
+    if problem:
+        return problem
+    store.accepted(client, run)
+    store.finished(client, run['id'], 'completed', summary=summary)
+    client.flush()
+    return _wait('접수·종료 기록', 2, missing_events)
+
+
+def _wait(what: str, total: int, missing) -> str | None:
+    """missing()이 0이 될 때까지 WAIT 동안 다시 읽는다. 끝내 남으면 빠진 개수를 알린다."""
+    deadline = time.monotonic() + WAIT
+    while True:
+        try:
+            left = missing()
+            problem = f'{what} {total}개 중 {left}개가 저장되지 않았습니다.' if left else None
+        except Exception as error:  # 조회 실패도 제한 시간 안에서는 다시 읽는다
+            problem = f'{what} {total}개를 조회하지 못했습니다({type(error).__name__}).'
+        if problem is None or time.monotonic() >= deadline:
+            return problem
+        time.sleep(POLL)
+
+
+def _stored_scores(client, trace: str, at: datetime) -> dict:
+    """그 실행 trace에 저장된 점수 id → 값. Langfuse v4 서버에는 v3 점수 API만 있다."""
+    found, cursor = {}, None
+    while True:
+        page = client.api.scores_v3.get_many_v3(trace_id=trace, from_timestamp=at - timedelta(days=1), to_timestamp=at + timedelta(days=1), limit=100,
+                                                cursor=cursor, request_options={'timeout_in_seconds': 10})
+        found |= {score.id: score.value for score in page.data}
+        cursor = page.meta.cursor
+        if not cursor:
+            return found
+
+
+def _same_value(stored, value) -> bool:
+    if isinstance(stored, float) and isinstance(value, float):
+        return abs(stored - value) <= TOLERANCE
+    return stored == value
 
 
 def _rows(directory: Path, run: str):
@@ -85,7 +148,7 @@ def _rows(directory: Path, run: str):
     for path in sorted((main / 'results').glob('*.jsonl')):
         generated.update(latest(_jsonl(path), 'id'))
     for role, cases in _json(frozen / 'generation.json').items():
-        for case in cases:
+        for case, item in cases.items():
             result = generated.get((case,), {})
             metrics, failed = result.get('metrics', {}), bool(result.get('product_failure'))
             add('G', role, case, 'geval', metrics.get('geval'), outcome(metrics.get('geval'), failed))
@@ -95,9 +158,10 @@ def _rows(directory: Path, run: str):
                 add('G', role, case, 'faithfulness', None, 'not_applicable')
             if role == 'main':
                 add('G', role, case, 'trajectory', metrics.get('trajectory'), outcome(metrics.get('trajectory'), failed))
-            for name in DIAGNOSTICS.get(role, ()) + (CAPS if role == 'guard' and 'caps_tp' in metrics else ()):
-                if metrics.get(name) is not None:
-                    add('G', role, case, name, metrics[name], 'scored')
+            # 원자료에 답 원문이 없어, 정답 판정은 있는데 기능 선택 개수가 없으면 Guard가 거절한 답으로 본다
+            refused = metrics.get('correct') is not None and 'caps_tp' not in metrics
+            for name in applicable_diagnostics(role, item, refused):
+                add('G', role, case, name, metrics.get(name), outcome(metrics.get(name), False))
     plans = _json(frozen / 'pipeline.json')
     piped = latest(_jsonl(main / 'pipeline.jsonl'), 'id', 'rep')
     executions = []
