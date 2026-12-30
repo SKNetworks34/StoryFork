@@ -177,6 +177,7 @@ def test_a_failed_diagnosis_stays_in_the_plan_as_unscored(scored, monkeypatch):
     ('qa', {'answer': '답'}, False, ('answer_correct',)),
     ('qa', {'expected': {'answer': '답'}}, False, ('answer_correct',)),
     ('qa', {'family': 'none'}, False, ()),   # 정답 글이 없으면 대조할 것이 없다
+    ('qa', {'expected': '문장으로 적은 기대 결과'}, False, ()),
     ('review', {'role': 'review'}, False, ('consistency_detected',)),
     ('world', {'family': 'conflict'}, False, ('world_conflict_detected',)),
     ('world', {'family': 'enrich'}, False, ()),
@@ -191,3 +192,10 @@ def test_applicable_diagnostics_follow_the_case(role, case, refused, names):
 def test_a_case_without_a_diagnosis_gets_no_unscored_row(scored, monkeypatch):
     got = rows_of('world', {'id': 'w1', 'family': 'enrich'}, error=TimeoutError(), monkeypatch=monkeypatch)
     assert got == {('geval', 'unscored'): None, ('faithfulness', 'unscored'): None}
+
+
+@pytest.mark.parametrize('error', [None, TimeoutError()])
+def test_a_case_whose_diagnostics_cannot_be_decided_does_not_stop_the_run(scored, monkeypatch, error):
+    got = rows_of('guard', {'id': 'g1', 'request': '질문'}, {'reason': None, 'capabilities': []}, error, monkeypatch)   # expect가 없는 문항
+    assert got == {('faithfulness', 'not_applicable'): None, ('geval', 'unscored' if error else 'scored'): None if error else 0.75,
+                   **{(m, 'unscored'): None for m in generation.DIAGNOSTIC['guard']}}

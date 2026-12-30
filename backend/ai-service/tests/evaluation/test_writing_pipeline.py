@@ -177,3 +177,18 @@ def test_relation_review_evidence_uses_the_ids_of_that_repetition(graded):
     scored(case, reviewed('relation:' + content.uid('r1:pipeline-1')), fx=fx)
 
     assert graded == [(['색이 바뀌었다'], ['스승'])]
+
+
+def test_a_waiting_step_is_not_a_call_when_the_resumed_turn_failed_without_it(graded):
+    result = scored(WEB, ('waiting', [step('research', 'not_started', task='web')]), ('failed', []))
+
+    assert result['metrics']['main']['trajectory'] == 0
+
+
+def test_a_skipped_conditional_edit_is_not_a_call_in_either_check(graded):
+    steps = [step('manuscript_review', result={'findings': []}), step('writing_editing', 'skipped', task='patch')]
+    case = {**REVIEW, 'required': {'main': ['geval', 'trajectory']}}
+
+    result = scored(case, ('completed', steps))
+
+    assert result['contracts']['tools_ok'] == 1 and result['metrics']['main']['trajectory'] == 1

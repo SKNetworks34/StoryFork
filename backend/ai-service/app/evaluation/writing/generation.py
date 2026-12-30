@@ -73,6 +73,13 @@ def _case(run_id: str, role: str, case: dict, fx: Fixtures) -> list[dict]:
     def add(metric, value, status):
         rows.append({'run': run_id, 'mode': 'G', 'role': role, 'case': case['id'], 'rep': 0, 'metric': metric, 'value': value, 'status': status})
 
+    def diagnostics(refused=False):
+        try:
+            return applicable_diagnostics(role, case, refused)
+        except Exception as error:   # 자료가 잘못된 문항 하나가 유료 실행 전체를 버리지 않게 그 문항의 진단만 미채점으로 둔다
+            logger.info('G %s %s 진단 대상 판정 실패: %s', role, case['id'], type(error).__name__)
+            return DIAGNOSTIC.get(role, ())
+
     applies = _faith_applies(role, case)
     required = ['geval'] + (['faithfulness'] if applies else []) + (['trajectory'] if role == 'main' else [])
     if not applies:
@@ -84,7 +91,7 @@ def _case(run_id: str, role: str, case: dict, fx: Fixtures) -> list[dict]:
         logger.info('G %s %s 생성 실패: %s', role, case['id'], type(error).__name__)
         for metric in required:
             add(metric, 0.0 if product and metric != 'trajectory' else None, 'product_failure' if product and metric != 'trajectory' else 'unscored')
-        for metric in applicable_diagnostics(role, case):
+        for metric in diagnostics():
             add(metric, None, 'unscored')
         return rows
     tasks = {'geval': lambda: asyncio.run(judge.geval(role, _input_text(role, case, output), _gold(role, case), _for_judge(output)))}
@@ -105,7 +112,7 @@ def _case(run_id: str, role: str, case: dict, fx: Fixtures) -> list[dict]:
         logger.info('G %s %s 진단 실패: %s', role, case['id'], type(error).__name__)
         found = {}
     refused = role == 'guard' and bool(output['reason'])
-    for metric in ('trajectory',) if role == 'main' else applicable_diagnostics(role, case, refused):
+    for metric in ('trajectory',) if role == 'main' else diagnostics(refused):
         value = found.get(metric)
         add(metric, value, 'unscored' if value is None else 'scored')
     return rows
@@ -336,7 +343,8 @@ def _contexts_and_claims(role, case, out, fx) -> tuple[list[str], list[str]]:
 
 
 def _qa_answer(case) -> str | None:
-    return case.get('answer') or (case.get('expected') or {}).get('answer')
+    expected = case.get('expected')
+    return case.get('answer') or (expected.get('answer') if isinstance(expected, dict) else None)
 
 
 def _diagnose(role, case, out, fx) -> dict:

@@ -162,8 +162,10 @@ def _guard(thread: str) -> tuple[list[dict], str | None]:
 def score(case: dict, result: dict, fx: Fixtures) -> None:
     """역할별 필수 지표(metrics)와 통과(passed)를 결과에 채운다. 채점 장애는 그 지표를 비워 두고(미채점) 통과 판정을 하지 않는다."""
     out = result['output']
-    # 이어간 턴의 응답은 앞 단계를 다시 담고, 취소한 턴은 단계가 비어 있다: 단계가 가장 많은 턴(같으면 나중 턴) 하나만 본다
-    steps = max((turn.get('steps', []) for turn in reversed(out['turns'])), key=len)
+    # 이어간 턴의 응답은 앞 단계를 다시 담으므로 마지막 턴만 본다. 취소한 턴에는 취소한 단계가 없어 그 단계를 기다리던 턴을 본다
+    steps = out['turns'][-1].get('steps', [])
+    if out['turns'][-1]['status'] == 'cancelled':
+        steps = max((turn.get('steps', []) for turn in out['turns']), key=len)
     guard = result['evidence']
     metrics = result.setdefault('metrics', {})
     checks = _checks(case, out)
@@ -219,7 +221,7 @@ def trajectory(case: dict, steps: list[dict]) -> int:
     def message(label, turn=0, known=True):
         feature, _, task = label.partition(':')
         return {'name': TOOL_NAMES[feature], 'args': {'task': task} if task and known else {}, 'turn': turn}
-    known = [s for s in steps if s['feature'] in STAGES]
+    known = [s for s in steps if s['feature'] in STAGES and s.get('status') != 'skipped']   # 고칠 지적이 없어 건너뛴 조건부 수정은 _checks처럼 뺀다
     executed = [message(s['feature'] + (':' + s['task'] if s.get('task') else ''), i, i >= len(case['tools']) or ':' in case['tools'][i])
                 for i, s in enumerate(known)]
     return int(judge.matches(executed, [message(w) for w in case['tools']], True))
