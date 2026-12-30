@@ -53,7 +53,7 @@ uv run --locked celery -A app.jobs.worker worker -Q jobs --concurrency=4 --logle
 | `CONTENT_SERVICE_BASE_URL` | Retrieval·Content MCP·이미지 콜백·전처리 크레딧 progress(`ai-service`·`image-worker`·`ai-worker`) | Compose `http://content-service:8081` |
 | `WORLD_SERVICE_BASE_URL` | 세계관 MCP 도구(`world_studio_*`·`world_analysis_*`, DEC-72)와 전처리 manuscript-build 콜백(`ai-worker`). 비면 세계관 도구는 503이고 Content로 우회하지 않음 | Compose `http://world-service:8083` |
 | `OPERATIONS_SERVICE_BASE_URL` | jobs 워커가 운영 정기 작업 실행 요청 | Compose `http://operations-service:8082` |
-| `AI_CHECKPOINT_DATABASE_URL` | 집필 AI 대화·HITL 체크포인트(LangGraph AsyncPostgresSaver), 자동 개선 advisory lock | 비우면 대화 요청 503 |
+| `AI_CHECKPOINT_DATABASE_URL` | 집필 AI 대화·HITL 체크포인트(LangGraph AsyncPostgresSaver), 자동 개선·집필 평가 advisory lock | 비우면 대화 요청, 자동 개선·집필 평가 접수 503 |
 | `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY`·`LANGFUSE_BASE_URL` | 추적·프롬프트·평가 | 키가 없으면 추적 끔. Compose 주소는 `http://langfuse-web:3000` 고정 |
 | `AI_CELERY_BROKER_URL` | `preprocessing`·`jobs` 큐 | Core와 같은 RabbitMQ 자격(`CORE_RABBITMQ_*`) |
 | `CORE_RABBITMQ_HOST`·`_PORT`·`_USER`·`_PASSWORD` | 이미지 워커 브로커 | `rabbitmq`·`5672`·`storyfork` |
