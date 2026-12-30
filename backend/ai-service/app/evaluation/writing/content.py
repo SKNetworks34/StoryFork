@@ -58,10 +58,12 @@ class Session:
         headers = {'Accept': 'application/json'}
         if self.token:
             headers['Authorization'] = 'Bearer ' + self.token
-        if method != 'GET':
-            headers['X-CSRF-TOKEN'] = self.http.get('/api/v1/auth/csrf').raise_for_status().json()['csrfToken']
         try:
+            if method != 'GET':
+                headers['X-CSRF-TOKEN'] = self.http.get('/api/v1/auth/csrf').raise_for_status().json()['csrfToken']
             response = self.http.request(method, path, json=body, headers=headers)
+        except httpx.HTTPStatusError as error:
+            raise ContentCallFailed(method, path, error.response.status_code) from None
         except httpx.HTTPError:
             raise ContentCallFailed(method, path, None) from None
         try:

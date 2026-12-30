@@ -289,7 +289,7 @@ Auth(`storyfork_core`)·운영·AI·Langfuse DB는 이 이관만으로 재적재
 
 ### 네이티브 실행 설정
 
-네이티브는 각 서비스의 기본 명령(`pnpm dev`, `./gradlew bootRun`, `uv run --locked uvicorn app.main:create_app --factory --reload --port 8000`)을 사용합니다. 필요한 변수만 해당 터미널에 전달하며 루트 `.env` 전체를 source하지 않습니다.
+네이티브는 각 서비스의 기본 명령(`pnpm dev`, `./gradlew bootRun`, `uv run --locked --extra manuscript --extra eval uvicorn app.main:create_app --factory --reload --port 8000`)을 사용합니다. 필요한 변수만 해당 터미널에 전달하며 루트 `.env` 전체를 source하지 않습니다.
 
 | 대상 | 설정 |
 |---|---|
