@@ -36,6 +36,7 @@ env:
   CONTENT_CORE_AUTH_TOKEN: ci-content-core-auth-only-0123456789abcdef
   WORLD_SERVICE_TOKEN: ci-world-service-auth-only-0123456789abcdef
   CONTENT_WORLD_SERVICE_TOKEN: ci-content-world-auth-only-0123456789abcdef
+  AI_SERVICE_TOKEN: ci-ai-service-auth-only-0123456789abcdef
   NEO4J_PASSWORD: ci-test-only-graph
   CORE_RABBITMQ_PASSWORD: ci-test-only-broker
   OPERATIONS_SERVICE_TOKEN: ci-test-only-operations-token
@@ -202,6 +203,7 @@ jobs:
       OPERATIONS_SERVICE_TOKEN: synthetic-config-only
       WORLD_SERVICE_TOKEN: synthetic-config-only
       CONTENT_WORLD_SERVICE_TOKEN: synthetic-config-only
+      AI_SERVICE_TOKEN: synthetic-config-only
       NEO4J_URI: bolt://neo4j.invalid:7687
       OPENAI_API_KEY: synthetic-config-only
       # develop·production이 include하는 Langfuse의 필수 값. 보간만 확인하므로 형식은 보지 않는다.

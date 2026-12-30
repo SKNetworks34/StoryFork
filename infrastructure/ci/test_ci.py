@@ -651,7 +651,7 @@ class ComposeSplitTest(unittest.TestCase):
                          'DATABASE_USER', 'DATABASE_PASSWORD',
                          'CORE_SMTP_HOST', 'CORE_SMTP_PORT', 'AUTH_PUBLIC_ORIGIN', 'AUTH_MAIL_FROM',
                          'AUTH_JWT_SECRET', 'CONTENT_CORE_AUTH_TOKEN', 'INTERNAL_TOKEN', 'OPERATIONS_SERVICE_TOKEN',
-                         'WORLD_SERVICE_TOKEN', 'CONTENT_WORLD_SERVICE_TOKEN', 'WEB_PORT'):
+                         'WORLD_SERVICE_TOKEN', 'CONTENT_WORLD_SERVICE_TOKEN', 'AI_SERVICE_TOKEN', 'WEB_PORT'):
             self.assertIn('${' + variable + ':?', source)
         self.assertIn('AUTH_COOKIE_SECURE: "true"', source)
         self.assertIn('127.0.0.1:${WEB_PORT:?', source)
@@ -1011,6 +1011,57 @@ class ConfigurationTest(unittest.TestCase):
                 self.assertNotRegex(text, r'proxy_pass\s+http://(?:core|content|operations|world)-service:')
                 for route, expected in samples.items():
                     self.assertEqual(expected, nginx_upstream(text, route), route)
+
+    def test_only_the_writing_chat_stream_is_public_on_the_ai_service(self):
+        # DEC-73: 채팅 전송(새 메시지·수정)만 AI로 간다. 나머지 채팅 API는 Content, 그 밖의 /api는 Core에 남고 AI 내부 API는 어디로도 열지 않는다.
+        chat = '/api/v1/ai/works/w/chat/sessions/t/messages'
+        content = '/api/v1/works/w/chat/sessions/t'
+        others = ['/api/v1/ai', '/api/v1/ai/', '/api/v1/ai/works/w', chat + '/', chat + '/3/feedback', chat + '/abc', chat + '/3/',
+                  '/api/v1/ai/works/w/x/chat/sessions/t/messages', '/api/v1/ai/internal/v1/orchestrations', '/api/internal/v1/orchestrations']
+        for path in ['frontend/nginx.conf', 'infrastructure/nginx.dev.conf']:
+            text = read(path)
+            for route in (chat, chat + '/3'):
+                with self.subTest(proxy=path, route=route):
+                    self.assertEqual('http://ai-service:8000', nginx_upstream(text, route))
+            for route in (content, content + '/messages/3', content + '/messages/3/feedback'):
+                with self.subTest(proxy=path, route=route):
+                    self.assertEqual('http://content-service:8081', nginx_upstream(text, route))
+            for route in others:
+                with self.subTest(proxy=path, route=route):
+                    self.assertEqual('http://core-service:8080', nginx_upstream(text, route))
+            self.assertNotIn('internal/', re.sub(r'#.*', '', text))
+            [block] = re.findall(r'\{([^}]*proxy_pass \$upstream_ai;[^}]*)\}', text)
+            self.assertIn('proxy_buffering off;', block)
+            # 첨부 3개(Base64 6,990,508자씩)와 나머지 JSON이 들어가야 nginx가 먼저 413으로 끊지 않는다.
+            self.assertGreater(int(re.search(r'client_max_body_size (\d+)m;', block)[1]) * 1024 * 1024, 3 * 6_990_508 + 100_000)
+            # 화면의 스트림 한도(200초)보다 먼저 끊지 않는다.
+            self.assertGreater(int(re.search(r'proxy_read_timeout (\d+)s;', block)[1]), 200)
+        vite = read('frontend/vite.config.ts')
+        pattern = re.search(r"'(\^/api/v1/ai/[^']*)':\s*\{", vite)[1].replace('\\\\', '\\')
+        for route in (chat, chat + '/3', chat + '?x=1'):
+            self.assertRegex(route, pattern)
+        for route in others + [content + '/messages/3', '/internal/v1/orchestrations']:
+            self.assertNotRegex(route, pattern)
+        self.assertIn("VITE_AI_DEV_PROXY_TARGET || 'http://localhost:8000'", vite)
+
+    def test_ai_and_core_share_the_ai_service_credential_in_every_compose(self):
+        base = read('infrastructure/docker-compose.yaml')
+        for service in ('ai-service', 'core-service'):
+            self.assertIn('AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}', service_block(base, service), service)
+        self.assertIn('CORE_AUTH_BASE_URL: http://core-service:8080', service_block(base, 'ai-service'))
+        for path in ('local', 'dev', 'prod'):
+            text = read(f'infrastructure/docker-compose.{path}.yaml')
+            for service in ('ai-service', 'core-service'):
+                self.assertIn('AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN}', service_block(text, service), (path, service))
+        self.assertRegex(read('.env.example'), r'(?m)^AI_SERVICE_TOKEN=$')
+        self.assertEqual(2, len(re.findall(r'(?m)^ +AI_SERVICE_TOKEN: ', read('.github/workflows/ci.yml'))))
+
+    def test_ai_service_gets_time_to_release_open_chat_holds_when_stopped(self):
+        # uvicorn이 응답을 기다리는 시간 + 도는 노드를 기다리는 시간 + 해제 10초가 컨테이너 강제 종료보다 짧아야 예약이 남지 않는다.
+        grace = int(re.search(r'(?m)^    stop_grace_period: (\d+)s$', service_block(read('infrastructure/docker-compose.yaml'), 'ai-service'))[1])
+        served = int(re.search(r'"--timeout-graceful-shutdown", "(\d+)"', read('backend/ai-service/Dockerfile'))[1])
+        step = int(re.search(r'(?m)^SHUTDOWN_GRACE = (\d+)', read('backend/ai-service/app/orchestration/chat.py'))[1])
+        self.assertLess(served + step + 10, grace)
 
     def test_nginx_proxy_waits_beyond_the_75s_generation_deadline(self):
         # Content의 AI 생성 대기(75초)보다 길어야 nginx가 먼저 끊지 않는다. 첫 일치가 서버 수준 값이다.

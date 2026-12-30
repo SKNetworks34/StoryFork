@@ -6,7 +6,6 @@ import type { ChatEvent, ChatFeedback, ChatHistory, ChatMessageInput, ChatPlanRe
 import type { WritingChatRepository } from '../../domain/repositories/WritingChatRepository'
 import { SessionExpired } from '../../domain/repositories/ProfileRepository'
 import { authVersion, protectedRequest } from '../api/auth'
-import { csrf } from '../api/csrf'
 import { HttpEpisodeRepository } from './HttpEpisodeRepository'
 
 // 인물 시뮬레이션(#58) 단계 결과. 계약 'SSE·응답' JSON 그대로이고 열거값도 계약의 값만 받는다.
@@ -171,7 +170,7 @@ const events = {
   error: z.object({ message: z.string() }).transform((d) => ({ type: 'error' as const, ...d })),
 }
 const CUT = '응답이 중간에 끊겼어요. 대화를 다시 불러와 저장된 내용을 확인해 주세요.'
-// 오케스트레이션 상한(3분)보다 조금 길게 기다린다. 넘으면 끊고 저장 여부는 이력으로 확인한다.
+// 한 턴을 기다리는 상한. 서버에는 턴 전체 상한이 없고, 여기서 끊으면 AI가 도는 단계까지만 하고 멈춘다. 저장 여부는 이력으로 확인한다.
 const STREAM_TIMEOUT = 200_000
 
 const sessions = (workId: string) => `/works/${encodeURIComponent(workId)}/chat/sessions`
@@ -195,7 +194,7 @@ function parse(block: string): ChatEvent | null {
   return name === 'activity' ? null : { type: 'error', message: '서버 응답 형식을 확인할 수 없어요.' }
 }
 
-/** 집필 AI 채팅 세션 API. 일반 요청은 HttpEpisodeRepository.request(Bearer·CSRF·오류 문구)를, 전송은 fetch 스트림을 쓴다. */
+/** 집필 AI 채팅 세션 API. 일반 요청은 HttpEpisodeRepository.request(Bearer·CSRF·오류 문구)로 Content를, 전송은 fetch 스트림으로 AI를 부른다. */
 export class HttpWritingChatRepository implements WritingChatRepository {
   private readonly api: HttpEpisodeRepository
   private readonly fetcher?: typeof fetch
@@ -219,12 +218,13 @@ export class HttpWritingChatRepository implements WritingChatRepository {
     const version = authVersion()
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(STREAM_TIMEOUT)]) : AbortSignal.timeout(STREAM_TIMEOUT)
     const method = editIndex === undefined ? 'POST' : 'PUT'
-    const path = `/api/v1${one(workId, threadId)}/messages${editIndex === undefined ? '' : `/${editIndex}`}`
+    // 전송만 AI로 직접 간다(DEC-73). 쿠키가 아닌 Bearer로만 인증하므로 CSRF 토큰은 보내지 않는다.
+    const path = `/api/v1/ai${one(workId, threadId)}/messages${editIndex === undefined ? '' : `/${editIndex}`}`
     let response: Response
     try {
       response = await protectedRequest(path, {
         method, signal: requestSignal, body: JSON.stringify(input),
-        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-CSRF-TOKEN': await csrf(requestSignal) },
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       }, version, false, { fetcher: this.fetcher, allowHttpError: true })
     } catch (error) {
       if (error instanceof SessionExpired) throw new SessionExpired('서버 인증이 필요합니다. 로그인한 뒤 다시 시도해 주세요.')

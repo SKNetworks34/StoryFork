@@ -82,8 +82,11 @@ flowchart LR
   W -->|"/api/v1/works·public/works<br/>public/genres·image-generations<br/>public/cover-references·me/storage-usage"| C["Content:8081"]
   W -->|"world-studios·public/world-studios<br/>public/card-categories<br/>(attachments만 Content)"| WD["World:8083"]
   W -->|"/api/v1/operations/{운영 경로}"| O["Operations:8082"]
+  W -->|"집필 채팅 SSE만"| A["AI:8000"]
+  A -->|"채팅 인증 확인·크레딧"| K
+  A -->|"채팅 권한·실행 본문"| C
   W -->|"나머지 /api<br/>me/notifications/stream SSE 포함"| K["Core:8080"]
-  C --> A["AI:8000"]
+  C --> A
   C -->|"내부 인증 확인"| K
   O -->|"내부 API"| K
   O -->|"내부 API"| C
@@ -95,6 +98,7 @@ flowchart LR
 운영 경로(정확 경로와 하위 경로): `reports`, `members`, `admins`, `support`, `works`, `comments`, `genres`, `credits`, `world-studios`, `card-categories`, `feedback-reports`, `admin/notices`, `public/notices`, `admin/events`, `public/events`, `admin/activities`, `dashboard`, `llmops`, `alerts`, `jobs`. Vite 개발 프록시도 같은 목록을 씁니다.
 
 - 공개 URL·JSON·쿠키·Bearer·CSRF 계약을 유지합니다.
+- AI로는 `/api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`와 그 `/{index}`만 보냅니다(DEC-73, `proxy_buffering off`·읽기 300초·본문 22m). 배포 서버 앞에 저장소 밖 프록시가 있으면 그 프록시도 버퍼링·읽기 시간·본문 크기를 맞춰야 합니다.
 - 내부 `/internal/v1/auth/verify`는 공개 proxy에 등록하지 않으며, Core는 콘텐츠 중계 프록시가 아닙니다.
 - API 404는 SPA HTML로 바꾸지 않고 UI deep link만 SPA로 연결합니다.
 - local은 loopback 개발용이며 배포 서버의 web도 loopback에만 노출합니다. prod 설정만으로 **인터넷 운영용 TLS·ingress 준비 완료가 아닙니다**.
@@ -254,7 +258,7 @@ Auth(`storyfork_core`)·운영·AI·Langfuse DB는 이 이관만으로 재적재
 | `AI_SERVICE_READ_TIMEOUT` | `12s` | Core → AI Health |
 | `AI_GENERATION_READ_TIMEOUT` | `75s` | Content → AI 생성 |
 | `SERIAL_SIMULATION_CREDIT_LIMIT` / `SERIAL_CHOICE_CREDIT_LIMIT` / `SERIAL_SUMMARY_CREDIT_LIMIT` / `SERIAL_EPISODE_CREDIT_LIMIT` | `5` / `5` / `5` / `1000` | Content만, AI 자율 연재의 크레딧 예약 상한 |
-| `CORE_AUTH_BASE_URL` | native `http://127.0.0.1:8080`, Compose 내부 DNS | Content → Core 인증 확인 |
+| `CORE_AUTH_BASE_URL` | native `http://127.0.0.1:8080`, Compose 내부 DNS | Content·AI(집필 채팅) → Core 인증 확인 |
 | `CORE_AUTH_CONNECT_TIMEOUT` / `CORE_AUTH_READ_TIMEOUT` | `1s` / `3s` | Content 인증 확인 |
 | `CONTENT_CORE_AUTH_TOKEN` | 빈 값 | Core/Content만, 활성화 시 필수 |
 | `DATABASE_USER` / `DATABASE_PASSWORD` / `DATABASE_URL` | 빈 계정, native Core는 `storyfork_core` | local/dev 공통 계정. 네이티브 실행 시 프로세스마다 `DATABASE_URL`을 해당 DB로 지정 |
@@ -262,6 +266,7 @@ Auth(`storyfork_core`)·운영·AI·Langfuse DB는 이 이관만으로 재적재
 | `CORE_DATABASE_USER/PASSWORD` / `CONTENT_DATABASE_USER/PASSWORD` / `OPERATIONS_DATABASE_USER/PASSWORD` | 빈 값 | prod 서비스별 선택 자격; 비우면 공통 `DATABASE_USER/PASSWORD` 사용 |
 | `INTERNAL_TOKEN` | 빈 값 | Content·Operations·AI (Content/AI 생성, Operations → AI 작업 접수, AI 작업 워커 → Operations 정기 작업 실행) |
 | `AI_CELERY_BROKER_URL` | Compose는 `CORE_RABBITMQ_*`로 `amqp://<user>:***@rabbitmq:5672//`를 조립(비밀번호가 URL에 들어가 영문·숫자 권장), 네이티브는 빈 값 | AI(ai-service·ai-worker)만, 전처리 Celery 큐 |
+| `AI_SERVICE_TOKEN` | 빈 값 | AI·Core (집필 채팅의 인증 확인·크레딧 예약·정산·해제, DEC-73) |
 | `OPERATIONS_SERVICE_TOKEN` | 빈 값(운영 호출 거절) | Operations·Core·Content |
 | `WORLD_SERVICE_TOKEN` | 빈 값 | World·Core·Content (World → Core·Content 내부) |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | 빈 값(네이티브는 추적 끔, Compose는 필수) | AI·Operations, Langfuse 서버의 초기 프로젝트 키(세 곳이 같은 값) |
@@ -294,7 +299,7 @@ Auth(`storyfork_core`)·운영·AI·Langfuse DB는 이 이관만으로 재적재
 | 대상 | 설정 |
 |---|---|
 | Core / Content | 기본 포트 8080 / 8081 |
-| Vite 프록시 | `VITE_DEV_PROXY_TARGET`(Core)·`VITE_CONTENT_DEV_PROXY_TARGET`(Content)·`VITE_OPERATIONS_DEV_PROXY_TARGET`(Operations, 기본 8082) |
+| Vite 프록시 | `VITE_DEV_PROXY_TARGET`(Core)·`VITE_CONTENT_DEV_PROXY_TARGET`(Content)·`VITE_OPERATIONS_DEV_PROXY_TARGET`(Operations, 기본 8082)·`VITE_AI_DEV_PROXY_TARGET`(AI 집필 채팅, 기본 8000) |
 | Operations | `OPERATIONS_LANGFUSE_BASE_URL`(`http://127.0.0.1:3000`)·`OPERATIONS_AI_BASE_URL`(`http://127.0.0.1:8000`)·`OPERATIONS_RABBITMQ_*`, Langfuse 키·`INTERNAL_TOKEN`. Compose는 내부 주소와 Core 값을 씀 |
 | web origin | 기본 `http://localhost:5173`, CORS도 실제 origin과 맞춤 |
 
@@ -318,6 +323,7 @@ prod는 **`:main` runtime 이미지와 서비스별 외부 PostgreSQL·외부 SM
 | `CONTENT_CORE_AUTH_TOKEN` / `INTERNAL_TOKEN` | 각각 Core↔Content / Content↔AI의 별도 무작위 서비스 자격 |
 | `OPERATIONS_SERVICE_TOKEN` | Operations → Core/Content 내부 호출용 별도 무작위 서비스 자격(32자 이상), 세 서비스에 같은 값 전달 |
 | `WORLD_SERVICE_TOKEN` | World → Core·Content 내부용 별도 무작위 서비스 자격(32자 이상), World·Core·Content에 같은 값 전달 |
+| `AI_SERVICE_TOKEN` | 집필 채팅 AI → Core 전용 별도 무작위 서비스 자격(32자 이상), AI·Core에 같은 값 전달 |
 | `WEB_PORT` | 담당자가 준비한 비충돌 loopback 포트, TLS ingress는 별도 |
 | `MANUSCRIPT_INDEX_URL` | 외부 Elasticsearch 주소. 비우면 `config` 실패 |
 | `LANGFUSE_*` | [Langfuse 절](#집필-ai-추적용-langfuse-302)의 값(Langfuse 서버 비밀값·프로젝트 키·초기 관리자). 비어 있으면 `config`가 실패 |

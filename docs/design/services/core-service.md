@@ -15,7 +15,7 @@ Core는 회원·인증·세션·크레딧·회원 알림의 정본을 가진 Kot
 | 회원 탈퇴 요청·조회·취소 | 구현 | 30일 유예, refresh 세션·Android 기기 등록 폐기 |
 | 탈퇴 최종 처리(익명화) | 구현, 기본 꺼짐 | `app.withdrawal.completion.enabled=false`. Content 연동 전에는 켜지 않음 |
 | 크레딧 잔액·내역 | 구현 | 가입 체험 지급은 `CREDIT_SIGNUP_TRIAL_AMOUNT`(기본 0, 지급 안 함) |
-| 크레딧 예약·정산·해제 | 구현 | 호출자는 Content의 AI 자율 연재 |
+| 크레딧 예약·정산·해제 | 구현 | 호출자는 Content·World와 집필 채팅의 AI |
 | 크레딧 소멸·소멸 예정 알림 | 구현 | 매일 00:00 KST 소멸, 00:10 KST 알림(3일 전) |
 | 오래된 예약 정리 | 구현, 기본 꺼짐 | `app.credit.reservation-cleanup.enabled=false` |
 | 운영자 크레딧 조회·지급·회수 | 구현 | 운영 서비스 경유(DEC-57) |

@@ -14,6 +14,8 @@ configs:
 services:
   ai-service:
     init: true
+    # 열린 채팅 턴을 멈추고 크레딧 예약을 풀 시간(uvicorn 10초 + 도는 노드 20초 + 해제 10초). 기본 10초면 강제 종료돼 예약이 남는다.
+    stop_grace_period: 60s
     environment: &ai-environment
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
@@ -34,6 +36,9 @@ services:
       WRITING_EVAL_EMAIL: ${WRITING_EVAL_EMAIL:-writer@example.test}
       WRITING_EVAL_PASSWORD: ${WRITING_EVAL_PASSWORD:-}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
+      # 집필 채팅 SSE(DEC-73)의 회원 확인·크레딧 예약·정산·해제. 비어 있으면 채팅 전송은 503이다.
+      CORE_AUTH_BASE_URL: http://core-service:8080
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
       # 집필 AI Retrieval 도구가 부르는 Content 내부 검색 API. Content는 32자 이상 INTERNAL_TOKEN만 받는다.
       CONTENT_SERVICE_BASE_URL: http://content-service:8081
       # 세계관 MCP 도구(DEC-72)와 전처리 워커(ai-worker)의 manuscript-build 콜백이 부르는 World.
@@ -114,6 +119,8 @@ services:
       OPERATIONS_SERVICE_TOKEN: ${OPERATIONS_SERVICE_TOKEN:-}
       # World → Core verify·닉네임. 비어 있으면 World 호출을 거절한다.
       WORLD_SERVICE_TOKEN: ${WORLD_SERVICE_TOKEN:-}
+      # AI → Core verify·크레딧 예약·정산·해제(집필 채팅 SSE). 비어 있으면 AI 호출을 거절한다.
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
       AI_SERVICE_BASE_URL: http://ai-service:8000
       AI_SERVICE_CONNECT_TIMEOUT: ${AI_SERVICE_CONNECT_TIMEOUT:-1s}
       AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-12s}

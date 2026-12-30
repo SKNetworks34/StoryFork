@@ -36,7 +36,7 @@ STORYFORK는 다중 AI 에이전트 기반 독자 참여형 스토리 창작·�
 
 ## 아키텍처
 
-- **Frontend**: TypeScript, Clean Architecture·MVVM. 단일 공개 진입점의 `/api`로 백엔드 공개 API만 호출한다(AI·DB 직접 호출 금지).
+- **Frontend**: TypeScript, Clean Architecture·MVVM. 단일 공개 진입점의 `/api`로 백엔드 공개 API만 호출한다(AI·DB 직접 호출 금지. 집필 채팅 SSE만 예외, [DEC-73](docs/design/decisions.md)).
 - **Core**(`core-service`): 회원·인증·세션·크레딧·정산·회원 알림의 정본.
 - **Content**(`content-service`): 작품·세계관·회차·원고·버전·Fork·발행·독서·검색·피드백·첨부와 콘텐츠 인가.
 - **운영**(`operations-service`): 고객지원·공지·신고·감사. 회원·콘텐츠 실제 조치는 소유 서비스에 요청한다. 현재 골격만 있다.

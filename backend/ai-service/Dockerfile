@@ -53,4 +53,5 @@ USER storyfork:storyfork
 
 EXPOSE 8000
 
-CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+# 종료할 때 열린 채팅 스트림을 10초까지만 기다리고 취소한 뒤 예약을 푼다(chat.shutdown). Compose stop_grace_period가 이보다 길어야 한다.
+CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "10"]

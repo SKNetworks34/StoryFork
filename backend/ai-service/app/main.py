@@ -16,7 +16,7 @@ from app.initial_world.router import router as initial_world_router
 from app.jobs.router import router as jobs_router
 from app.optimization.router import router as optimization_router
 from app.story_qa.router import router as story_qa_router
-from app.orchestration import service as orchestration
+from app.orchestration import chat, service as orchestration
 from app.orchestration.router import router as orchestration_router
 from app.preprocessing.router import router as preprocessing_router
 from app.prompt_models.router import router as prompt_models_router
@@ -42,7 +42,10 @@ async def lifespan(application: FastAPI):
         threading.Thread(target=prompts.register_all, name='prompt-register', daemon=True).start()
     try:
         async with orchestration.lifespan(application):
-            yield
+            try:
+                yield
+            finally:
+                await chat.shutdown()
     finally:
         tracing.client().flush()
 
@@ -55,6 +58,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+    application.add_exception_handler(chat.ChatRejected, chat.rejected)
     application.include_router(feedback_router)
     application.include_router(health_router)
     application.include_router(images_router)

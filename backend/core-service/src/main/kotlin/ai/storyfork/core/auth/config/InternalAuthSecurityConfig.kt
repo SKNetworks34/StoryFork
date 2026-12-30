@@ -25,15 +25,19 @@ private val CREDIT_PATHS = arrayOf(*RESERVATION_PATHS, "/internal/v1/ai-rate-lim
 private val CONTENT_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", SCHEDULED_VERIFICATION, *CREDIT_PATHS)
 // World는 verify·닉네임과 설정집 AI의 크레딧 예약·정산·해제만. 속도 제한·운영 경로는 받지 않는다.
 private val WORLD_SERVICE_PATHS = setOf("/internal/v1/auth/verify", "/internal/v1/members/nicknames", *RESERVATION_PATHS)
+// AI는 집필 채팅 SSE(DEC-73)의 회원 확인과 크레딧 예약·정산·해제만.
+private val AI_SERVICE_PATHS = setOf("/internal/v1/auth/verify", *RESERVATION_PATHS)
 
 internal fun isTrustedInternalCaller(
     uri: String,
     content: String?,
     operations: String?,
     world: String?,
+    ai: String?,
     service: AuthVerificationService,
 ): Boolean {
     if (uri in WORLD_SERVICE_PATHS && service.isWorld(world)) return true
+    if (uri in AI_SERVICE_PATHS && service.isAi(ai)) return true
     return if (uri in CONTENT_SERVICE_PATHS) service.isTrusted(content, operations) else service.isOperations(operations)
 }
 
@@ -44,13 +48,14 @@ class InternalAuthSecurityConfig {
     fun internalAuthSecurityFilterChain(http: HttpSecurity, service: AuthVerificationService): SecurityFilterChain {
         val serviceCredential = object : OncePerRequestFilter() {
             override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
-                // 운영 전용 회원 API는 운영 서비스 토큰만, 인증·닉네임은 Content·운영·(해당 경로만) World 토큰을 받는다.
-                // 정확한 내부 경로만 Content/World 토큰을 허용하고, 인코딩 변형을 포함한 나머지는 운영 토큰만 받는다.
+                // 운영 전용 회원 API는 운영 서비스 토큰만, 인증·닉네임은 Content·운영·(해당 경로만) World·AI 토큰을 받는다.
+                // 정확한 내부 경로만 Content/World/AI 토큰을 허용하고, 인코딩 변형을 포함한 나머지는 운영 토큰만 받는다.
                 val trusted = isTrustedInternalCaller(
                     request.requestURI,
                     request.getHeader("X-Content-Service-Token"),
                     request.getHeader("X-Operations-Service-Token"),
                     request.getHeader("X-World-Service-Token"),
+                    request.getHeader("X-AI-Service-Token"),
                     service,
                 )
                 if (!trusted) {

@@ -5,9 +5,6 @@ import ai.storyfork.content._common.exception.checkContent
 import ai.storyfork.content._common.helper.MemberLimiter
 import ai.storyfork.content.auth.service.CoreCreditService
 import ai.storyfork.content.auth.service.charge
-import ai.storyfork.content.auth.service.releaseQuietly
-import ai.storyfork.content.auth.service.reserveCredit
-import ai.storyfork.content.auth.service.settleQuietly
 import ai.storyfork.content.context.service.QaScopeGrant
 import ai.storyfork.content.context.service.QaScopeGrants
 import ai.storyfork.content.context.service.QaScopeService
@@ -25,7 +22,6 @@ import ai.storyfork.content.writingai.service.dto.WritingAiRequest
 import ai.storyfork.content.writingai.service.dto.WritingAiResponse
 import ai.storyfork.content.writingai.service.dto.WritingAiScene
 import ai.storyfork.content.writingai.service.dto.WritingAiSimulation
-import java.io.OutputStream
 import java.math.BigDecimal
 import java.util.UUID
 import tools.jackson.databind.JsonNode
@@ -39,7 +35,7 @@ import tools.jackson.databind.node.ObjectNode
  * 새 턴은 Writing 반영 대상(작품·회차)을, 모든 요청은 작가의 Bearer를 함께 보낸다. Writing 결과를 작가가 resume으로
  * 승인하면 AI가 그 Bearer로 Content MCP `episode_update_draft`를 호출하고, 인가·revision 확인은 기존 Service가 한다.
  *
- * 대화 세션(#331)은 AI의 LangGraph 체크포인터에만 저장한다. Content는 작품 권한을 확인하고 scope를 붙여 중계할 뿐
+ * 대화 세션(#331)은 AI의 LangGraph 체크포인터에만 저장한다. Content는 작품 권한을 확인하고 scope를 붙여 전달할 뿐
  * 대화 테이블을 두지 않는다. 다른 작가·작품의 대화는 AI가 scope 불일치로 404를 준다.
  */
 internal class WritingAiService(
@@ -55,10 +51,8 @@ internal class WritingAiService(
 ) {
     private val limiter = MemberLimiter()
 
-    /** 회원별 동시 3건·분당 30건 AI 호출 상한 안에서 [action]을 실행한다. 넘으면 [action]을 시작하기 전에 429다(NV-03·NV-08). */
-    fun <T> limited(owner: String, action: () -> T): T = limiter.run(owner, action)
-
-    fun run(workId: String, owner: String, authorization: String, request: WritingAiRequest): WritingAiResponse = limited(owner) {
+    /** 회원별 동시 3건·분당 30건 AI 호출 상한 안에서 동기 턴을 실행한다. 넘으면 429다(NV-03·NV-08). 채팅 SSE는 AI가 따로 센다(DEC-73). */
+    fun run(workId: String, owner: String, authorization: String, request: WritingAiRequest): WritingAiResponse = limiter.run(owner) {
         checkContent(request.resume == null || request.threadId != null, message="이어갈 대화를 지정해 주세요.")
         val threadId = request.threadId ?: UUID.randomUUID().toString()
         val body = message(workId, owner, threadId, request)  // 검증·권한은 예약 전에 끝낸다
@@ -71,26 +65,11 @@ internal class WritingAiService(
     }
 
     /**
-     * 상한을 예약한 뒤 [ready]로 SSE 헤더를 쓰게 하고 AI를 중계한다. done의 credits로 정산하고, 실패·error·끊김이면 해제한다(#9).
-     * 잔액 부족은 [ready] 전에 409로 올린다. SSE는 스트림 결과로 정산·해제를 갈라 [charge] 대신 [reserveCredit]만 공유한다.
+     * AI가 여는 채팅 SSE의 실행 본문(DEC-73). 권한·입력은 여기서 끝내고 크레딧 상한을 함께 준다. 예약·정산·해제와 채팅의 호출 제한은
+     * 답변이 끝나는 때를 아는 AI가 맡는다.
      */
-    fun relay(owner: String, body: Map<String, Any?>, authorization: String, out: OutputStream, ready: () -> Unit) {
-        val key = "writing-chat:${UUID.randomUUID()}"
-        var held = false
-        try {
-            val reservation = reserveCredit(credits, owner, key, WRITING_CHAT_CREDIT_LIMIT)
-            held = true
-            ready()
-            val paid = body + mapOf("creditLimit" to WRITING_CHAT_CREDIT_LIMIT, "creditReservationId" to reservation)
-            val outcome = client.stream(paid, authorization, out)
-            held = false
-            if (outcome.failed || outcome.credits == null) releaseQuietly(credits, owner, key)
-            else settleQuietly(credits, owner, key, outcome.credits.min(WRITING_CHAT_CREDIT_LIMIT))
-        } catch (error: Exception) {
-            if (held) releaseQuietly(credits, owner, key)
-            throw error
-        }
-    }
+    fun turn(workId: String, owner: String, threadId: String, request: WritingAiRequest, fromTurn: Int?): Map<String, Any?> =
+        message(workId, owner, threadId, request, fromTurn) + ("creditLimit" to WRITING_CHAT_CREDIT_LIMIT)
 
     companion object {
         // ponytail: 집필 AI 한 턴 실측 전 상한. 실측 뒤 WRITING_CHAT_CREDIT_LIMIT을 맞춘다.
@@ -248,7 +227,7 @@ internal class WritingAiService(
         put("characterIds", form.characterIds)
     }
 
-    /** AI 요청 본문. 검증·권한 실패는 SSE 응답 헤더를 보내기 전에 여기서 HTTP 오류가 된다. fromTurn은 메시지 수정이다. */
+    /** AI 요청 본문. 검증·권한 실패는 예약·모델 호출 전에 여기서 HTTP 오류가 된다. fromTurn은 메시지 수정이다. */
     fun message(workId: String, owner: String, threadId: String, request: WritingAiRequest, fromTurn: Int? = null): Map<String, Any?> {
         checkContent((request.request == null) != (request.resume == null), message="새 요청과 이어가기 중 하나만 보내 주세요.")
         checkContent(fromTurn == null || request.resume == null, message="메시지 수정은 새 요청으로만 보낼 수 있어요.")

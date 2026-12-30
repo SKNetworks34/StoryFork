@@ -35,6 +35,7 @@
 | `AUTH_PUBLIC_ORIGIN` | 실제 web 주소와 맞춤(기본 `http://127.0.0.1:5173`) |
 | `CONTENT_CORE_AUTH_TOKEN` | Core/Content 사이 별도 자격([콘텐츠 설정](content-integration.md#인증과-실행)) |
 | `INTERNAL_TOKEN` | Content/AI 생성 호출 자격 |
+| `AI_SERVICE_TOKEN` | AI/Core 집필 채팅 자격(32자 이상, 다른 토큰과 다른 값) |
 | `NEO4J_PASSWORD`, `CORE_RABBITMQ_PASSWORD` | WorldStudio(Neo4j)·알림 사건(RabbitMQ) |
 | `LANGFUSE_*` | Langfuse(LLMOps). 이름은 `.env.example` 참고, 절차는 [인프라 문서](../infrastructure/README.md#로컬에서-켜기) |
 | `AI_CHECKPOINT_DATABASE_URL` | 집필 AI 대화(채팅·HITL)용 전용 DB `storyfork_ai`(예시는 `.env.example`) |

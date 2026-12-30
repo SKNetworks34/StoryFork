@@ -40,6 +40,7 @@ import os
 from collections import defaultdict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from typing import Annotated, TypedDict
 
 from fastapi.sse import ServerSentEvent
@@ -49,8 +50,9 @@ from langchain_core.runnables.config import merge_configs
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg import AsyncConnection, errors, sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from langgraph.errors import GraphBubbleUp
+from langgraph.errors import GraphBubbleUp, GraphDrained
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import RunControl
 from langgraph.types import Command, Overwrite, interrupt
 
 from app import agent_runtime, tracing
@@ -98,11 +100,18 @@ CONVERSATION_NOT_FOUND_MESSAGE = '대화나 메시지를 찾을 수 없습니다
 CONVERSATION_BUSY_MESSAGE = '진행 중인 작업이 끝난 뒤에 바꿀 수 있습니다.'
 TITLE_LENGTH = 40
 STREAM_FAILED_MESSAGE = '작업을 완료할 수 없습니다.'
+LEFT_MESSAGE = '연결이 끊겨 여기서 멈췄어요. 이미 끝난 작업은 그대로예요.'
+REVIEW_LEFT = '연결이 끊겨 다시 쓴 글은 검수하지 않았어요.'
 SUMMARY_MAX = 2000  # 요약 지시는 1,000자 이내다. 넘으면 이 길이에서 잘라 쓴다(사용자 결정 2026-11-25, #891)
 REWRITES = 2  # 원고 반영 대기에서 턴당 다시 쓰기 횟수(#795, 비용 상한)
 REWRITE_LIMIT = '이 요청에서는 더 다시 쓸 수 없어요. 반영하거나 반영하지 않기로 정해 주세요.'
 NOT_PICKABLE = '고를 수 있는 보강 제안이 아니에요. 대화를 다시 불러온 뒤 골라 주세요.'
 NOT_EDITABLE = '지금은 고쳐서 승인할 작업이 없어요.'
+
+
+# 스트림을 받던 쪽이 떠나면 멈추게 하는 신호(#84). 메인·장면 에이전트에만 주어 도는 노드가 끝나고 체크포인트가 남은 뒤, 다음 노드(모델 호출·도구) 앞에서 멈춘다.
+# 바깥 그래프에는 주지 않는다: 이미 승인한 반영(apply)과 턴 저장(finish)은 끝까지 한다. apply에서 모델을 부르는 것은 다시 쓰기뿐이고, 떠난 뒤에는 새 검수를 부르지 않는다.
+LEAVING: ContextVar[RunControl | None] = ContextVar('leaving', default=None)
 
 
 class ConversationMismatch(Exception):
@@ -246,7 +255,7 @@ async def _run_main_agent(state: State, config: RunnableConfig) -> State:
             'retrievalScope': state.get('retrievalScope'), 'stopped': None, 'simulationPlan': None, 'writingBase': None, 'writingCall': None}
     found = await mcp_tools.specs()
     unavailable = '' if found is not None else f'\n\n{mcp_tools.UNAVAILABLE}'
-    out = await agent.build(found or []).ainvoke(seed, config, context=turn)
+    out = await agent.build(found or []).ainvoke(seed, config, context=turn, control=LEAVING.get())
     decision, steps = out['decision'], out.get('steps', [])
     if not decision['allowed']:
         return {'status': 'rejected', 'message': REJECT_MESSAGES[decision['reason']], 'steps': []}
@@ -293,7 +302,7 @@ async def scene(state: State, config: RunnableConfig) -> State:
     out = paused = None
     with tracing.observe('step.character_simulation', as_type='agent'):
         try:
-            out = await scene_agent(pausing).ainvoke(seed, config, context=context)
+            out = await scene_agent(pausing).ainvoke(seed, config, context=context, control=LEAVING.get())
         except GraphBubbleUp as pause:  # 턴 사이 대기는 정상이라 추적에 실패로 남기지 않는다
             paused = pause
     if paused:
@@ -369,6 +378,7 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
     실패하면 마지막 결과를 보존한 채 단계 실패로 남긴다(반영 실패와 같다). 횟수는 실패해도 쓴다.
     """
     call = state['writingCall']
+    rewritten = {'steps': steps, 'rewrites': state.get('rewrites', 0) + 1, 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
     try:
         with tracing.observe('step.writing_editing', as_type='agent'):
             step['result'] = tools.write(call).model_dump(mode='json')
@@ -378,6 +388,11 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
     reviewed = next((s for s in steps[steps.index(step) + 1:] if s['feature'] == 'manuscript_review'), None)
     check = tools._check(state['inputs'], ((reviewed or {}).get('result') or {}).get('check'))
     if step['status'] == 'completed' and reviewed and check and call.get('base'):
+        if (leaving := LEAVING.get()) and leaving.drain_requested:  # 앞 글의 검수 결과를 새 글의 것처럼 남기지 않는다
+            reviewed.update(status='skipped', error=REVIEW_LEFT)
+            reviewed.pop('result', None)
+            reviewed.pop('errorStatus', None)
+            return rewritten
         try:
             with tracing.observe('step.manuscript_review', as_type='agent'):
                 target = tools._target(state, tools.ReviewFailure, tools.NO_REVIEW_TARGET)  # 첫 실행과 같은 대상 확인(없으면 단계 실패)
@@ -388,7 +403,7 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
                 reviewed.pop('errorStatus', None)
         except tools.FAILURES as error:
             reviewed.update(status='failed', error=str(error), errorStatus=step_status(error))
-    return {'steps': steps, 'rewrites': state.get('rewrites', 0) + 1, 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
+    return rewritten
 
 
 def _pending(state: State) -> dict | None:
@@ -421,7 +436,9 @@ def finish(state: State) -> State:
 
 
 def summarize_node(state: State) -> State:
-    """finish가 턴을 저장한 뒤 요약만 갱신한다(#891). 요약 호출이 길어져 연결이 끊겨도 이미 답한 턴은 저장돼 있다."""
+    """finish가 턴을 저장한 뒤 요약만 갱신한다(#891). 요약 호출이 길어져 연결이 끊겨도 이미 답한 턴은 저장돼 있다. 받던 쪽이 떠났으면 부르지 않고 다음 턴에 합친다."""
+    if (leaving := LEAVING.get()) and leaving.drain_requested:
+        return {}
     return _summarized(state.get('summary'), state.get('turns', []))
 
 
@@ -891,7 +908,22 @@ def _main_events(update: dict) -> list[ServerSentEvent]:
     return events
 
 
-async def stream(data: OrchestrationRequest, authorization: str = '') -> AsyncIterator[ServerSentEvent]:
+async def _close_left(graph, config: dict) -> None:
+    """메인 에이전트의 대기에 답한 실행이 도중에 멈췄으면 그 턴을 취소로 끝내 기록한다.
+
+    그대로 두면 이미 쓴 답의 옛 승인 카드가 남고, 다시 누른 승인이 작가가 보지 못한 다음 쓰기까지 승인한다. 끝난 쓰기 단계는 기록에 남긴다.
+    """
+    snapshot = await graph.aget_state(config)
+    if snapshot.next != ('main_agent',):
+        return
+    # 노드가 실행 중에 만드는 에이전트라 aget_state(subgraphs=True)로는 보이지 않아 그 네임스페이스의 체크포인트를 직접 읽는다
+    inner = await graph.checkpointer.aget_tuple({'configurable': {'thread_id': config['configurable']['thread_id'],
+                                                                  'checkpoint_ns': f'main_agent:{snapshot.tasks[0].id}'}})
+    left = {'status': 'cancelled', 'message': LEFT_MESSAGE, 'steps': inner.checkpoint['channel_values'].get('steps', []) if inner else []}
+    await graph.aupdate_state(config, {**left, **finish({**snapshot.values, **left})}, as_node='finish')
+
+
+async def stream(data: OrchestrationRequest, authorization: str = '', control: RunControl | None = None) -> AsyncIterator[ServerSentEvent]:
     """같은 그래프를 흘려 plan → (started → step)* → done 이벤트를 보낸다.
 
     판정·도구·업무 Agent의 바깥 작업(Content MCP 호출·Retrieval·웹 검색)마다 activity {id, label, target, status, feature}가 온다(#784).
@@ -905,11 +937,15 @@ async def stream(data: OrchestrationRequest, authorization: str = '') -> AsyncIt
     장면 에이전트의 이벤트를 받아 step 이벤트(그때까지의 누적 결과, 단계 status는 아직 not_started)로 중계하고, 모델을 부르지 않은 조작
     (edit)이면 멈춘 payload의 장면을 step으로 알린 뒤 waiting(awaitingScene)을 보낸다. 응답 헤더를 보낸 뒤라
     새 대화 메시지의 판정 실패는 턴을 저장한 뒤 done(status=failed)으로 끝난다. 그 밖의 판정 실패와 대화 오류는 error로 알린다.
+
+    control에 멈춤을 요청하면(받던 쪽이 떠남) 새 모델 호출·도구를 시작하지 않고 done 없이 끝난다.
+    답변이 흘러나오는 도중이면 그 답은 저장되지 않는다. 턴 저장(finish)에 들어간 뒤면 저장하고 done까지 간다.
     """
     errors = {ConversationMismatch: CONVERSATION_MISMATCH_MESSAGE,
               NothingToResume: NOTHING_TO_RESUME_MESSAGE, ConversationUnavailable: CONVERSATION_UNAVAILABLE_MESSAGE,
               ConversationNotFound: CONVERSATION_NOT_FOUND_MESSAGE}
     content_mcp.AUTHORIZATION.set(authorization)
+    LEAVING.set(control)
     relayed = False
     try:
         graph, config, payload, state = await _begin(data, authorization)
@@ -917,45 +953,52 @@ async def stream(data: OrchestrationRequest, authorization: str = '') -> AsyncIt
             config = merge_configs(config, {'configurable': {'persist_chat_intent_failure': True}})
         with _credit(data), _traced(data, authorization, state) as turn, _executing(data):
             _claim(turn, payload, state)
-            async for namespace, mode, update in graph.astream(payload, config, stream_mode=['updates', 'custom'], subgraphs=True):
-                if mode == 'custom':
-                    if 'started' in update:  # 도구가 입력을 다 받고 실제로 실행하기 직전에 알린 기능
-                        yield ServerSentEvent(event='started', data={'feature': update['started']})
-                    elif 'activity' in update:  # 진행 목록 한 줄(#784): 판정·도구·업무 Agent의 바깥 작업. 같은 id로 running → done|failed
-                        yield ServerSentEvent(event='activity', data=update['activity'])
-                    elif 'answer' in update:  # 메인 모델이 쓰는 중인 답변 조각(agent.AnswerStream)
-                        yield ServerSentEvent(event='answer', data={'delta': update['answer']})
-                    else:  # 장면 에이전트가 턴이 끝날 때 낸 그때까지의 결과
-                        relayed = True
-                        yield ServerSentEvent(event='step', data=update)
-                    continue
-                if namespace:  # 메인 에이전트의 판정·도구 결과만 알리고 장면 에이전트 안쪽 노드의 갱신은 알리지 않는다
-                    if len(namespace) == 1 and namespace[0].startswith('main_agent'):
-                        for event in _main_events(update):
-                            yield event
-                    continue
-                for node, change in update.items():
-                    if node == '__interrupt__':
-                        state['__interrupt__'] = [dataclasses.replace(change[0], value=_waiting(change[0].value))]
-                        waiting = state['__interrupt__'][0].value
-                        if waiting.get('awaitingScene') and not relayed:  # 턴 이벤트 없이 멈췄다(edit): 고친 장면을 알린다
-                            yield ServerSentEvent(event='step', data=next(s for s in waiting['steps'] if s['feature'] == waiting['awaitingScene']))
-                        yield ServerSentEvent(event='waiting', data=waiting)
+            try:
+                async for namespace, mode, update in graph.astream(payload, config, stream_mode=['updates', 'custom'], subgraphs=True):
+                    if mode == 'custom':
+                        if 'started' in update:  # 도구가 입력을 다 받고 실제로 실행하기 직전에 알린 기능
+                            yield ServerSentEvent(event='started', data={'feature': update['started']})
+                        elif 'activity' in update:  # 진행 목록 한 줄(#784): 판정·도구·업무 Agent의 바깥 작업. 같은 id로 running → done|failed
+                            yield ServerSentEvent(event='activity', data=update['activity'])
+                        elif 'answer' in update:  # 메인 모델이 쓰는 중인 답변 조각(agent.AnswerStream)
+                            yield ServerSentEvent(event='answer', data={'delta': update['answer']})
+                        else:  # 장면 에이전트가 턴이 끝날 때 낸 그때까지의 결과
+                            relayed = True
+                            yield ServerSentEvent(event='step', data=update)
                         continue
-                    before = state.get('steps', [])
-                    state.update(change or {})  # 바꿀 요약이 없는 summarize 갱신은 None으로 온다
-                    if node == 'scene':
-                        yield ServerSentEvent(event='step', data=next(s for s in state['steps'] if s['feature'] == 'character_simulation'))
-                    elif node == 'apply':  # 방금 작가의 답을 받은 단계, 다시 쓰기(#795)로 결과가 바뀐 단계(후보 검수 포함)
-                        for changed in [s for s, old in zip(state['steps'], before)
-                                        if (s != old if 'rewrites' in change else 'approval' in s and 'approval' not in old)]:
-                            yield ServerSentEvent(event='step', data=changed)
-                    if node in ('main_agent', 'scene', 'apply') and _next(state) == 'scene':
-                        yield ServerSentEvent(event='started', data={'feature': 'character_simulation'})
-            response = _response(state)
-            turn.status = _outcome(response)
-            yield ServerSentEvent(event='done', data=response.model_dump(mode='json'))  # 요청 루트가 done까지 덮는다
-    except OrchestrationFailure as error:  # 크레딧 상한(402). Content가 예약을 해제한다
+                    if namespace:  # 메인 에이전트의 판정·도구 결과만 알리고 장면 에이전트 안쪽 노드의 갱신은 알리지 않는다
+                        if len(namespace) == 1 and namespace[0].startswith('main_agent'):
+                            for event in _main_events(update):
+                                yield event
+                        continue
+                    for node, change in update.items():
+                        if node == '__interrupt__':
+                            state['__interrupt__'] = [dataclasses.replace(change[0], value=_waiting(change[0].value))]
+                            waiting = state['__interrupt__'][0].value
+                            if waiting.get('awaitingScene') and not relayed:  # 턴 이벤트 없이 멈췄다(edit): 고친 장면을 알린다
+                                yield ServerSentEvent(event='step', data=next(s for s in waiting['steps'] if s['feature'] == waiting['awaitingScene']))
+                            yield ServerSentEvent(event='waiting', data=waiting)
+                            continue
+                        before = state.get('steps', [])
+                        state.update(change or {})  # 바꿀 요약이 없는 summarize 갱신은 None으로 온다
+                        if node == 'scene':
+                            yield ServerSentEvent(event='step', data=next(s for s in state['steps'] if s['feature'] == 'character_simulation'))
+                        elif node == 'apply':  # 방금 작가의 답을 받은 단계, 다시 쓰기(#795)로 결과가 바뀐 단계(후보 검수 포함)
+                            for changed in [s for s, old in zip(state['steps'], before)
+                                            if (s != old if 'rewrites' in change else 'approval' in s and 'approval' not in old)]:
+                                yield ServerSentEvent(event='step', data=changed)
+                        if node in ('main_agent', 'scene', 'apply') and _next(state) == 'scene':
+                            yield ServerSentEvent(event='started', data={'feature': 'character_simulation'})
+                response = _response(state)
+                turn.status = _outcome(response)
+                yield ServerSentEvent(event='done', data=response.model_dump(mode='json'))  # 요청 루트가 done까지 덮는다
+            except (GraphDrained, asyncio.CancelledError) as left:  # 받던 쪽이 떠나 멈췄거나(done이 없으니 예약한 쪽이 해제한다) 기다리는 상한을 넘겨 취소됐다
+                turn.status = None  # 끊긴 요청처럼 추적에 상태를 남기지 않는다
+                if data.resume is not None:
+                    await _close_left(graph, config)
+                if isinstance(left, asyncio.CancelledError):
+                    raise
+    except OrchestrationFailure as error:  # 크레딧 상한(402). 예약한 쪽이 해제한다
         yield ServerSentEvent(event='error', data={'message': str(error), 'code': error.code})
         return
     except (SceneRejected, IntentFailure) as error:  # 판정 실패는 원인별 고정 문구(제공사 한도·인증·시간 초과 등)를 그대로 보인다

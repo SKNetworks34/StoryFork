@@ -9,7 +9,7 @@ AI Service는 Python·FastAPI 앱으로, Content·운영이 허용한 문맥에�
 
 | 기능 | 모듈 | 내부 API(`/internal/v1`) | 호출자 |
 |---|---|---|---|
-| 집필 AI 채팅(오케스트레이션) | `orchestration/` | `POST /orchestrations`, `/orchestrations/stream`, `/conversations/**` | Content |
+| 집필 AI 채팅(오케스트레이션) | `orchestration/` | `POST /orchestrations`, `/conversations/**`, 공개 SSE `/api/v1/ai/works/{id}/chat/sessions/{threadId}/messages` | Content, 브라우저(SSE만) |
 | 원고 제안·새 원고·부분 수정 | `generation/`, `writing/` | `POST /proposals`, `/writing/drafts`, `/writing/patches` | Content |
 | 초기 세계관 후보 추출 | `initial_world/` | `POST /initial-world/extractions` | Content |
 | 원고 임베딩(Story Q&A) | `story_qa/` | `POST /manuscript/embeddings` | Content |
@@ -27,6 +27,7 @@ AI Service는 Python·FastAPI 앱으로, Content·운영이 허용한 문맥에�
 | 프롬프트 기본 모델 조회 | `prompt_models/` | `GET /prompts/default-models` | 운영 |
 | Health | `health/` | `GET /health` | Core |
 
+- 집필 채팅 SSE(DEC-73)만 사용자 Bearer를 직접 받아 Core에 확인합니다. 작품 권한과 실행 본문은 Content에, 예약·정산은 Core(`AI_SERVICE_TOKEN`)에 요청합니다.
 - Health를 뺀 모든 내부 API는 `X-Internal-Token` = `INTERNAL_TOKEN`을 상수 시간 비교로 검사하고, 맞지 않으면 403입니다.
 - 작가 권한이 필요한 호출은 Content가 `X-User-Authorization`으로 사용자 Bearer를 함께 보냅니다.
 
@@ -68,7 +69,7 @@ flowchart LR
 - 콘텐츠 정본은 Content API와 MCP로만 읽고 씁니다. DB에 직접 접근하지 않습니다.
 - 모델이 보낸 항목 ID나 다른 작업의 ID는 권한 증명이 아닙니다. 조회 오류를 빈 결과로 바꾸지 않습니다.
 - 운영 목적 검사·평가는 운영의 요청입니다. 모델 판정은 운영의 최종 판단이나 정본 반영 성공을 뜻하지 않습니다.
-- 브라우저는 AI를 직접 호출하지 않습니다.
+- 브라우저는 집필 채팅 SSE 말고는 AI를 직접 호출하지 않습니다(DEC-73).
 
 ## 집필 AI 채팅
 

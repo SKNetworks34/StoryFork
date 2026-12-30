@@ -589,7 +589,7 @@ flowchart LR
 
 | 구성 | 책임 | 넘지 않는 경계 |
 |---|---|---|
-| Frontend | 독자·작가·운영 화면, 입력·열람·편집·검토·선택·상태 표시 | 단일 공개 진입점으로 Core·Content·운영 공개 API만 호출. AI·DB·외부 모델 직접 호출 금지. 표시만으로 인가·비용을 확정하지 않음 |
+| Frontend | 독자·작가·운영 화면, 입력·열람·편집·검토·선택·상태 표시 | 단일 공개 진입점으로 Core·Content·운영 공개 API만 호출. AI·DB·외부 모델 직접 호출 금지(집필 채팅 SSE만 예외, DEC-73). 표시만으로 인가·비용을 확정하지 않음 |
 | Core (Kotlin/Spring Boot `core-service`) | 회원·인증·세션·크레딧·정산·회원 알림의 정본과 최종 판단 | 콘텐츠 인가·발행을 소유하거나 모든 요청의 중앙 프록시가 되지 않음 |
 | Content (Kotlin/Spring Boot `content-service`) | 작품·세계관·회차·원고·버전·Fork·발행·독서·검색·피드백·첨부, 콘텐츠 인가·채택·반영의 정본 | AI 결과와 사용자 승인·저장·발행을 구분. 크레딧 정산은 Core에 요청 |
 | 운영 (Kotlin/Spring Boot `operations-service`) | 문의·답변·공지·이벤트·신고 사건·소명·운영 판단·감사·작업 감시·LLMOps 업무 | 회원·세션 제한은 Core, 작품·회차·Fork 제한/해제는 Content에 요청. 타 서비스 정본 직접 수정 금지 |

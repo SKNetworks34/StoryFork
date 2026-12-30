@@ -39,7 +39,7 @@ describe('집필 AI 채팅 SSE', () => {
       'event: done\ndata: {"status":"completed","steps":[],"missingInputs":[]}\n\n'))
     const events: ChatEvent[] = []
     await new HttpWritingChatRepository(fetcher).send('w1', 't1', input, (e) => events.push(e))
-    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/works/w1/chat/sessions/t1/messages')
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/ai/works/w1/chat/sessions/t1/messages')
     expect(fetcher.mock.calls[0][1]).toMatchObject({ method: 'POST' })
     expect(new Headers(fetcher.mock.calls[0][1].headers).get('Authorization')).toBe('Bearer chat-bearer')
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(input)
@@ -50,7 +50,7 @@ describe('집필 AI 채팅 SSE', () => {
   it('메시지 수정은 그 순번으로 PUT하고, 스트림 전 HTTP 오류는 서버 문구로 던진다', async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ detail: '작품을 찾을 수 없어요.' }, { status: 404 }))
     await expect(new HttpWritingChatRepository(fetcher).send('w1', 't1', input, () => {}, undefined, 3)).rejects.toThrow('작품을 찾을 수 없어요.')
-    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/works/w1/chat/sessions/t1/messages/3')
+    expect(fetcher.mock.calls[0][0]).toBe('/api/v1/ai/works/w1/chat/sessions/t1/messages/3')
     expect(fetcher.mock.calls[0][1]).toMatchObject({ method: 'PUT' })
   })
 

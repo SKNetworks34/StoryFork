@@ -100,6 +100,7 @@ flowchart LR
 | 보안 체인 | 경로 | 인증 |
 |---|---|---|
 | AI 내부 | `/internal/v1/ai/**`, `/internal/v1/preprocessing-jobs/*/progress` | `X-Internal-Token` = `INTERNAL_TOKEN`(가장 먼저 매칭) |
+| 집필 채팅 내부 | `/internal/v1/chat/**` | `X-Internal-Token` = `INTERNAL_TOKEN`과 사용자 Bearer 둘 다(DEC-73). 토큰 불일치 403, Bearer 없음 401 |
 | World 포트 | `/internal/v1/world-port/**` | `X-World-Service-Token` = `WORLD_SERVICE_TOKEN`. 미설정·짧음·불일치 403 |
 | 운영 내부 | 그 밖의 `/internal/v1/**` | `X-Operations-Service-Token` = `OPERATIONS_SERVICE_TOKEN`. 미설정·짧음·불일치 403 |
 | MCP | `/mcp`, `/mcp/**` | permitAll. Bearer가 있으면 Core로 확인한 회원으로 실행하고 인증 요구는 도구가 정함. CSRF·CORS 끔 |
@@ -208,11 +209,10 @@ flowchart LR
 | POST | `/api/v1/works/{id}/writing-ai/orchestrations` | 소유자 | 집필 AI 새 턴·이어가기. Writing 결과는 작가 승인(resume) 때만 AI가 작가 Bearer로 MCP를 거쳐 초안에 반영 |
 | POST · GET | `/api/v1/works/{id}/chat/sessions` | 소유자 | 대화 id 발급 · 내 대화 목록(최근순) |
 | GET · PATCH · DELETE | `/api/v1/works/{id}/chat/sessions/{threadId}` | 소유자 | 대화 조회 · 제목 수정 · 삭제 |
-| POST | `/api/v1/works/{id}/chat/sessions/{threadId}/messages` | 소유자 | 새 턴·resume을 AI SSE(`plan·started·answer·step·waiting·done·error`)로 중계 |
-| PUT · DELETE | `/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}` | 소유자 | 메시지 고쳐 다시 실행 · 그 뒤 대화 삭제 |
+| DELETE | `/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}` | 소유자 | 그 메시지와 뒤 대화 삭제 |
 | PUT | `/api/v1/works/{id}/chat/sessions/{threadId}/messages/{index}/feedback` | 소유자 | 답변 좋아요·싫어요(없으면 취소, 대기 중 409) |
 
-집필 AI SSE는 요청 스레드에서 바로 흘립니다(최대 3분, `X-Accel-Buffering: no`). send·edit는 회원별 동시 3건·분당 30건을 넘으면 429입니다.
+메시지 전송·수정 SSE는 AI가 `/api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`에서 직접 받습니다(DEC-73). Content는 AI가 부르는 `POST /internal/v1/chat/works/{id}/sessions/{threadId}/messages`(`fromTurn`은 수정)로 권한·입력을 확인해 실행 본문과 `creditLimit`을 돌려줍니다. 동기 `/writing-ai/orchestrations`는 회원별 동시 3건·분당 30건을 넘으면 429이고, 채팅 한도는 AI가 따로 셉니다.
 
 ### 원고 파일·이미지·표지
 
@@ -1073,7 +1073,7 @@ AI는 허용 문맥에서 결과만 돌려주고 정본은 Content가 검증·�
 | Content → AI | 용도 |
 |---|---|
 | `/internal/v1/proposals` · `/writing/drafts` · `/writing/patches` | AI 제안·새 원고·부분 수정 |
-| `/internal/v1/orchestrations` · `/orchestrations/stream` · `/conversations/**` | 집필 AI 오케스트레이션·대화 |
+| `/internal/v1/orchestrations` · `/conversations/**` | 집필 AI 오케스트레이션·대화 |
 | `/internal/v1/preprocessing/jobs` | 회차 원고 전처리 접수 |
 | `/internal/v1/initial-world/extractions` | 세계관 초기 분석 |
 | `/internal/v1/world-reviews` · `/world-reviews/fill` | 설정집 검토 · 인물 문서 채우기 |

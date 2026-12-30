@@ -23,6 +23,7 @@ class AuthVerificationService(
     @Value("\${CONTENT_CORE_AUTH_TOKEN:}") private val contentToken: String,
     @Value("\${OPERATIONS_SERVICE_TOKEN:}") private val operationsToken: String,
     @Value("\${WORLD_SERVICE_TOKEN:}") private val worldToken: String,
+    @Value("\${AI_SERVICE_TOKEN:}") private val aiToken: String,
 ) {
     /** verify 호출 자격: Content 또는 운영 서비스 토큰 중 하나. */
     fun isTrusted(content: String?, operations: String?): Boolean = matches(contentToken, content) || isOperations(operations)
@@ -32,6 +33,9 @@ class AuthVerificationService(
 
     /** World → Core verify·닉네임 전용 자격. 크레딧·운영 경로에는 쓰지 않는다. */
     fun isWorld(candidate: String?): Boolean = matches(worldToken, candidate)
+
+    /** AI → Core verify와 크레딧 예약·정산·해제 전용 자격(집필 채팅 SSE, DEC-73). */
+    fun isAi(candidate: String?): Boolean = matches(aiToken, candidate)
 
     private fun matches(expected: String, candidate: String?): Boolean = expected.length >= 32 && candidate != null &&
         MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), candidate.toByteArray(Charsets.UTF_8))

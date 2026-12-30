@@ -148,7 +148,7 @@ def test_without_a_usable_bearer_the_request_is_served_and_the_trace_stays_anony
 TRACED_PATHS = ['/internal/v1/proposals', '/internal/v1/initial-world/extractions', '/internal/v1/research/web', '/internal/v1/world-reviews',
                 '/internal/v1/world-reviews/fill',
                 '/internal/v1/writing/drafts', '/internal/v1/writing/patches', '/internal/v1/work-tags/suggestions',
-'/internal/v1/ratings', '/internal/v1/orchestrations', '/internal/v1/orchestrations/stream']
+'/internal/v1/ratings', '/internal/v1/orchestrations']
 
 
 def test_every_traced_route_declares_the_optional_author_bearer_header():

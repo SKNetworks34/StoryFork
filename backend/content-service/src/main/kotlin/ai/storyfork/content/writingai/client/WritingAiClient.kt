@@ -1,9 +1,6 @@
 package ai.storyfork.content.writingai.client
 
 import ai.storyfork.content._common.exception.ContentFailure
-import java.io.ByteArrayOutputStream
-import java.io.OutputStream
-import java.math.BigDecimal
 import java.net.URI
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
@@ -11,7 +8,6 @@ import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
 import org.springframework.web.util.UriBuilder
 import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 
 /**
  * AI 오케스트레이션·대화 세션 내부 API 호출. AI 오류는 사용자에게 보일 고정 문구로 바꾼다.
@@ -53,62 +49,6 @@ internal class WritingAiClient(private val http: RestClient, private val token: 
     fun truncate(thread: String, scope: String, index: Int) =
         remove { it.path("/internal/v1/conversations/{thread}/turns/{index}").queryParam("scope", scope).build(thread, index) }
 
-    /**
-     * AI SSE를 받은 그대로 흘려 보낸다. 응답 헤더를 이미 보냈으므로 AI 오류·연결 실패는 `error` 이벤트 하나로 알린다.
-     * 읽을 때마다 flush해야 화면이 진행을 순서대로 받는다.
-     * 반환값은 done 이벤트의 확정 credits(없으면 null)이고, error·연결 실패면 StreamOutcome.failed다(#9).
-     */
-    fun stream(body: Map<String, Any?>, authorization: String, out: OutputStream): StreamOutcome {
-        val peek = ByteArrayOutputStream()
-        val failed = try {
-            http.post().uri("/internal/v1/orchestrations/stream")
-                .contentType(MediaType.APPLICATION_JSON).accept(MediaType.TEXT_EVENT_STREAM)
-                .header("X-Internal-Token", token).header("X-User-Authorization", authorization).body(body)
-                .exchange { _, response ->
-                    if (response.statusCode.isError) return@exchange message(response.statusCode.value())
-                    response.body.use { input ->
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            out.write(buffer, 0, read)
-                            out.flush()
-                            peek.write(buffer, 0, read)
-                        }
-                    }
-                    null
-                }
-        } catch (_: RestClientException) {
-            CONNECT_FAILED
-        }
-        if (failed != null) {
-            out.write("event: error\ndata: {\"message\":\"$failed\"}\n\n".toByteArray())
-            out.flush()
-            return StreamOutcome(failed = true)
-        }
-        val text = peek.toString(Charsets.UTF_8)
-        if (text.contains("event: error")) return StreamOutcome(failed = true)
-        return StreamOutcome(credits = creditsOf(text))
-    }
-
-    /** SSE 본문에서 마지막 done 이벤트의 credits를 읽는다. 없거나 형식이 아니면 null. */
-    private fun creditsOf(sse: String): BigDecimal? {
-        val blocks = sse.split(Regex("\r?\n\r?\n"))
-        for (block in blocks.asReversed()) {
-            if (!block.contains("event: done")) continue
-            val data = block.lineSequence().firstOrNull { it.startsWith("data:") }?.removePrefix("data:")?.trim() ?: continue
-            return try {
-                val node = MAPPER.readTree(data).get("credits") ?: return null
-                if (node.isNumber) node.decimalValue() else null
-            } catch (_: Exception) {
-                null
-            }
-        }
-        return null
-    }
-
-    data class StreamOutcome(val credits: BigDecimal? = null, val failed: Boolean = false)
-
     private fun read(uri: (UriBuilder) -> URI): JsonNode = call {
         http.get().uri(uri).header("X-Internal-Token", token).retrieve().body(JsonNode::class.java)
             ?: throw ContentFailure(502, "집필 AI 응답을 확인할 수 없어요.")
@@ -137,6 +77,5 @@ internal class WritingAiClient(private val http: RestClient, private val token: 
 
     private companion object {
         const val CONNECT_FAILED = "집필 AI에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."
-        val MAPPER = JsonMapper.builder().build()
     }
 }

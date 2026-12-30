@@ -32,6 +32,7 @@ flowchart LR
     W -- "world-studios · public/world-studios<br/>public/card-categories" --> WD["World :8083"]
     W -- "/api/v1/operations/*" --> P["Operations :8082"]
     W -- "나머지 /api" --> R["Core :8080"]
+    W -- "집필 채팅 SSE" --> A
     C -- "인증 확인 · 닉네임 · 크레딧" --> R
     C -- "worldclient HTTP" --> WD
     P -- "내부 API" --> R
@@ -42,8 +43,9 @@ flowchart LR
     C -- "생성 · 집필 AI · 작업 접수" --> A["AI :8000"]
     P -- "평가 · 누설 판정 · 작업 접수" --> A
     R -- "Health" --> A
-    A -- "Content MCP /mcp<br/>사용자 Bearer" --> C
+    A -- "Content MCP /mcp · 채팅 권한 확인<br/>사용자 Bearer" --> C
     A -- "World MCP /mcp 세계관 도구<br/>사용자 Bearer" --> WD
+    A -- "채팅 인증 확인 · 크레딧" --> R
     A -. "Celery" .-> Q[(RabbitMQ)]
     Q -.-> AW["ai-worker · ai-jobs-worker<br/>image-worker"]
     AW -- "원고 구축 콜백" --> WD
@@ -57,7 +59,7 @@ flowchart LR
     P -- "Public API" --> LF
 ```
 
-실선은 HTTP 호출, 점선은 큐·사건·외부 접근입니다. 브라우저는 AI·DB·외부 모델을 직접 호출하지 않고, Core는 콘텐츠 요청을 중계하지 않습니다.
+실선은 HTTP 호출, 점선은 큐·사건·외부 접근입니다. 브라우저는 AI·DB·외부 모델을 직접 호출하지 않고(집필 채팅 SSE만 예외, [DEC-73](design/service-boundaries.md#집필-채팅-직접-연결--dec-73)), Core는 콘텐츠 요청을 중계하지 않습니다.
 
 ### 서비스 간 호출
 
@@ -68,7 +70,9 @@ flowchart LR
 | Content → Core 크레딧 | `POST /internal/v1/credits/reservations`(`/settle`·`/release`) | `X-Content-Service-Token` | AI 자율 연재의 예약·정산·해제 |
 | Operations → Core·Content | Core `/internal/v1/members…`·`/credits…`, Content `/internal/v1/works…`·`/comments…`·`/genres…` 등 | `X-Operations-Service-Token`(+ 운영자 Bearer) | 동기 HTTP |
 | Core → AI | `GET /internal/v1/health` | 없음 | 연결 1초·읽기 12초 |
-| Content → AI | `/internal/v1/proposals`, `/internal/v1/orchestrations`(`/stream`), `/internal/v1/preprocessing/jobs`, `/internal/v1/images/jobs` 등 | `X-Internal-Token`(`INTERNAL_TOKEN`) | 생성 읽기 75초, 집필 AI는 SSE |
+| Content → AI | `/internal/v1/proposals`, `/internal/v1/orchestrations`, `/internal/v1/preprocessing/jobs`, `/internal/v1/images/jobs` 등 | `X-Internal-Token`(`INTERNAL_TOKEN`) | 생성 읽기 75초 |
+| AI → Core(집필 채팅) | `POST /internal/v1/auth/verify`, `/internal/v1/credits/reservations`(`/settle`·`/release`) | `X-AI-Service-Token`=`AI_SERVICE_TOKEN`(verify는 + 사용자 Bearer) | 동기 HTTP, 다른 Core 내부 경로는 403 |
+| AI → Content(집필 채팅) | `POST /internal/v1/chat/works/{id}/sessions/{threadId}/messages` | `X-Internal-Token` + 사용자 Bearer | 턴마다 한 번. 권한·입력 확인과 실행 본문 |
 | Operations → AI | 회귀 평가·누설 판정·작업 접수 | `INTERNAL_TOKEN` | 읽기 30초 |
 | AI → Content MCP | Content `/mcp` | AI를 부른 사용자의 Bearer 또는 회원 API Key(`sfk_…`, DEC-69) | 인가는 기존 Content Service가 판단(DEC-49) |
 | AI → World MCP | World `/mcp`(세계관 도구 `world_studio_*`·`world_analysis_*`) | AI를 부른 사용자의 Bearer(API Key 거절) | 인가는 World Service가 판단(DEC-72) |
@@ -93,6 +97,7 @@ flowchart LR
 | `/api/v1/operations/{reports,members,admins,support,works,comments,genres,credits,world-studios,card-categories,feedback-reports}` | Operations | 회원 Bearer API |
 | `/api/v1/operations/{admin/notices,public/notices,admin/events,public/events,admin/activities}` | Operations | 공지·이벤트 관리·공개 조회, 활동 기록 |
 | `/api/v1/operations/{dashboard,llmops,alerts,jobs}` | Operations | `llmops/` 본문 3m(평가 데이터셋 업로드) |
+| `/api/v1/ai/works/{id}/chat/sessions/{threadId}/messages`(`/{index}`) | AI | 집필 채팅 SSE(DEC-73). 버퍼링 끔, 읽기 300초, 본문 22m. 그 밖의 `/api/v1/ai/**`는 AI로 보내지 않음 |
 | `/api/v1/me/notifications/stream` | Core | SSE. 버퍼링 끔, 읽기 15분 |
 | 나머지 `/api` | Core | Auth·CSRF 발급·Health·알림·크레딧 |
 | `/assets/` | 정적 파일 | 없으면 404 |
@@ -100,7 +105,7 @@ flowchart LR
 
 - `/internal/**`, Operations의 서비스 토큰 CRUD(`/api/v1/operations/{notices,events,inquiries}`)는 공개 proxy에 없습니다. Content `/mcp`는 공개 진입점이고(DEC-69) World `/mcp`는 내부 전용이고 AI 서비스만 부릅니다(DEC-72).
 - API 404는 SPA HTML로 바꾸지 않습니다.
-- `proxy_read_timeout`은 90초입니다(브라우저 80초, AI 생성 75초보다 김).
+- `proxy_read_timeout`은 SSE 두 경로를 빼고 90초입니다(브라우저 80초, AI 생성 75초보다 김).
 - 익명 인증 경로(login·signup·resend-verification·forgot-password·reset-password)는 `X-Forwarded-For` 마지막 값별로 분당 30회(burst 10)까지 받고 넘으면 429입니다(NV-14).
 
 ## 서비스별 코드 흐름
@@ -170,7 +175,7 @@ Spring Security OAuth2 Resource Server·CSRF·JWT 검증과 BCrypt를 쓰고, Hi
 | `worldclient` | World HTTP 위임(옛 설정집·WorldStudio 공개/연결 오케스트레이션) |
 | `fork` | 분기 기준·원작 추적·독립 |
 | `proposal` · `context` | AI 접수·호출·승인·반영 이력 / 허용 문맥 구성 |
-| `writingai` · `mcp` | 집필 AI 진입점(`/api/v1/works/{id}/writing-ai/orchestrations`, `/chat/sessions…`) / AI용 MCP 창구 |
+| `writingai` · `mcp` | 집필 AI 진입점(`/api/v1/works/{id}/writing-ai/orchestrations`, 대화 관리 `/chat/sessions…`, 채팅 실행 본문 내부 API) / AI용 MCP 창구 |
 | `plan` | 플롯·장면 계획(`/studio/{id}?view=narrative`). 계획 저장은 원고·사전·인물 상태·Fork 독립을 바꾸지 않음 |
 | `attachment` · `manuscript` | 설정 첨부·표지·회차 이미지 / 원고 TXT·EPUB 가져오기·내보내기 |
 | `preprocessing` · `serial` · `imagegeneration` | 원고 전처리 작업 / AI 자율 연재 / 이미지 생성 작업 기록 |
@@ -183,7 +188,7 @@ Spring Security OAuth2 Resource Server·CSRF·JWT 검증과 BCrypt를 쓰고, Hi
 | 원자성 | 저장·복원·제안 반영은 각 유스케이스 트랜잭션에서 원자적으로 처리 |
 | AI 호출 | 짧은 준비 트랜잭션 → 트랜잭션 밖 AI 호출 → 결과 검증 트랜잭션. 외부 호출 동안 DB 트랜잭션을 잡지 않음 |
 | 스캔 분리 | `world.entity`·`world.repository`와 `world.studio.entity`·`world.studio.repository`는 별도 JPA 스캔. `WorldRepository`(String)와 `StudioWorldRepository`(UUID)를 구분 |
-| 사용량 제한 | Core 속도 제한을 부르는 기능이 아직 없어 집필 AI·AI 제안은 `MemberLimiter`로 회원별 동시 3건·분당 30건, 이미지 생성 접수는 회원별 진행 중 3건. 넘으면 429 |
+| 사용량 제한 | Core 속도 제한을 부르는 기능이 아직 없어 집필 AI·AI 제안은 `MemberLimiter`로 회원별 동시 3건·분당 30건(집필 채팅은 AI, 나머지는 Content가 따로 셈), 이미지 생성 접수는 회원별 진행 중 3건. 넘으면 429 |
 
 Core 인증 확인 실패는 사용자 무효 401, Core 연결 불가 503, timeout 504, 기타 502로 구분합니다([Content 계약](../backend/content-service/README.md#core-인증-클라이언트--실제-연결)). 공개 작품 GET만 익명이고 소유권·Fork·공개 회차는 업무 Service가 판단합니다.
 
@@ -300,6 +305,7 @@ AI는 제안·사용량·실행 결과만 반환하고 Content가 제안 저장�
 | CSRF 쿠키 + `X-CSRF-TOKEN` | Core·Content | 모든 변경 요청 |
 | `CONTENT_CORE_AUTH_TOKEN` | Core·Content | `X-Content-Service-Token`. 32자 이상·개행 없음 |
 | `OPERATIONS_SERVICE_TOKEN` | Operations·Core·Content | `X-Operations-Service-Token`. 비어 있으면 운영 호출 거절 |
+| `AI_SERVICE_TOKEN` | AI·Core | `X-AI-Service-Token`. 집필 채팅의 verify·예약·정산·해제만. 32자 이상 |
 | `INTERNAL_TOKEN` | Content·Operations·AI·AI 워커 | `X-Internal-Token`. AI 호출, 워커 콜백, 정기 작업 실행 |
 | `OPENAI_API_KEY`·`OPENAI_MODEL` | AI 런타임·워커만 | Frontend·Core·Content·build ARG에 넣지 않음 |
 | `LANGFUSE_PUBLIC_KEY`·`LANGFUSE_SECRET_KEY` | AI·Operations·Langfuse | 같은 프로젝트 키 |
@@ -321,12 +327,12 @@ AI는 제안·사용량·실행 결과만 반환하고 Content가 제안 저장�
 
 - 공통 `infrastructure/docker-compose.yaml`은 공통 환경·내부 포트만 정의하며 단독 실행하지 않습니다.
 - AI(8000)와 Langfuse 웹은 호스트 포트가 없습니다. 관리자는 운영 화면으로 Langfuse를 봅니다.
-- 네이티브 실행은 서비스별 기본 명령을 쓰고, Vite는 `VITE_DEV_PROXY_TARGET`(Core)·`VITE_CONTENT_DEV_PROXY_TARGET`(Content)·`VITE_OPERATIONS_DEV_PROXY_TARGET`(Operations)로 경로를 나눕니다.
+- 네이티브 실행은 서비스별 기본 명령을 쓰고, Vite는 `VITE_DEV_PROXY_TARGET`(Core)·`VITE_CONTENT_DEV_PROXY_TARGET`(Content)·`VITE_OPERATIONS_DEV_PROXY_TARGET`(Operations)·`VITE_AI_DEV_PROXY_TARGET`(AI, 집필 채팅만)로 경로를 나눕니다.
 - TLS·공개 ingress는 범위 밖입니다. 실행·환경 변수 세부는 [인프라 안내](../infrastructure/README.md)를 따릅니다.
 
 ## 모바일 셸
 
-모바일 앱은 웹을 전체 화면 WebView(`react-native-webview`)로 띄우는 셸입니다. 네이티브 인증·API 클라이언트가 없고, 공개 `/api`는 웹이 부르며 AI·DB도 직접 호출하지 않습니다([모바일 README](../mobile/README.md)).
+모바일 앱은 웹을 전체 화면 WebView(`react-native-webview`)로 띄우는 셸입니다. 네이티브 인증·API 클라이언트가 없고, 공개 `/api`는 웹이 부르며 앱 자체는 AI·DB를 직접 호출하지 않습니다([모바일 README](../mobile/README.md)).
 
 ```mermaid
 sequenceDiagram

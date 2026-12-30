@@ -22,8 +22,9 @@ class ContentServiceCredentialTest {
     private val content = "test-only-service-credential-32-bytes"
     private val operations = "test-only-operations-credential-32-bytes"
     private val world = "test-only-world-service-credential-32b"
-    private fun svc(c: String = "", o: String = "", w: String = "") =
-        AuthVerificationService(members, apiKeys, tokens, jwtDecoder, c, o, w)
+    private val ai = "test-only-ai-service-credential-32-byte"
+    private fun svc(c: String = "", o: String = "", w: String = "", a: String = "") =
+        AuthVerificationService(members, apiKeys, tokens, jwtDecoder, c, o, w, a)
 
     @Test fun `empty configuration missing header wrong service token and user bearer never authenticate a service`() {
         assertFalse(svc().isTrusted(content, content))
@@ -48,6 +49,18 @@ class ContentServiceCredentialTest {
         // 비어 있거나 32자 미만 WORLD_SERVICE_TOKEN은 거절한다.
         assertFalse(svc(content, operations, "").isWorld(world))
         assertFalse(svc(content, operations, "too-short-world-token").isWorld("too-short-world-token"))
+    }
+
+    @Test fun `the AI credential is its own and never passes as another service`() {
+        val service = svc(content, operations, world, ai)
+        assertTrue(service.isAi(ai))
+        for (input in listOf(null, "", "wrong", "Bearer $ai", content, operations, world)) assertFalse(service.isAi(input))
+        assertFalse(service.isTrusted(ai, ai))
+        assertFalse(service.isOperations(ai))
+        assertFalse(service.isWorld(ai))
+        // 비어 있거나 32자 미만 AI_SERVICE_TOKEN은 거절한다.
+        assertFalse(svc(content, operations, world).isAi(""))
+        assertFalse(svc(a = "too-short-ai-token").isAi("too-short-ai-token"))
     }
 
     @Test fun `only an existing unrestricted member with a canonical UUID subject is verified with its role`() {

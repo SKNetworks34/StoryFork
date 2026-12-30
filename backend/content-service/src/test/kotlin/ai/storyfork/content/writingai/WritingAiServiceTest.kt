@@ -23,7 +23,6 @@ import ai.storyfork.content.writingai.service.dto.WritingAiRequest
 import ai.storyfork.content.writingai.service.dto.WritingAiResume
 import ai.storyfork.content.writingai.service.dto.WritingAiScene
 import ai.storyfork.content.writingai.service.dto.WritingAiSimulation
-import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -784,19 +783,22 @@ class WritingAiServiceTest {
         verify(credits, never()).settle(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ZERO)
     }
 
-    private fun anyOut(): java.io.OutputStream = any(java.io.OutputStream::class.java) ?: ByteArrayOutputStream()
+    @Test
+    fun `the internal chat turn hands the AI the checked body with the credit cap and never touches credit or the model`() {
+        grounded()
+        val body = service.turn("work", "owner", "thread", ask, fromTurn = 1)
+        assertEquals(WritingAiService.WRITING_CHAT_CREDIT_LIMIT, body["creditLimit"])
+        assertEquals(1, body["fromTurn"])
+        assertEquals(mapOf("threadId" to "thread", "scope" to "user:owner/work:work"), body["conversation"])
+        // 예약·정산은 AI가 Core에 요청한다(DEC-73).
+        assertFalse("creditReservationId" in body)
+        verifyNoInteractions(credits, client)
+    }
 
     @Test
-    fun `SSE done settles credits and stream error releases`() {
-        grounded()
-        `when`(client.stream(anyMap(), anyString(), anyOut())).thenReturn(WritingAiClient.StreamOutcome(credits = BigDecimal("2.0")))
-        service.relay("owner", mapOf("request" to "hi"), "Bearer user", ByteArrayOutputStream()) {}
-        verify(credits).settle(eq("owner") ?: "", ArgumentMatchers.startsWith("writing-chat:") ?: "", eq(BigDecimal("2.0")) ?: BigDecimal.ZERO)
-        reset(credits)
-        `when`(credits.reserve(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ONE)).thenReturn("res-2")
-        `when`(client.stream(anyMap(), anyString(), anyOut())).thenReturn(WritingAiClient.StreamOutcome(failed = true))
-        service.relay("owner", mapOf("request" to "hi"), "Bearer user", ByteArrayOutputStream()) {}
-        verify(credits).release(eq("owner") ?: "", ArgumentMatchers.startsWith("writing-chat:") ?: "")
-        verify(credits, never()).settle(anyString(), anyString(), ArgumentMatchers.any(BigDecimal::class.java) ?: BigDecimal.ZERO)
+    fun `the internal chat turn keeps the same errors for another author's work`() {
+        `when`(scopes.resolve("work", "intruder", QaScopeRequest(2, "r2"))).thenThrow(ContentFailure(404, "작품을 찾을 수 없어요."))
+        val error = assertThrows(ContentFailure::class.java) { service.turn("work", "intruder", "thread", ask, null) }
+        assertEquals(404 to "작품을 찾을 수 없어요.", error.status to error.message)
     }
 }
