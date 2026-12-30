@@ -264,6 +264,7 @@ class StepResult(BaseModel):
     result: (QaStepResult | PlanResponse | DraftResponse | PatchResponse | PlanRevision | ResearchResponse | PlatformResult | SimulationResult | ReviewResponse | WorldReviewResponse
              | EnrichResponse | ImpactResponse | RatingResponse | ActionResult | None) = None
     error: str | None = None  # 실패 사유, skipped면 건너뛴 이유
+    errorStatus: int | None = None  # 실패한 단계의 상태 코드(#91). 제공사 장애(503 등)와 제품이 실패로 끝낸 것(409·422·502)을 문구 없이 구분한다. 추가 전 기록과 도중에 멈춘 장면에는 없다
     approval: Literal['approved', 'declined'] | None = None  # Writing 결과·시뮬레이션 장면·World 보강 제안·계획 수정안 반영에 대한 작가의 답
     selected: list[int] | None = None  # World 보강 제안 중 작가가 골라 반영한 수정안 번호(#795). 없으면 모두다
     source: Literal['previous_turn'] | None = None  # 화면에 보이려고 이전 턴에서 복사한 단계(#924). 이번 턴 판단(가드·검수 허용·지난 검수 찾기)에서 뺀다. 없으면 이번 턴에 실행한 단계다

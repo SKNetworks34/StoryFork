@@ -407,5 +407,8 @@ def _failure(text: str, server: str) -> ContentMcpFailure:
         reason = ' '.join(parts[:3]) if status is not None else 'HTTP 형식이 아닌 도구 오류'
         logger.warning('%s MCP 도구 오류: %s', server, reason)
         tracing.client().update_current_span(metadata={'contentError': reason, 'mcpServer': server})
-        return ContentMcpFailure(502, f'{server} 작업에 실패했습니다.')
+        failure = ContentMcpFailure(502, f'{server} 작업에 실패했습니다.')
+        if status is not None:
+            failure.status_code = status  # 평가가 의존 서비스 장애를 제품 실패와 구분한다(#91). 응답·재시도는 status(502)만 본다
+        return failure
     return ContentMcpFailure(status, detail.strip()[:200] or f'{server} 작업을 완료할 수 없습니다.')

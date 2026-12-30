@@ -19,6 +19,7 @@ from langgraph.types import Command, interrupt
 from app import tracing
 from app.content_mcp import service as content_mcp
 from app.content_mcp.errors import ContentMcpFailure
+from app.orchestration.errors import step_status
 from app.orchestration.models import CONTENT_ACTION
 
 MCP_CALLS = 10  # 턴당 MCP 도구 호출 상한. 서브 에이전트 한도(TOOL_CALLS)와 따로 센다.
@@ -70,7 +71,7 @@ def _result(step: dict | None, call: dict, content: str, failed: bool = False, *
 
 def _failed(call: dict, label: str, error: ContentMcpFailure) -> Command:
     """쓰기 실패: 단계 failed로 남겨 남은 호출을 막는다(다시 시도하거나 덮어쓰지 않는다)."""
-    step = {'feature': CONTENT_ACTION, 'when': 'always', 'status': 'failed', 'error': str(error)}
+    step = {'feature': CONTENT_ACTION, 'when': 'always', 'status': 'failed', 'error': str(error), 'errorStatus': step_status(error)}
     return _result(step, call, f'[실패] {label}: {error}', failed=True)
 
 

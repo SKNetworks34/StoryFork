@@ -48,6 +48,7 @@ from app.simulation.models import GAP_LABELS, SimulationPlan
 from app.story_qa import service as story_qa
 from app.story_qa.errors import StoryQaFailure
 from app.story_qa.models import QUOTE_LIMIT, AnswerRequest, Excerpt
+from app.orchestration.errors import step_status
 from app.orchestration.models import CHOICES_MAX, REQUEST_MAX, Choice, QaStepResult, current_feature, utf16_len
 from app.world_review import service as world_review
 from app.world_review.errors import WorldReviewFailure
@@ -228,7 +229,7 @@ def _name(step: dict) -> str:
 
 def _fail(step: dict, error: Exception, turn: dict) -> None:
     """단계를 실패로 남긴다. 세계관 없음은 다음 행동을 싣는다(#910)."""
-    step.update(status='failed', error=str(error))
+    step.update(status='failed', error=str(error), errorStatus=step_status(error))
     if _no_world(error):
         _guide_no_world(turn, step)
 

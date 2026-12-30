@@ -61,6 +61,7 @@ def test_approved_draft_text_is_appended_so_the_existing_draft_is_kept(monkeypat
     ('HTTP 409 CONFLICT\n초안이 최신이 아니에요.', 409, '초안이 최신이 아니에요.'),
     ('HTTP 401 AUTHENTICATION_REQUIRED\n인증이 필요해요.', 401, '인증이 필요해요.'),
     ('HTTP 500', 502, 'Content 작업에 실패했습니다.'),
+    ('HTTP 429', 502, 'Content 작업에 실패했습니다.'),
     ('Invalid arguments', 502, 'Content 작업에 실패했습니다.'),
 ])
 def test_tool_errors_keep_content_status_and_detail_or_close_as_502(monkeypatch, text, status, message):
@@ -637,3 +638,15 @@ def test_call_reports_a_short_activity_and_failure_without_raw_arguments(monkeyp
     assert [(r['label'], r['target'], r['status']) for r in (s['activity'] for s in seen)] == [
         ('회차 읽기', '3화', 'running'), ('회차 읽기', '3화', 'done'),
         ('세계관 설정 카드 수정', '카엘, 리나', 'running'), ('세계관 설정 카드 수정', '카엘, 리나', 'failed')]
+
+
+@pytest.mark.parametrize('text, status, product', [('HTTP 503 DOWN', 503, False), ('HTTP 429', 429, False), ('Invalid arguments', 502, True),
+                                                   ('HTTP 409 CONFLICT\n충돌', 409, True)])
+def test_the_step_status_tells_a_service_outage_from_a_product_failure(monkeypatch, text, status, product):
+    """화면·HTTP에 쓰는 status(502)는 그대로고, 평가가 읽는 상태만 원래 값이다(#91)."""
+    from app.evaluation.writing.judge import is_product_failure
+    from app.orchestration.errors import step_status
+    content(monkeypatch, {'episode_read': (True, text)})
+    with pytest.raises(ContentMcpFailure) as error:
+        service.call('episode_read', {'id': 'work', 'number': 3})
+    assert step_status(error.value) == status and is_product_failure(error.value) is product

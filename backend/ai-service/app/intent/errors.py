@@ -4,6 +4,7 @@
 """
 
 ROUTER_FAILED_MESSAGE = '요청 분류에 실패했습니다.'
+FAILED_PREFIXES = (ROUTER_FAILED_MESSAGE, 'AI 제공사')  # 판정 실패 문구(agent._provider_message 포함)의 시작. 집필 평가(P)가 장애로 끝난 턴을 알아본다(#91)
 
 
 class IntentFailure(Exception):
