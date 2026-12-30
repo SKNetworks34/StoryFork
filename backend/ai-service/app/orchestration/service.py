@@ -101,6 +101,7 @@ CONVERSATION_BUSY_MESSAGE = '진행 중인 작업이 끝난 뒤에 바꿀 수 �
 TITLE_LENGTH = 40
 STREAM_FAILED_MESSAGE = '작업을 완료할 수 없습니다.'
 LEFT_MESSAGE = '연결이 끊겨 여기서 멈췄어요. 이미 끝난 작업은 그대로예요.'
+REVIEW_LEFT = '연결이 끊겨 다시 쓴 글은 검수하지 않았어요.'
 SUMMARY_MAX = 2000  # 요약 지시는 1,000자 이내다. 넘으면 이 길이에서 잘라 쓴다(사용자 결정 2026-11-25, #891)
 REWRITES = 2  # 원고 반영 대기에서 턴당 다시 쓰기 횟수(#795, 비용 상한)
 REWRITE_LIMIT = '이 요청에서는 더 다시 쓸 수 없어요. 반영하거나 반영하지 않기로 정해 주세요.'
@@ -109,7 +110,7 @@ NOT_EDITABLE = '지금은 고쳐서 승인할 작업이 없어요.'
 
 
 # 스트림을 받던 쪽이 떠나면 멈추게 하는 신호(#84). 메인·장면 에이전트에만 주어 도는 노드가 끝나고 체크포인트가 남은 뒤, 다음 노드(모델 호출·도구) 앞에서 멈춘다.
-# 바깥 그래프에는 주지 않는다: apply·finish는 모델을 부르지 않으므로 이미 승인한 반영과 다 만든 답은 끝까지 저장한다.
+# 바깥 그래프에는 주지 않는다: 이미 승인한 반영(apply)과 턴 저장(finish)은 끝까지 한다. apply에서 모델을 부르는 것은 다시 쓰기뿐이고, 떠난 뒤에는 새 검수를 부르지 않는다.
 LEAVING: ContextVar[RunControl | None] = ContextVar('leaving', default=None)
 
 
@@ -377,6 +378,7 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
     실패하면 마지막 결과를 보존한 채 단계 실패로 남긴다(반영 실패와 같다). 횟수는 실패해도 쓴다.
     """
     call = state['writingCall']
+    rewritten = {'steps': steps, 'rewrites': state.get('rewrites', 0) + 1, 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
     try:
         with tracing.observe('step.writing_editing', as_type='agent'):
             step['result'] = tools.write(call).model_dump(mode='json')
@@ -386,6 +388,11 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
     reviewed = next((s for s in steps[steps.index(step) + 1:] if s['feature'] == 'manuscript_review'), None)
     check = tools._check(state['inputs'], ((reviewed or {}).get('result') or {}).get('check'))
     if step['status'] == 'completed' and reviewed and check and call.get('base'):
+        if (leaving := LEAVING.get()) and leaving.drain_requested:  # 앞 글의 검수 결과를 새 글의 것처럼 남기지 않는다
+            reviewed.update(status='skipped', error=REVIEW_LEFT)
+            reviewed.pop('result', None)
+            reviewed.pop('errorStatus', None)
+            return rewritten
         try:
             with tracing.observe('step.manuscript_review', as_type='agent'):
                 target = tools._target(state, tools.ReviewFailure, tools.NO_REVIEW_TARGET)  # 첫 실행과 같은 대상 확인(없으면 단계 실패)
@@ -396,7 +403,7 @@ def _rewrite(state: State, steps: list[dict], step: dict, answer: dict) -> State
                 reviewed.pop('errorStatus', None)
         except tools.FAILURES as error:
             reviewed.update(status='failed', error=str(error), errorStatus=step_status(error))
-    return {'steps': steps, 'rewrites': state.get('rewrites', 0) + 1, 'retrievalScope': answer.get('scope') or state.get('retrievalScope')}
+    return rewritten
 
 
 def _pending(state: State) -> dict | None:
@@ -931,7 +938,8 @@ async def stream(data: OrchestrationRequest, authorization: str = '', control: R
     (edit)이면 멈춘 payload의 장면을 step으로 알린 뒤 waiting(awaitingScene)을 보낸다. 응답 헤더를 보낸 뒤라
     새 대화 메시지의 판정 실패는 턴을 저장한 뒤 done(status=failed)으로 끝난다. 그 밖의 판정 실패와 대화 오류는 error로 알린다.
 
-    control에 멈춤을 요청하면(받던 쪽이 떠남) 새 모델 호출·도구를 시작하지 않고 done 없이 끝난다. 답이 다 만들어진 뒤면 저장하고 done까지 간다.
+    control에 멈춤을 요청하면(받던 쪽이 떠남) 새 모델 호출·도구를 시작하지 않고 done 없이 끝난다.
+    답변이 흘러나오는 도중이면 그 답은 저장되지 않는다. 턴 저장(finish)에 들어간 뒤면 저장하고 done까지 간다.
     """
     errors = {ConversationMismatch: CONVERSATION_MISMATCH_MESSAGE,
               NothingToResume: NOTHING_TO_RESUME_MESSAGE, ConversationUnavailable: CONVERSATION_UNAVAILABLE_MESSAGE,

@@ -29,9 +29,11 @@ from app.orchestration.models import OrchestrationRequest
 logger = logging.getLogger(__name__)
 CORE_TIMEOUT = httpx.Timeout(3, connect=1)  # Content의 Core 호출과 같다
 CONTENT_TIMEOUT = httpx.Timeout(30, connect=1)  # 이어가기는 Content가 AI의 대화 이력을 다시 읽는다
-STEP_GRACE = 180  # 끊긴 뒤 도는 노드를 기다리는 상한(초). 가장 긴 바로 집필이 기획 50초 + 원고 120초다. 넘으면 취소한다
+# 끊긴 뒤 도는 노드를 기다리는 상한(초). 넘으면 취소한다. 가장 긴 노드는 바로 집필의 다시 쓰기다: 일시 장애 재시도(DEC-61)까지 기획 50+1+50, 원고 120+1+120 = 342초
+STEP_GRACE = 360
 SHUTDOWN_GRACE = 20  # 서버가 종료될 때의 상한. Compose stop_grace_period(60초) 안에 uvicorn 대기 10초 + 이 값 + 해제 10초가 든다
-RELEASE_WAITS = (1, 2, 4, 8, 16, 32, *[60] * 9)  # 실패한 해제를 다시 부르는 간격, 약 10분. 배포의 Core 재시작(healthy까지 최대 약 200초)보다 길다
+RELEASE_WAITS = (1, 2, 4, 8, 16, 32, *[60] * 9)  # 실패한 정산·해제를 다시 부르는 간격, 약 10분. 배포의 Core 재시작(healthy까지 최대 약 200초)보다 길다
+CREDIT_REFUSED = {'RESERVATION_CLOSED', 'RESERVATION_NOT_FOUND', 'INVALID_CREDIT_REQUEST'}  # 다시 불러도 같은 Core의 확정 거절
 AUTHOR_FIELDS = {'request', 'resume', 'operation', 'inputs', 'simulation', 'page', 'attachments'}  # 실행 본문에서 작가가 적은 값이 그대로 오는 칸
 
 
@@ -110,7 +112,7 @@ async def _core(path: str, label: str, **request) -> dict:
         raise ChatRejected(401, '서버 인증이 필요합니다.', 'UNAUTHORIZED')
     if response.status_code == 409 and value.get('code') == 'INSUFFICIENT_CREDIT':
         raise ChatRejected(409, '크레딧이 부족합니다.', 'INSUFFICIENT_CREDIT')
-    raise ChatRejected(502, f'{label} 서비스 연동에 실패했습니다.', 'CORE_UPSTREAM_ERROR')
+    raise ChatRejected(502, f'{label} 서비스 연동에 실패했습니다.', value['code'] if value.get('code') in CREDIT_REFUSED else 'CORE_UPSTREAM_ERROR')
 
 
 async def _member(authorization: str) -> str:
@@ -168,9 +170,9 @@ def _background(work) -> asyncio.Task:
 class Turn:
     """예약을 잡은 채팅 한 턴. `close`는 여러 번 불러도 예약을 한 번만 닫는다."""
 
-    def __init__(self, data: OrchestrationRequest, authorization: str, member: str):
-        self.data, self.authorization = data, authorization
-        self.hold = {'memberId': member, 'operationKey': f'writing-chat:{uuid4()}'}
+    def __init__(self, data: OrchestrationRequest, authorization: str, key: tuple[str, str]):
+        self.data, self.authorization, self.key = data, authorization, key
+        self.hold = {'memberId': key[0], 'operationKey': f'writing-chat:{uuid4()}'}
         self.credits: float | None = None  # done이 알린 확정 금액. 없으면 완료되지 않은 턴이다
         self.held = True
         self.control = RunControl()  # 받던 쪽이 떠나면 다음 모델 호출·도구 앞에서 멈추게 하는 신호
@@ -219,31 +221,35 @@ class Turn:
                 if not (await asyncio.wait([self.task], timeout=STEP_GRACE))[0]:
                     self.task.cancel()
                     await asyncio.wait([self.task])
-            if not self.held or self.credits is not None and await self._tell('settle', actual=min(self.credits, self.data.creditLimit)):
-                return
-            if not await self._tell('release'):
-                _background(self._release_later())  # 받는 사람을 기다리게 하지 않는다
+            if self.held and not await self._end_hold():
+                _background(self._end_later())  # 받는 사람을 기다리게 하지 않는다
         finally:
-            OPEN.discard(self)
+            del OPEN[self.key]
 
-    async def _release_later(self) -> None:
+    async def _end_later(self) -> None:
         for wait in RELEASE_WAITS:
             await asyncio.sleep(wait)
-            if await self._tell('release'):
+            if await self._end_hold():
                 return
         logger.error('writing chat credit hold left open: %s', self.hold['operationKey'])
 
-    async def _tell(self, action: str, **body) -> bool:
-        for _ in range(2):  # Core 순간 장애만 한 번 더. 같은 operationKey라 두 번 가도 결과는 같다
+    async def _end_hold(self) -> bool:
+        """확정 금액이 있으면 정산, 없으면 해제한다. 예약이 닫혔으면 True. 장애로 정산하지 못한 답을 해제로 바꾸지 않는다."""
+        for _ in range(2):  # 같은 operationKey라 두 번 가도 결과는 같다
+            action, body = ('release', {}) if self.credits is None else ('settle', {'actual': min(self.credits, self.data.creditLimit)})
             try:
                 await _core(f'/internal/v1/credits/reservations/{action}', '크레딧', json={**self.hold, **body})
                 return True
             except ChatRejected as error:
                 logger.warning('writing chat credit %s failed: %s %s', action, error.status, error.code)
+                if error.code == 'RESERVATION_CLOSED':
+                    return True
+                if error.code in CREDIT_REFUSED:
+                    self.credits = None  # Core가 이 정산을 받지 않는다. 예약이라도 푼다
         return False
 
 
-OPEN: set[Turn] = set()
+OPEN: dict[tuple[str, str], Turn | None] = {}  # (회원, 대화)마다 도는 턴 하나. Content의 확인을 기다리는 동안은 None이다
 
 
 async def open_turn(request: Request) -> AsyncIterator[Turn]:
@@ -251,11 +257,17 @@ async def open_turn(request: Request) -> AsyncIterator[Turn]:
     authorization = request.headers.get('authorization', '')
     member = await _member(authorization)
     with LIMITER.seat(member):
-        turn = Turn(await _prepared(request, authorization), authorization, member)
-        # 나간 뒤에도 도는 노드가 끝날 때까지는 옛 승인 카드가 보인다. 그 사이의 재승인이 같은 글을 두 번 반영하지 않게 한다.
-        if any(turn.data.conversation.threadId == other.data.conversation.threadId for other in OPEN):
+        # 나간 뒤에도 도는 노드가 끝날 때까지는 옛 승인 카드가 보인다. 그 사이의 재승인이 같은 글을 두 번 반영하거나 다음 쓰기에 적용되지 않게,
+        # Content를 기다리기 전에 막는다. 아직 확인하지 않은 대화 id라 회원과 함께 묶는다.
+        key = (member, request.path_params['thread_id'])
+        if key in OPEN:
             raise ChatRejected(409, '이 대화의 앞선 작업을 마무리하는 중이에요. 잠시 후 다시 시도해 주세요.')
-        OPEN.add(turn)
+        OPEN[key] = None
+        try:
+            turn = OPEN[key] = Turn(await _prepared(request, authorization), authorization, key)
+        except BaseException:  # 연결 끊김의 취소도 자리를 돌려준다
+            del OPEN[key]
+            raise
         try:
             await turn.reserve()
             yield turn
@@ -268,12 +280,12 @@ async def shutdown() -> None:
 
     uvicorn은 --timeout-graceful-shutdown이 지나면 요청을 취소만 하고 기다리지 않으므로 여기서 기다린다.
     """
-    for turn in list(OPEN):
+    for turn in filter(None, list(OPEN.values())):
         turn.closing = turn.closing or _background(turn._close())
     if BACKGROUND:
         await asyncio.wait(BACKGROUND, timeout=SHUTDOWN_GRACE)
-    for turn in OPEN:
-        if turn.task:
+    for turn in OPEN.values():
+        if turn and turn.task:
             turn.task.cancel()
     if BACKGROUND and (await asyncio.wait(BACKGROUND, timeout=10))[1]:
         logger.error('writing chat credit holds left open at shutdown: %d', len(BACKGROUND))

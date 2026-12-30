@@ -12,13 +12,15 @@ import pytest
 from fastapi.sse import ServerSentEvent
 
 from app.main import create_app
+from app.manuscript_review.models import ReviewResponse
 from app.orchestration import chat, service
 
 from traced import MEMBER
 
 from .conftest import PREPARED
-from .stubs import DRAFT, QA, FakeMain, fake_agents, plan
+from .stubs import DRAFT, PATCH, QA, REVIEW, FakeMain, fake_agents, plan
 from .test_page_mcp import EDIT, PAGE, content, only_content, writes
+from .test_service import versions
 
 RELEASE_WAITS = getattr(chat, 'RELEASE_WAITS', ())
 PATH = '/api/v1/ai/works/w1/chat/sessions/t1/messages'
@@ -202,10 +204,42 @@ def test_the_settled_amount_never_exceeds_the_hold(upstream, monkeypatch):
     assert upstream.body('settle')[0]['actual'] == 50
 
 
-def test_a_settlement_core_keeps_refusing_ends_as_one_release(upstream, ran):
-    upstream.answers['settle'] = lambda request: httpx.Response(503)
+def test_a_finished_turn_is_settled_later_with_the_same_key_when_core_is_down(upstream, ran, monkeypatch):
+    """저장된 답이 Core 순간 장애 때문에 무료가 되지 않는다."""
+    monkeypatch.setattr(chat, 'RELEASE_WAITS', (0.02,) * 3)
+    upstream.answers['settle'] = lambda request: None if upstream.names().count('settle') > 3 else httpx.Response(503)
+
+    async def run():
+        await send(create_app())
+        await asyncio.sleep(0.3)
+
+    asyncio.run(run())
+    assert upstream.names()[3:] == ['settle'] * 4 and not chat.BACKGROUND
+    assert len({(body['operationKey'], body['actual']) for body in upstream.body('settle')}) == 1
+
+
+@pytest.mark.parametrize(('status', 'code'), [(422, 'INVALID_CREDIT_REQUEST'), (404, 'RESERVATION_NOT_FOUND')])
+def test_a_settlement_core_refuses_for_good_ends_as_one_release(upstream, ran, status, code):
+    upstream.answers['settle'] = lambda request: httpx.Response(status, json={'code': code})
     asyncio.run(send(create_app()))
-    assert upstream.names()[3:] == ['settle', 'settle', 'release']
+    assert upstream.names()[3:] == ['settle', 'release']
+
+
+@pytest.mark.parametrize('action', ['settle', 'release'])
+def test_a_hold_core_already_closed_is_not_retried_or_logged_as_left_open(upstream, ran, monkeypatch, caplog, action):
+    monkeypatch.setattr(chat, 'RELEASE_WAITS', (0.02,) * 3)
+    upstream.answers[action] = lambda request: httpx.Response(409, json={'code': 'RESERVATION_CLOSED'})
+    if action == 'release':
+        async def stream(data, authorization='', control=None):
+            yield ServerSentEvent(event='error', data={'message': '실패'})
+        monkeypatch.setattr(service, 'stream', stream)
+
+    async def run():
+        await send(create_app())
+        await asyncio.sleep(0.2)
+
+    asyncio.run(run())
+    assert upstream.names()[3:] == [action] and 'left open' not in caplog.text
 
 
 async def left(send_body=BODY, after=b'event: ', settle=0.05):
@@ -321,6 +355,34 @@ def test_leaving_during_a_tool_starts_no_further_model_call_and_is_free(upstream
     calls = fake_agents(monkeypatch, plan('story_context'))  # 같은 대화의 다음 요청은 새 턴으로 정상 실행된다
     assert Leaver().run(upstream, request='다시 물을게', inputs={'story_context': QA}) == ['settle']
     assert [t.request for t in saved()] == ['다시 물을게']
+
+
+@pytest.mark.parametrize('leaves', [True, False])
+def test_leaving_during_a_rewrite_starts_no_new_review_and_never_shows_the_old_one_for_the_new_text(upstream, monkeypatch, leaves):
+    fake_agents(monkeypatch, plan('writing_editing', 'manuscript_review'))
+    versions(monkeypatch)
+    reviewed, leave = [], Leaver()
+
+    def review_candidate(data, base, written, scope=None):
+        reviewed.append(written['after'])
+        return ReviewResponse(workId=data.workId, episode=data.episode, revision=base['revision'], check=data.check, gaps=[], model='m',
+                              providerResponseId='r', usage=None, findings=[], candidate={'selection': None})
+
+    monkeypatch.setattr(service.tools.manuscript_review, 'review_candidate', review_candidate)
+    leave.run(upstream, request='고치고 검수해줘', target={'workId': 'w1', 'episode': 3}, inputs={'writing_editing': PATCH, 'manuscript_review': REVIEW})
+    patch = service.tools.writing.patch
+    if leaves:
+        monkeypatch.setattr(service.tools.writing, 'patch', leave.during(patch))
+    assert leave.run(upstream, resume={'approved': False, 'refresh': True}) == ['settle']
+    writing, review = saved()[-1].reply.steps
+    assert writing.result.after == '버전2'
+    assert reviewed == (['버전1'] if leaves else ['버전1', '버전2'])
+    assert (review.status, review.error, review.result is None) == (('skipped', service.REVIEW_LEFT, True) if leaves else ('completed', None, False))
+    if leaves:  # 돌아와 다시 쓰면 검수도 다시 돈다
+        monkeypatch.setattr(service.tools.writing, 'patch', patch)
+        Leaver().run(upstream, resume={'approved': False, 'refresh': True})
+        review = saved()[-1].reply.steps[1]
+        assert reviewed == ['버전1', '버전3'] and (review.status, review.error) == ('completed', None)
 
 
 @pytest.mark.parametrize('at', ['finish', 'summarize'])
@@ -481,9 +543,46 @@ def test_a_conversation_still_stopping_refuses_the_next_turn_until_its_step_is_s
         await gone.wait()
         status, body = refused(await send(app))
         assert (status, body['detail']) == (409, '이 대화의 앞선 작업을 마무리하는 중이에요. 잠시 후 다시 시도해 주세요.')
-        assert upstream.names().count('reservations') == 1
+        assert upstream.names().count('messages') == 1  # Content 확인(최대 30초)을 기다리기 전에 거절한다
         await first
         assert (await send(app))['status'] == 200
+
+    asyncio.run(run())
+
+
+def test_a_conversation_is_taken_while_content_checks_it_and_given_back_when_that_fails(upstream, ran):
+    async def run():
+        app = create_app()
+        upstream.answers['messages'] = httpx.Response(404, json={'detail': '없음'})
+        upstream.delay = 0.02
+        both = await asyncio.gather(send(app), send(app))
+        assert sorted(out['status'] for out in both) == [404, 409]
+        del upstream.answers['messages']
+        assert (await send(app))['status'] == 200
+
+    asyncio.run(run())
+    assert not chat.OPEN
+
+
+def test_another_member_naming_the_same_conversation_does_not_block_its_owner(upstream, monkeypatch):
+    async def run():
+        go, started = asyncio.Event(), asyncio.Event()
+
+        async def stream(data, authorization='', control=None):
+            started.set()
+            await go.wait()
+            yield ServerSentEvent(event='done', data={'credits': 0})
+
+        monkeypatch.setattr(service, 'stream', stream)
+        upstream.answers['verify'] = lambda request: httpx.Response(200, json={
+            'memberId': request.headers['authorization'].split()[1], 'credential': 'session'})
+        app = create_app()
+        stranger = asyncio.create_task(send(app, bearer='Bearer stranger'))
+        await started.wait()
+        owner = asyncio.create_task(send(app, bearer='Bearer owner'))
+        await asyncio.sleep(0.05)
+        go.set()
+        assert [(await turn)['status'] for turn in (stranger, owner)] == [200, 200]
 
     asyncio.run(run())
 
