@@ -2,6 +2,7 @@
 
 회원 확인·크레딧은 Core가, 작품 권한·입력 확인·실행 본문은 Content가 판단하고 AI는 그 결과를 따른다. 확인·호출 제한·예약을 모두
 응답을 시작하기 전(의존성 `open_turn`)에 끝내므로 실패는 SSE가 아니라 HTTP 오류다. 예약은 실행이 끝나면 정산, 실패·끊김이면 해제로 한 번만 닫는다.
+끊기면 바로 취소하지 않는다: 도는 노드(스레드의 초안 저장·유료 호출)가 끝나고 체크포인트가 남은 뒤 멈추며, 그때까지 예약과 호출 제한 자리를 쥔다.
 """
 
 import asyncio
@@ -9,7 +10,7 @@ import logging
 import os
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
-from contextlib import aclosing, contextmanager
+from contextlib import aclosing, contextmanager, suppress
 from time import monotonic
 from urllib.parse import quote
 from uuid import uuid4
@@ -19,6 +20,7 @@ import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.sse import ServerSentEvent
+from langgraph.runtime import RunControl
 from pydantic import ValidationError
 
 from app.orchestration import service
@@ -27,6 +29,10 @@ from app.orchestration.models import OrchestrationRequest
 logger = logging.getLogger(__name__)
 CORE_TIMEOUT = httpx.Timeout(3, connect=1)  # Content의 Core 호출과 같다
 CONTENT_TIMEOUT = httpx.Timeout(30, connect=1)  # 이어가기는 Content가 AI의 대화 이력을 다시 읽는다
+STEP_GRACE = 180  # 끊긴 뒤 도는 노드를 기다리는 상한(초). 가장 긴 바로 집필이 기획 50초 + 원고 120초다. 넘으면 취소한다
+SHUTDOWN_GRACE = 20  # 서버가 종료될 때의 상한. Compose stop_grace_period(60초) 안에 uvicorn 대기 10초 + 이 값 + 해제 10초가 든다
+RELEASE_WAITS = (1, 2, 4, 8, 16, 32, *[60] * 9)  # 실패한 해제를 다시 부르는 간격, 약 10분. 배포의 Core 재시작(healthy까지 최대 약 200초)보다 길다
+AUTHOR_FIELDS = {'request', 'resume', 'operation', 'inputs', 'simulation', 'page', 'attachments'}  # 실행 본문에서 작가가 적은 값이 그대로 오는 칸
 
 
 class ChatRejected(Exception):
@@ -109,7 +115,7 @@ async def _core(path: str, label: str, **request) -> dict:
 
 async def _member(authorization: str) -> str:
     """Core가 확인한 회원 UUID. 토큰 내용은 AI가 읽어 판단하지 않는다(`tracing.member_id`는 추적용이다)."""
-    if not authorization[:7].lower() == 'bearer ' or not authorization[7:].strip():
+    if not authorization[:7].lower() == 'bearer ' or not authorization[7:].strip() or not authorization.isascii():
         raise ChatRejected(401, '서버 인증이 필요합니다.', 'UNAUTHORIZED')
     verified = await _core('/internal/v1/auth/verify', '인증', headers={'Authorization': authorization})
     if verified.get('credential') == 'api-key':
@@ -117,6 +123,12 @@ async def _member(authorization: str) -> str:
     if verified.get('credential') != 'session' or not verified.get('memberId'):
         raise ChatRejected(502, '인증 서비스 응답을 확인할 수 없습니다.', 'CORE_UPSTREAM_ERROR')
     return verified['memberId']
+
+
+def _authored(error: dict) -> bool:
+    """작가가 적은 값의 오류인지. 없는 칸·모르는 칸과 Content가 채우는 칸(서명 토큰 등)은 두 서비스의 계약이 어긋난 것이다."""
+    loc = error['loc']
+    return loc[:1] and loc[0] in AUTHOR_FIELDS and loc[:2] != ('resume', 'scope') and error['type'] not in ('missing', 'extra_forbidden')
 
 
 async def _prepared(request: Request, authorization: str) -> OrchestrationRequest:
@@ -132,11 +144,25 @@ async def _prepared(request: Request, authorization: str) -> OrchestrationReques
     if response.is_success:
         try:
             data = OrchestrationRequest.model_validate(value)
-        except ValidationError:  # 첨부 디코딩처럼 AI만 확인하는 입력 규칙
-            raise ChatRejected(422, '집필 AI가 받을 수 없는 입력이에요. 첨부와 입력 내용을 확인해 주세요.') from None
-        if data.creditLimit and data.conversation:
-            return data
+        except ValidationError as error:
+            wrong = error.errors(include_url=False, include_context=False, include_input=False)
+            if all(_authored(e) for e in wrong):  # 첨부 디코딩처럼 AI만 확인하는 입력 규칙
+                raise ChatRejected(422, '집필 AI가 받을 수 없는 입력이에요. 첨부와 입력 내용을 확인해 주세요.') from None
+            logger.error('writing chat body from content is invalid: %s', [('.'.join(map(str, e['loc'])), e['type']) for e in wrong])  # 값은 남기지 않는다
+        else:
+            if data.creditLimit and data.conversation:
+                return data
     raise ChatRejected(502, '콘텐츠 서비스 연동에 실패했습니다.', 'CONTENT_UPSTREAM_ERROR')
+
+
+BACKGROUND: set[asyncio.Task] = set()  # 응답과 따로 도는 정리 작업. 참조가 없으면 도중에 사라질 수 있다
+
+
+def _background(work) -> asyncio.Task:
+    task = asyncio.create_task(work)
+    BACKGROUND.add(task)
+    task.add_done_callback(BACKGROUND.discard)
+    return task
 
 
 class Turn:
@@ -146,46 +172,66 @@ class Turn:
         self.data, self.authorization = data, authorization
         self.hold = {'memberId': member, 'operationKey': f'writing-chat:{uuid4()}'}
         self.credits: float | None = None  # done이 알린 확정 금액. 없으면 완료되지 않은 턴이다
-        self.closed = False
+        self.held = True
+        self.control = RunControl()  # 받던 쪽이 떠나면 다음 모델 호출·도구 앞에서 멈추게 하는 신호
         self.task: asyncio.Task | None = None
+        self.receive = None
+        self.closing: asyncio.Task | None = None
 
     async def reserve(self) -> None:
         try:
             reservation = await _core('/internal/v1/credits/reservations', '크레딧', json={**self.hold, 'amount': self.data.creditLimit})
         except ChatRejected as error:
-            self.closed = error.code == 'INSUFFICIENT_CREDIT'  # 그 밖의 실패는 잡혔는지 모르므로 close가 해제한다
+            self.held = error.code != 'INSUFFICIENT_CREDIT'  # 그 밖의 실패는 잡혔는지 모르므로 close가 해제한다
             raise
         self.data.creditReservationId = reservation.get('id')
 
     async def _run(self, send) -> None:
-        async with send, aclosing(service.stream(self.data, self.authorization)) as events:
+        async with send, aclosing(service.stream(self.data, self.authorization, self.control)) as events:
             async for event in events:
                 if event.event == 'done':
                     self.credits = event.data.get('credits')
                 elif event.event == 'error':
                     self.credits = None
-                await send.send(event)
+                with suppress(anyio.BrokenResourceError):  # 받는 쪽이 떠나도 실행은 멈출 곳까지 간다
+                    await send.send(event)
 
     async def events(self) -> AsyncIterator[ServerSentEvent]:
-        # 실행을 별도 task에 둔다: 끊김이 이벤트를 내보내는 순간에 와도 close가 그 task를 취소해 실행을 확실히 멈춘다.
-        send, receive = anyio.create_memory_object_stream[ServerSentEvent](0)
+        # 실행을 별도 task에 둔다: 끊김의 취소가 도는 노드에 닿지 않고, 멈추는 때는 close가 정한다.
+        send, self.receive = anyio.create_memory_object_stream[ServerSentEvent](0)
         self.task = asyncio.create_task(self._run(send))
-        async with receive:
-            async for event in receive:
+        async with self.receive:
+            async for event in self.receive:
                 yield event
         await self.close()  # 화면이 스트림 끝을 본 때에는 잔액이 이미 정산돼 있다
 
     async def close(self) -> None:
-        """실행을 멈춘 뒤 완료한 턴은 정산하고 나머지는 해제한다. 끊김의 취소가 이 호출까지 취소하지 못하게 막는다."""
-        if self.closed:
-            return
-        self.closed = True
+        """실행을 멈춘 뒤 완료한 턴은 정산하고 나머지는 해제한다. 정리는 따로 도는 task라 끊김·종료의 취소가 닿지 않는다."""
+        self.closing = self.closing or _background(self._close())
         with anyio.CancelScope(shield=True):
+            await asyncio.shield(self.closing)
+
+    async def _close(self) -> None:
+        try:
             if self.task:
-                self.task.cancel()
-                await asyncio.wait([self.task])
-            if self.credits is None or not await self._tell('settle', actual=min(self.credits, self.data.creditLimit)):
-                await self._tell('release')
+                self.control.request_drain('reader left')
+                self.receive.close()  # 이벤트를 내보내다 끊기면 events()가 닫히지 않아 실행이 전송에서 멈춰 있다
+                if not (await asyncio.wait([self.task], timeout=STEP_GRACE))[0]:
+                    self.task.cancel()
+                    await asyncio.wait([self.task])
+            if not self.held or self.credits is not None and await self._tell('settle', actual=min(self.credits, self.data.creditLimit)):
+                return
+            if not await self._tell('release'):
+                _background(self._release_later())  # 받는 사람을 기다리게 하지 않는다
+        finally:
+            OPEN.discard(self)
+
+    async def _release_later(self) -> None:
+        for wait in RELEASE_WAITS:
+            await asyncio.sleep(wait)
+            if await self._tell('release'):
+                return
+        logger.error('writing chat credit hold left open: %s', self.hold['operationKey'])
 
     async def _tell(self, action: str, **body) -> bool:
         for _ in range(2):  # Core 순간 장애만 한 번 더. 같은 operationKey라 두 번 가도 결과는 같다
@@ -197,14 +243,37 @@ class Turn:
         return False
 
 
+OPEN: set[Turn] = set()
+
+
 async def open_turn(request: Request) -> AsyncIterator[Turn]:
     """회원 확인 → 호출 제한 → Content의 권한·입력 확인 → 예약. 응답이 끝나거나 끊기면 예약과 자리를 돌려준다."""
     authorization = request.headers.get('authorization', '')
     member = await _member(authorization)
     with LIMITER.seat(member):
         turn = Turn(await _prepared(request, authorization), authorization, member)
+        # 나간 뒤에도 도는 노드가 끝날 때까지는 옛 승인 카드가 보인다. 그 사이의 재승인이 같은 글을 두 번 반영하지 않게 한다.
+        if any(turn.data.conversation.threadId == other.data.conversation.threadId for other in OPEN):
+            raise ChatRejected(409, '이 대화의 앞선 작업을 마무리하는 중이에요. 잠시 후 다시 시도해 주세요.')
+        OPEN.add(turn)
         try:
             await turn.reserve()
             yield turn
         finally:
             await turn.close()
+
+
+async def shutdown() -> None:
+    """서버가 종료될 때 열린 턴을 멈추고 예약을 푼다. 체크포인트 DB를 닫기 전에 부른다.
+
+    uvicorn은 --timeout-graceful-shutdown이 지나면 요청을 취소만 하고 기다리지 않으므로 여기서 기다린다.
+    """
+    for turn in list(OPEN):
+        turn.closing = turn.closing or _background(turn._close())
+    if BACKGROUND:
+        await asyncio.wait(BACKGROUND, timeout=SHUTDOWN_GRACE)
+    for turn in OPEN:
+        if turn.task:
+            turn.task.cancel()
+    if BACKGROUND and (await asyncio.wait(BACKGROUND, timeout=10))[1]:
+        logger.error('writing chat credit holds left open at shutdown: %d', len(BACKGROUND))

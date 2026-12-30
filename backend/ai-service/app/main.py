@@ -42,7 +42,10 @@ async def lifespan(application: FastAPI):
         threading.Thread(target=prompts.register_all, name='prompt-register', daemon=True).start()
     try:
         async with orchestration.lifespan(application):
-            yield
+            try:
+                yield
+            finally:
+                await chat.shutdown()
     finally:
         tracing.client().flush()
 

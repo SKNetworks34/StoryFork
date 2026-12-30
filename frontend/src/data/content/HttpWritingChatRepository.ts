@@ -170,7 +170,7 @@ const events = {
   error: z.object({ message: z.string() }).transform((d) => ({ type: 'error' as const, ...d })),
 }
 const CUT = '응답이 중간에 끊겼어요. 대화를 다시 불러와 저장된 내용을 확인해 주세요.'
-// 오케스트레이션 상한(3분)보다 조금 길게 기다린다. 넘으면 끊고 저장 여부는 이력으로 확인한다.
+// 한 턴을 기다리는 상한. 서버에는 턴 전체 상한이 없고, 여기서 끊으면 AI가 도는 단계까지만 하고 멈춘다. 저장 여부는 이력으로 확인한다.
 const STREAM_TIMEOUT = 200_000
 
 const sessions = (workId: string) => `/works/${encodeURIComponent(workId)}/chat/sessions`
