@@ -52,6 +52,8 @@ def seen(monkeypatch):
     monkeypatch.setattr(runs, '_observations', lambda client, **query: [o for o in observations
                                                                          if all(getattr(o, k) == v for k, v in query.items() if k in ('name', 'trace_id'))])
     monkeypatch.setattr(runs, '_client', lambda: SimpleNamespace(flush=lambda: None))
+    clock = [0]
+    monkeypatch.setattr(runs, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds)))
     return observations
 
 
@@ -221,6 +223,28 @@ def test_start_gives_the_accept_lock_back_when_it_fails(seen, queue, held, monke
     assert refused('qa') == 503 and not held
 
 
+def test_the_accept_lock_is_held_until_langfuse_shows_the_run(seen, queue, held, monkeypatch):
+    statuses = []
+
+    def sleep(seconds):   # 접수 기록이 아직 조회되지 않는 사이에 온 같은 요청
+        statuses.append(refused('qa'))
+        if len(statuses) == 2:
+            seen.append(accepted(queue[0]['id'], NOW, role='qa'))
+    monkeypatch.setattr(runs.time, 'sleep', sleep)
+
+    runs.start(WritingEvaluationRequest(role='qa'), NOW)
+
+    assert statuses == [409, 409] and not held
+    assert refused('qa') == 409 and len(queue) == 1   # 이제는 목록이 막는다
+
+
+def test_an_accepted_run_that_langfuse_never_shows_is_still_accepted_within_five_seconds(seen, queue, held, caplog):
+    run_id = runs.start(WritingEvaluationRequest(role='qa'), NOW).runId
+
+    assert queue[0]['id'] == run_id and not held
+    assert runs.time.monotonic() == 5 and run_id in caplog.text
+
+
 def test_a_run_that_could_not_be_queued_is_closed_as_failed(seen, monkeypatch):
     finished = []
     monkeypatch.setattr(runs, '_prompts', lambda client, roles: {})
@@ -250,7 +274,6 @@ def worker(seen, monkeypatch):
     monkeypatch.setattr(store, 'scores', lambda client, rows, at: events.append(('scores', len(rows), at)))
     monkeypatch.setattr(store, 'finished', finished)
     monkeypatch.setattr(runs.runner, 'run', lambda run: events.append('run') or (results, None, None))
-    monkeypatch.setattr(runs.time, 'sleep', lambda seconds: None)
     return events
 
 
@@ -293,7 +316,7 @@ def test_a_finish_that_never_becomes_visible_gives_the_locks_back_and_stays_comp
     read = runs._observations
 
     def unreadable(client, **query):
-        if query['name'] == store.FINISHED:
+        if query['name'] == store.FINISHED and 'run' in worker:   # 실행한 뒤부터 읽지 못한다
             raise runs.WritingEvaluationFailure(502, 'Langfuse 요청에 실패했습니다.')
         return read(client, **query)
     monkeypatch.setattr(runs, '_observations', unreadable)
@@ -333,6 +356,50 @@ def test_a_job_is_replaced_only_by_a_run_of_the_same_target_that_started_after_i
 
     assert ('run' in worker) is runs_it
     assert runs_it or worker == [('failed', runs.DUPLICATE), 'flush']
+
+
+@pytest.mark.parametrize('minutes', [10, 180])   # 2시간 넘게 돈 뒤 다시 배달돼도 만료로 닫지 않는다
+@pytest.mark.parametrize('database_down', [False, True])
+def test_a_finished_run_delivered_again_keeps_its_result(seen, worker, held, monkeypatch, minutes, database_down):
+    now, run = datetime.now(timezone.utc), job(minutes=minutes)
+    summary = {'counts': {'G': {'planned': 1, 'scored': 1}}, 'roles': []}
+    seen += [accepted('r1', now - timedelta(minutes=minutes), role='qa'), obs(store.STARTED, 'r1', now - timedelta(minutes=minutes - 1)),
+             obs(store.FINISHED, 'r1', now - timedelta(minutes=1), output={'status': 'completed', 'summary': summary, 'error': None})]
+    if database_down:
+        def unavailable(*names):
+            raise runs.WritingEvaluationFailure(503, '확인하지 못했어요.')
+        monkeypatch.setattr(runs.locks, 'hold', unavailable)
+
+    runs.run_job(run)
+
+    after = runs.get_run('r1')
+    assert worker == [] and after.status == 'completed' and after.summary.counts['G'].scored == 1
+
+
+@pytest.mark.parametrize('minutes', [10, 180])
+@pytest.mark.parametrize('start_visible', [True, False])
+def test_a_running_run_delivered_again_is_left_alone(seen, worker, held, minutes, start_visible):
+    now = datetime.now(timezone.utc)
+    held |= {'run:qa', 'id:r1'}
+    seen.append(accepted('r1', now - timedelta(minutes=minutes), role='qa'))
+    if start_visible:
+        seen.append(obs(store.STARTED, 'r1', now - timedelta(minutes=minutes - 1)))
+
+    runs.run_job(job(minutes=minutes))
+
+    assert worker == [] and runs.get_run('r1').status == 'running' and held == {'run:qa', 'id:r1'}
+
+
+def test_a_run_that_finishes_just_before_its_second_delivery_looks_at_the_locks_is_left_alone(seen, worker, monkeypatch):
+    @contextmanager
+    def busy(*names):   # 첫 배달이 잠금을 쥔 순간 놓쳤고, 곧 종료 기록이 보인 뒤 풀렸다
+        seen.append(obs(store.FINISHED, 'r1', datetime.now(timezone.utc), output={'status': 'completed', 'summary': None, 'error': None}))
+        yield False
+    monkeypatch.setattr(runs.locks, 'hold', busy)
+
+    runs.run_job(job())
+
+    assert worker == []
 
 
 @pytest.mark.parametrize('part', ['locks', 'langfuse'])

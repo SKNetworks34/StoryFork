@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 LOOKBACK = timedelta(days=180)
 QUEUED_LIMIT = timedelta(hours=2)
-SETTLE_SECONDS = 30  # 종료 기록이 Langfuse에서 조회될 때까지 잠금을 쥐고 기다리는 한도
+SETTLE_SECONDS = 30  # 종료 기록이 Langfuse에서 조회될 때까지 실행 잠금을 쥐고 기다리는 한도
+ACCEPT_SECONDS = 5  # 접수 기록의 같은 한도. 요청 안에서 기다리므로 화면(15초)·운영 서비스(30초)·nginx(90초)의 응답 제한보다 짧아야 한다
 NO_WORKER = '평가 워커가 응답하지 않아 끝내지 못했어요.'
 NOT_QUEUED = '평가를 큐에 올리지 못했어요.'
 EXPIRED = '대기 시간이 2시간을 넘어 평가를 실행하지 않았어요.'
@@ -60,6 +61,7 @@ def start(request: WritingEvaluationRequest, now: datetime | None = None) -> Wri
             client.flush()
             raise WritingEvaluationFailure(503, NOT_QUEUED) from None
         client.flush()
+        _wait_until_visible(client, run_id, store.ACCEPTED, ACCEPT_SECONDS)  # 먼저 풀면 다음 요청이 목록에서 이 접수를 못 보고 또 접수한다
     return WritingRunAccepted(runId=run_id)
 
 
@@ -80,22 +82,35 @@ def get_run(run_id: str, now: datetime | None = None) -> WritingRunDetail:
 
 
 def run_job(run: dict) -> None:
-    """워커의 실행(예외를 올리지 않는다): 만료·중복이면 AI를 부르지 않고 실패로 닫고, 아니면 시작을 남기고 실행기를 돌린다. 잠금은 종료 기록이 조회될 때까지 쥔다."""
+    """워커의 실행(예외를 올리지 않는다): 다시 배달된 실행이면 아무것도 남기지 않고, 만료·중복이면 AI를 부르지 않고 실패로 닫고, 아니면 시작을 남기고 실행기를 돌린다. 잠금은 종료 기록이 조회될 때까지 쥔다."""
     client = _client()
     try:
-        with locks.hold(f"run:{_target(run['roles'])}", f"id:{run['id']}") as acquired:
-            _refuse_stale(client, run, acquired)
-            _execute(client, run)
-            client.flush()
-            _wait_until_finish_is_visible(client, run['id'])
+        redelivered = _begun(client, run)  # 잠금용 DB를 못 쓸 때도 이미 있는 결과를 실패로 덮지 않게 먼저 본다
+        if not redelivered:
+            own = f"id:{run['id']}"
+            with locks.hold(f"run:{_target(run['roles'])}", own) as acquired:
+                redelivered = (not acquired and own in locks.held([own])) or _begun(client, run)
+                if not redelivered:
+                    _refuse_stale(client, run, acquired)
+                    _execute(client, run)
+                    client.flush()
+                    _wait_until_visible(client, run['id'], store.FINISHED, SETTLE_SECONDS)  # 먼저 풀면 끝난 실행이 잠깐 죽은 것으로 보인다
+        if redelivered:  # 종료를 또 남기면 가장 늦은 종료를 믿는 조회가 첫 배달의 결과를 버린다
+            logger.warning('집필 평가 %s 다시 배달됨: 실행하지 않고 기록도 남기지 않음', run['id'])
     except WritingEvaluationFailure as error:  # 실행 전 거절과 잠금·Langfuse 확인 실패. 문구가 모두 고정이다
         logger.error('집필 평가 %s 실행하지 않음: %s', run['id'], error)
         store.finished(client, run['id'], 'failed', error=str(error))
         client.flush()
 
 
+def _begun(client, run: dict) -> bool:
+    """이 실행의 시작이나 종료 기록이 이미 있는가."""
+    trace, accepted_at = store.trace_id(run['id']), datetime.fromisoformat(run['startedAt'])
+    return any(o.trace_id == trace for name in (store.STARTED, store.FINISHED) for o in _observations(client, name=name, from_start_time=accepted_at))
+
+
 def _refuse_stale(client, run: dict, acquired: bool) -> None:
-    """접수한 지 오래됐거나, 같은 대상이 실행 중이거나, 이 접수 뒤에 이미 시작한 적이 있으면(큐에 둘이 쌓여 차례로 도는 경우) 거절한다."""
+    """접수한 지 오래됐거나, 같은 대상의 다른 실행이 돌고 있거나, 이 접수 뒤에 시작한 적이 있으면(큐에 둘이 쌓여 차례로 도는 경우) 거절한다."""
     now, accepted_at = datetime.now(timezone.utc), datetime.fromisoformat(run['startedAt'])
     if now - accepted_at > QUEUED_LIMIT:
         raise WritingEvaluationFailure(409, EXPIRED)
@@ -120,17 +135,17 @@ def _execute(client, run: dict) -> None:
         store.finished(client, run['id'], 'failed', error=RUN_FAILED)
 
 
-def _wait_until_finish_is_visible(client, run_id: str) -> None:
-    """종료 기록보다 잠금이 먼저 풀리면 끝난 실행이 잠깐 죽은 것으로 보인다. SETTLE_SECONDS가 지나면 그냥 푼다."""
-    since, deadline = datetime.now(timezone.utc) - timedelta(minutes=5), time.monotonic() + SETTLE_SECONDS
+def _wait_until_visible(client, run_id: str, name: str, seconds: int) -> None:
+    """방금 남긴 기록이 Langfuse에서 조회될 때까지 잠금을 쥔 채 기다린다. seconds가 지나면 경고만 남긴다."""
+    since, deadline = datetime.now(timezone.utc) - timedelta(minutes=5), time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
-            if any(o.trace_id == store.trace_id(run_id) for o in _observations(client, name=store.FINISHED, from_start_time=since)):
+            if any(o.trace_id == store.trace_id(run_id) for o in _observations(client, name=name, from_start_time=since)):
                 return
-        except WritingEvaluationFailure:  # 이미 끝난 실행이라 조회 실패로 결과를 바꾸지 않는다
+        except WritingEvaluationFailure:  # 이미 접수했거나 끝난 실행이라 조회 실패로 결과를 바꾸지 않는다
             pass
         time.sleep(1)
-    logger.warning('집필 평가 %s 종료 기록이 %s초 안에 조회되지 않음', run_id, SETTLE_SECONDS)
+    logger.warning('집필 평가 %s의 %s 기록이 %s초 안에 조회되지 않음', run_id, name, seconds)
 
 
 def _target(roles: list[str]) -> str:
