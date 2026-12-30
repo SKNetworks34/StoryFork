@@ -27,6 +27,10 @@ def score_id(row: dict) -> str:
     return uuid5(NAMESPACE_URL, 'storyfork:writing-eval:' + '|'.join(str(row[key]) for key in KEY)).hex
 
 
+def score_value(row: dict) -> float | str:
+    return float(row['value']) if row['status'] in ('scored', 'product_failure') else row['status']
+
+
 def accepted(client: Langfuse, run: dict) -> None:
     _event(client, run['id'], ACCEPTED, input=run)
 
@@ -42,9 +46,9 @@ def finished(client: Langfuse, run_id: str, status: str, *, summary: dict | None
 def scores(client: Langfuse, results: pd.DataFrame, at: datetime) -> None:
     """at은 실행 시작 시각이다. Langfuse는 id·이름·날짜가 같을 때만 점수를 덮어쓰므로 다른 날 다시 올려도 같은 날짜를 쓴다."""
     for row in results.to_dict('records'):
-        valued = row['status'] in ('scored', 'product_failure')
-        client.create_score(name=f"writing.{row['mode']}.{row['role']}.{row['metric']}", value=float(row['value']) if valued else row['status'],
-                            data_type='NUMERIC' if valued else 'CATEGORICAL', trace_id=trace_id(row['run']), score_id=score_id(row),
+        value = score_value(row)
+        client.create_score(name=f"writing.{row['mode']}.{row['role']}.{row['metric']}", value=value,
+                            data_type='NUMERIC' if isinstance(value, float) else 'CATEGORICAL', trace_id=trace_id(row['run']), score_id=score_id(row),
                             metadata={'case': row['case'], 'rep': int(row['rep']), 'status': row['status']}, timestamp=at)
 
 

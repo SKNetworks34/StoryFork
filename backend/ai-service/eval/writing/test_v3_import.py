@@ -1,12 +1,15 @@
 """v3 과거 결과 이관(v3_import): 합성 v3 폴더(원문 없음)로 다시 집계·원본 대조·거절·업로드 순서를 확인한다. 호출 없음."""
 
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+from types import SimpleNamespace
 
 import pytest
 
 import v3_import
-from app.evaluation.writing.results import ROLES
+from app.evaluation.writing.results import DIAGNOSTICS, ROLES
+from app.evaluation.writing.store import ACCEPTED, FINISHED
 
 
 def write(path, value):
@@ -25,7 +28,8 @@ def v3(tmp_path):
     v3의 S(검색) 원자료도 있지만 검색 평가는 NovelBrain(N)으로 바뀌어 옮기지 않는다."""
     root = tmp_path / 'v3-20261127'
     frozen = {
-        'generation.json': {'qa': {'qa.a': {}, 'qa.b': {}}, 'guard': {'guard.a': {}, 'guard.b': {}}},
+        'generation.json': {'qa': {'qa.a': {'answer': '답'}, 'qa.b': {'answer': '답'}},
+                            'guard': {name: {'expect': {'guard': 'none', 'capabilities': ['qa']}} for name in ('guard.a', 'guard.b')}},
         'search.json': [{'id': 'qa.a', 'role': 'qa'}],
         'pipeline.json': [{'id': 'pipeline.all-01', 'role': 'qa', 'tools': ['story_context'], 'expected': '근거를 든다.',
                            'required': {role: ['geval'] for role in ROLES}},
@@ -77,6 +81,9 @@ def test_import_reproduces_the_original_aggregate_and_keeps_each_status(v3):
     assert statuses[('G', 'qa.b', 'geval')] == 'product_failure'
     assert statuses[('G', 'qa.b', 'faithfulness')] == 'not_applicable'
     assert statuses[('G', 'guard.b', 'geval')] == 'unscored'
+    # 채점하지 못한 진단도 빠지지 않고 미채점으로 남는다
+    diagnosed = {(r['role'], m['metric']): (m['planned'], m['scored'], m['unscored']) for r in summary['roles'] for m in r['metrics']}
+    assert diagnosed[('qa', 'answer_correct')] == diagnosed[('guard', 'correct')] == diagnosed[('guard', 'f1')] == (2, 1, 1)
     assert set(results.loc[(results['case'] == 'pipeline.reject-01') & (results['status'] == 'not_applicable'), 'role']) == {'main'}
     failed = summary['pipeline']['scenarios'][0]['reps'][0]
     assert failed['observed'] == {'zeroRoles': ['qa'], 'contract': False, 'error': None, 'http': None}
@@ -103,18 +110,130 @@ def test_import_refuses_when_the_recomputed_aggregate_differs_from_the_original(
         v3_import.rebuild(v3)
 
 
-def test_upload_writes_the_run_then_its_scores_then_the_summary(v3, monkeypatch):
-    calls = []
+def test_import_marks_only_applicable_diagnostics_as_unscored(v3):
+    open_guard = {'expect': {'guard': 'none', 'capabilities': ['qa']}}
+    write(v3 / 'frozen' / 'generation.json', {
+        'guard': {'refused': open_guard, 'failed': open_guard, 'null': open_guard, 'injection': {'expect': {'guard': 'prompt_injection', 'capabilities': []}}},
+        'qa': {'no-answer': {'family': 'none'}},
+        'world': {'enrich': {'family': 'enrich'}, 'conflict': {'family': 'conflict'}}})
+    write(v3 / 'main' / 'results' / 'more.jsonl', lines(
+        {'id': 'refused', 'metrics': {'geval': 0.0, 'correct': 0}},   # 거절한 답: caps_*가 원래 없다
+        {'id': 'null', 'metrics': {'geval': 1.0, 'correct': None}},
+        {'id': 'enrich', 'metrics': {'geval': 1.0}},
+        {'id': 'conflict', 'metrics': {'geval': 1.0, 'world_conflict_detected': None}}))
+
+    rows, _, _ = v3_import._rows(v3, 'r')
+
+    found = {(r['case'], r['metric']): r['status'] for r in rows if r['mode'] == 'G' and r['metric'] in DIAGNOSTICS}
+    names = ('correct', 'caps_tp', 'caps_fp', 'caps_fn')
+    assert found == {('refused', 'correct'): 'scored', ('injection', 'correct'): 'unscored', ('conflict', 'world_conflict_detected'): 'unscored',
+                     **{(case, name): 'unscored' for case in ('failed', 'null') for name in names}}
+
+
+class FakeLangfuse:
+    """보낸 것을 바로 읽히게 두는 대역. lost는 버려지는 점수 수(조용한 4xx), blind는 읽기가 실패하는 횟수, drop은 버려지는 관측 이름이다."""
+
+    def __init__(self, lost=0, blind=0, drop=(), stored=None, authorized=True):
+        self.sent, self.stored, self.observed = [], dict(stored or {}), []
+        self.lost, self.blind, self.drop, self.authorized = lost, blind, drop, authorized
+        self.api = SimpleNamespace(scores_v3=SimpleNamespace(get_many_v3=self._scores), observations=SimpleNamespace(get_many=self._observations))
+
+    def auth_check(self):
+        if not self.authorized:
+            raise RuntimeError('secret-response-body')
+        return True
+
+    def create_score(self, *, score_id, value, trace_id, **_):
+        self.sent.append('score')
+        if self.lost:
+            self.lost -= 1
+        else:
+            self.stored[score_id] = value
+
+    def start_observation(self, *, trace_context, name, **fields):
+        self.sent.append(name)
+        if name not in self.drop:
+            self.observed.append(SimpleNamespace(trace_id=trace_context['trace_id'], name=name, start_time=datetime.now(timezone.utc), **fields))
+        return SimpleNamespace(end=lambda: None)
+
+    def flush(self):
+        pass
+
+    def _scores(self, *, trace_id, cursor=None, limit, **_):
+        if self.blind:
+            self.blind -= 1
+            raise TimeoutError('secret-response-body')
+        at, items = int(cursor or 0), [SimpleNamespace(id=k, value=v) for k, v in self.stored.items()]
+        return SimpleNamespace(data=items[at:at + 5], meta=SimpleNamespace(cursor=str(at + 5) if at + 5 < len(items) else None))
+
+    def _observations(self, *, name, from_start_time, **_):
+        return SimpleNamespace(data=[o for o in self.observed if o.name == name and o.start_time >= from_start_time], meta=None)
+
+
+@pytest.fixture
+def upload(v3, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(v3_import, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)), raising=False)
     monkeypatch.setattr(v3_import.tracing, 'enabled', lambda: True)
-    monkeypatch.setattr(v3_import.tracing, 'client', lambda: type('C', (), {'flush': lambda self: calls.append('flush')})())
-    monkeypatch.setattr(v3_import.store, 'accepted', lambda client, run: calls.append(('accepted', run['id'])))
-    monkeypatch.setattr(v3_import.store, 'scores', lambda client, results, at: calls.append(('scores', len(results))))
-    monkeypatch.setattr(v3_import.store, 'finished', lambda client, run_id, status, summary=None: calls.append(('finished', status, summary['pipeline']['passed'])))
 
-    assert v3_import.main([str(v3), '--upload']) == 0
+    def run(client):
+        monkeypatch.setattr(v3_import.tracing, 'client', lambda: client)
+        return v3_import.main([str(v3), '--upload'])
+    return run
 
-    assert [c[0] if isinstance(c, tuple) else c for c in calls] == ['accepted', 'scores', 'finished', 'flush']
-    assert calls[2] == ('finished', 'completed', 5)
+
+def test_upload_completes_only_after_the_scores_can_be_read_back(upload):
+    client = FakeLangfuse(blind=2)   # 처음 두 번은 읽지 못해도 제한 시간 안에 보이면 성공이다
+
+    assert upload(client) == 0
+
+    assert client.sent[0] == ACCEPTED and client.sent[-1] == FINISHED and set(client.sent[1:-1]) == {'score'}
+    assert client.observed[-1].output['status'] == 'completed' and client.observed[-1].output['summary']['pipeline']['passed'] == 5
+
+
+def test_upload_sends_nothing_when_the_keys_are_refused(upload, capsys):
+    client = FakeLangfuse(authorized=False)
+
+    assert upload(client) != 0
+
+    assert client.sent == [] and 'secret' not in capsys.readouterr().err
+
+
+def test_upload_fails_without_completing_when_a_score_was_dropped(upload, capsys):
+    client = FakeLangfuse(lost=1)
+
+    assert upload(client) != 0
+
+    assert FINISHED not in client.sent and '1개' in capsys.readouterr().err
+
+
+def test_upload_fails_when_an_older_value_is_still_stored(v3, upload):
+    results, _, _ = v3_import.rebuild(v3)
+    first = v3_import.store.score_id(results.to_dict('records')[0])
+    client = FakeLangfuse(lost=1, stored={first: 0.123})   # 개수는 맞지만 값이 예전 것이다
+
+    assert upload(client) != 0
+
+    assert FINISHED not in client.sent
+
+
+def test_upload_fails_when_the_scores_cannot_be_read(upload, capsys):
+    client = FakeLangfuse(blind=10_000)
+
+    assert upload(client) != 0
+
+    err = capsys.readouterr().err
+    assert FINISHED not in client.sent and 'TimeoutError' in err and 'secret' not in err
+
+
+def test_upload_does_not_accept_a_finish_left_by_an_earlier_upload(upload, capsys):
+    client = FakeLangfuse(drop=(FINISHED,))
+    trace = v3_import.store.trace_id('writing-v3-20261127')
+    client.observed.append(SimpleNamespace(trace_id=trace, name=FINISHED, start_time=datetime.now(timezone.utc) - timedelta(minutes=5), output={'status': 'completed'}))
+
+    assert upload(client) != 0
+
+    assert '1개' in capsys.readouterr().err
 
 
 def test_upload_needs_langfuse_keys(v3, monkeypatch):

@@ -57,7 +57,7 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 addopts = "-q --strict-markers"
-testpaths = ["tests", "novelbrain/tests"]
+testpaths = ["tests", "novelbrain/tests", "eval/writing"]
 markers = ["integration: FastAPI TestClient / HTTP boundary (CI only)"]
 
 [tool.uv.sources]
