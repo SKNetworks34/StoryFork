@@ -7,6 +7,12 @@ Role = Literal['guard', 'main', 'qa', 'review', 'world', 'editing', 'research', 
 Status = Literal['queued', 'running', 'completed', 'failed']
 
 
+class WritingEvaluationFailure(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
 class WritingEvaluationRequest(BaseModel):
     """role이 없으면 전체 파이프라인(P), 있으면 그 역할의 G·N(NovelBrain을 쓰는 qa·editing·review·world만 N) 실행이다."""
     role: Role | None = None

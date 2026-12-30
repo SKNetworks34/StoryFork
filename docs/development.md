@@ -68,7 +68,7 @@ docker compose down
 - 기존 `COMPOSE_FILE`·`COMPOSE_PROJECT_NAME` override가 있으면 다른 프로젝트를 가리키지 않는지 먼저 확인합니다.
 - **새 Content 이력은 개발용 fresh 전용**입니다. 기존 history에 바로 배포하지 않으며, 대상·보존/복구 범위 승인 전 실제 DB/volume을 지우지 않습니다.
 - Health 확인에는 `OPENAI_API_KEY`가 필요하지 않습니다.
-- `AI_CHECKPOINT_DATABASE_URL`은 Core·Content의 `storyfork`가 아닌 `storyfork_ai`로 둡니다. AI가 시작할 때 그 DB가 없으면 만듭니다. 비워 두면 대화 요청만 503이고, `storyfork`로 두면 빈 DB에서 Core가 시작하지 못합니다(#337).
+- `AI_CHECKPOINT_DATABASE_URL`은 Core·Content의 `storyfork`가 아닌 `storyfork_ai`로 둡니다. AI가 시작할 때 그 DB가 없으면 만듭니다. 비워 두면 대화 요청과 프롬프트 자동 개선·집필 평가 접수가 503이고, `storyfork`로 두면 빈 DB에서 Core가 시작하지 못합니다(#337).
 - 5173/8080 등 포트를 기존 프로세스가 쓰고 있으면 시작이 실패합니다. **기존 앱을 임의 중지하지 말고** 포트와 `AUTH_PUBLIC_ORIGIN`을 조정합니다.
 - OpenAI 키는 AI 런타임에만 전달하고 VITE/build ARG에는 넣지 않습니다. AI는 내부 전용입니다.
 - **소스 빌드는 HMR이 아닙니다.** web은 소스 mount가 없는 nginx 정적 runtime이라 변경 후 다시 build합니다. hot reload는 [네이티브 실행](#네이티브-실행)을 씁니다.

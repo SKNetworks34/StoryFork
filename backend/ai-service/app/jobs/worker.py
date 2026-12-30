@@ -35,7 +35,7 @@ def run_optimization(job: dict) -> None:
 def run_writing_evaluation(run: dict) -> None:
     """집필 v3 평가(#1029). 격리 작품 시드와 집필 채팅까지 수십 분 걸려 자동 개선과 같은 이유로 받자마자 확인한다.
 
-    ponytail: 죽은 워커의 평가는 이어 받지 않는다. 조회 쪽이 실행 제한 시간이 지나면 실패로 보이고 다시 누르면 처음부터 돈다.
+    ponytail: 죽은 워커의 평가는 이어 받지 않는다. 워커의 DB 잠금이 풀리면 조회 쪽이 실패로 보이고(#90) 다시 누르면 처음부터 돈다.
     """
     writing_evaluation.run_job(run)
 
