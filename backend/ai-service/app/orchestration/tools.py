@@ -74,7 +74,7 @@ NO_WORLD_GUIDE = ' 작품 관리의 세계관 탭에서 원고로 세계관을 �
 NO_WORLD_SETTINGS = '이 작품에 연결된 세계관이 없어 설정 없이 작성했어요.' + NO_WORLD_GUIDE
 # 세계관이 없어 멈추는 409(World enrich는 연결만, check·impact와 시뮬레이션·설정 검수는 Fork 상속까지 본다). 상태와 고정 문구가 모두 같을 때만 안내로 바꾼다(#910)
 NO_WORLD_FAILURES = {(409, m) for m in (simulation.NO_LINKED_WORLD, world_review.NO_LINKED_WORLD, manuscript_review.NO_LINKED_WORLD)}
-BAD_WORLD = 'Content 세계관 응답을 확인할 수 없습니다.'
+BAD_WORLD = '세계관 응답을 확인할 수 없습니다.'
 NO_ISSUES = '검수에서 고칠 문제를 찾지 못해 수정하지 않았어요.'
 ONLY_SUSPECTED = '확정된 문제가 없어 자동으로 고치지 않았어요. 의심 지적은 고칠 구간을 골라 집필·수정을 따로 요청해 주세요.'
 PICK_NEEDED = '확정된 문제가 여러 곳이라 자동으로 고치지 않았어요. 고칠 구간을 골라 집필·수정을 따로 요청해 주세요.'

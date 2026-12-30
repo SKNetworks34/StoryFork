@@ -95,7 +95,7 @@ nginx(`frontend/nginx.conf`)와 Vite 개발 프록시가 같은 규칙으로 보
 | 사건(routing key) | 발행 | 받는 사람 |
 |---|---|---|
 | `content.episode.published` | Content(업무 트랜잭션 안 outbox → 스케줄 발행기) | 관심 작품으로 담은 독자(작가 제외)([독서 관리 계약](reading-management-contract.md)) |
-| `content.mcp.world-changed` · `content.mcp.work-changed` | Content MCP 쓰기 도구 | 도구를 부른 작가. 대상 화면이 다시 불러온다([MCP 변경 알림 계약](mcp-change-notice-contract.md)) |
+| `content.mcp.world-changed` · `content.mcp.work-changed` | Content·World MCP 쓰기 도구(World는 `world-changed`만, world-port로 Content outbox에 기록) | 도구를 부른 작가. 대상 화면이 다시 불러온다([MCP 변경 알림 계약](mcp-change-notice-contract.md)) |
 | `content.operator.{work,world}-{restricted,unrestricted}` · `content.operator.comment-{hidden,restored}` | Content(운영 요청 적용 뒤) | 작품·세계관 소유자, 댓글 작성자 |
 | `operations.alert.raised` | 운영 | `llm`·`jobs` 권한 운영자 |
 | `core.credit.expiring` · `core.member.withdrawal-requested` | Core outbox | 해당 회원 |

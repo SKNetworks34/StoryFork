@@ -2756,7 +2756,7 @@ def test_a_world_without_settings_known_yet_writes_without_a_notice(monkeypatch)
 
 @pytest.mark.parametrize('fail, read, error', [
     (ContentMcpFailure(503, 'Content MCP를 호출할 수 없습니다.'), WRITING_WORLD, 'Content MCP를 호출할 수 없습니다.'),
-    (None, {'worldId': 'w', 'cards': 'x'}, tools.BAD_WORLD),
+    (None, {'worldId': 'w', 'cards': 'x'}, '세계관 응답을 확인할 수 없습니다.'),
 ])
 def test_a_failed_or_unreadable_world_fails_the_writing_step_instead_of_writing_without_settings(monkeypatch, fail, read, error):
     calls = fake_agents(monkeypatch, plan(writing_step('plan')))

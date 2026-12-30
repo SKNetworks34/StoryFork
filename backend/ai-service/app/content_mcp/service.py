@@ -406,6 +406,6 @@ def _failure(text: str, server: str) -> ContentMcpFailure:
         # status_message는 예외가 감싼 tracing.observe를 빠져나갈 때 고정 문구로 덮이므로 metadata에 남긴다.
         reason = ' '.join(parts[:3]) if status is not None else 'HTTP 형식이 아닌 도구 오류'
         logger.warning('%s MCP 도구 오류: %s', server, reason)
-        tracing.client().update_current_span(metadata={'contentError': reason})
+        tracing.client().update_current_span(metadata={'contentError': reason, 'mcpServer': server})
         return ContentMcpFailure(502, f'{server} 작업에 실패했습니다.')
     return ContentMcpFailure(status, detail.strip()[:200] or f'{server} 작업을 완료할 수 없습니다.')

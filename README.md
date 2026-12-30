@@ -191,15 +191,18 @@ sequenceDiagram
     participant Web
     participant Content
     participant AI as AI Service
+    participant World
     작가->>Web: 요청 + 보고 있는 화면(page)
     Web->>Content: 집필 AI 요청 (Bearer·CSRF)
     Content->>Content: 권한·기준 회차 확인, 허용 문맥 구성
     Content->>AI: 오케스트레이션 실행 (내부 토큰, SSE)
     AI->>AI: Decision Guard → 메인 에이전트 → ask_* 업무 Agent
     AI->>Content: Content MCP 읽기 (작가 권한)
+    AI->>World: World MCP 세계관 읽기 (작가 권한)
     AI-->>Web: 진행 단계 · 제안 · 승인 카드
     작가->>Web: 승인 (일부 선택 · 고쳐서 승인 가능)
     AI->>Content: Content MCP 쓰기 (작가 권한)
+    AI->>World: World MCP 세계관 쓰기 (작가 권한)
     Content-->>Web: 초안 · 설정 · 계획 반영
 ```
 

@@ -1,7 +1,7 @@
 """설정집 AI 검토(check)·보강(enrich)·영향 분석(impact): 설정집 스냅샷을 한 번 모델에 보내 카드 id가 붙은 결과를 돌려준다.
 
 HTTP 경로(router)와 오케스트레이션의 world 단계(task=check)가 같은 review 함수를 쓴다. HTTP 경로는 Content가 보낸 스냅샷만 쓰고 Content MCP를
-부르지 않는다. 채팅 경로는 작가 권한(Content MCP, DEC-49)으로 check·impact에 연결 또는 Fork 상속 세계관을, enrich에 연결 세계관을 읽는다.
+부르지 않는다. 채팅 경로는 작가 권한(World MCP, Fork 상속은 Content MCP, DEC-72)으로 check·impact에 연결 또는 Fork 상속 세계관을, enrich에 연결 세계관을 읽는다.
 enrich·impact는 채팅 경로에만 있다. 결과는 모두 제안이며 카드를 고치지 않는다(enrich의 반영은 작가 승인 뒤 content_mcp.apply_world).
 모델이 입력에 없는 카드·관계·회차·계획 id나 계약 밖의 수정안을 쓰면 고치지 않고 실패한다.
 """
@@ -19,6 +19,7 @@ MAX_TEXT = 3000  # 수정안 한 칸의 글자 수: 인물 문서 한도이자 �
 NO_LINKED_WORLD = '이 작품에 연결된 세계관이 없어 설정집을 다룰 수 없어요.'
 NO_CARDS = '세계관에 보강할 설정 카드가 없어요.'
 BAD_CONTENT = 'Content 세계관 응답을 확인할 수 없습니다.'
+BAD_WORLD = '세계관 응답을 확인할 수 없습니다.'
 BAD_FINDING = '설정집 검토 모델 응답의 카드·수정안을 확인할 수 없습니다.'
 BAD_ENRICH = '설정 보강 모델 응답의 카드·수정안을 확인할 수 없습니다.'
 BAD_IMPACT = '설정 영향 분석 모델 응답의 참조를 확인할 수 없습니다.'
@@ -139,7 +140,7 @@ def linked_request(work_id: str, episode: int | None = None, query: str = '') ->
         if read is None:
             raise WorldReviewFailure(409, NO_LINKED_WORLD)
         if not isinstance(read, dict):
-            raise WorldReviewFailure(502, BAD_CONTENT)
+            raise WorldReviewFailure(502, BAD_WORLD)
         # 상속 응답에는 세계관 이름이 없다. 연결 응답의 이름 누락은 기존처럼 오류다.
         if 'name' not in read and read.get('workId') == work_id and type(read.get('upto')) is int and 0 < read['upto'] <= episode:
             read = {**read, 'name': ''}
@@ -149,7 +150,7 @@ def linked_request(work_id: str, episode: int | None = None, query: str = '') ->
     except WorldReviewFailure:
         raise
     except (LookupError, TypeError, AttributeError, ValueError):
-        raise WorldReviewFailure(502, BAD_CONTENT) from None
+        raise WorldReviewFailure(502, BAD_WORLD) from None
 
 
 def linked_world(work_id: str, *, keep: set[str] | None = None) -> tuple[WorldReviewRequest, str, int]:
@@ -169,7 +170,7 @@ def linked_world(work_id: str, *, keep: set[str] | None = None) -> tuple[WorldRe
         read = content_mcp.call('world_studio_read', {'id': linked})
         return _request(read, keep), linked, int(read['draftRevision'])
     except (LookupError, TypeError, AttributeError, ValueError):  # pydantic ValidationError도 ValueError다. 기능·Content 실패는 그대로 올라간다
-        raise WorldReviewFailure(502, BAD_CONTENT) from None
+        raise WorldReviewFailure(502, BAD_WORLD) from None
 
 
 def _plain(card: RequestCard) -> RequestCard:

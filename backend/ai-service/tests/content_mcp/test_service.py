@@ -79,7 +79,7 @@ def test_unpassed_tool_error_keeps_502_but_leaves_original_status_and_code_in_lo
             service.call('episode_read', {'id': 'work', 'number': 3})
     assert (error.value.status, str(error.value)) == (502, 'Content 작업에 실패했습니다.')
     assert 'HTTP 503 RELATIONSHIP_WRITE_INCOMPLETE' in caplog.text and '관계 저장' not in caplog.text  # detail은 남기지 않는다
-    assert updates[0]['metadata']['contentError'] == 'HTTP 503 RELATIONSHIP_WRITE_INCOMPLETE'  # status_message는 observe가 덮는다
+    assert updates[0]['metadata'] == {'contentError': 'HTTP 503 RELATIONSHIP_WRITE_INCOMPLETE', 'mcpServer': 'Content'}  # status_message는 observe가 덮는다
 
 
 def test_a_non_http_tool_error_is_logged_without_its_text(monkeypatch, caplog):
@@ -90,7 +90,7 @@ def test_a_non_http_tool_error_is_logged_without_its_text(monkeypatch, caplog):
         with pytest.raises(ContentMcpFailure) as error:
             service.call('episode_read', {'id': 'work', 'number': 3})
     assert error.value.status == 502 and '원고 문장' not in caplog.text and 'HTTP 형식이 아닌 도구 오류' in caplog.text
-    assert updates == [{'metadata': {'contentError': 'HTTP 형식이 아닌 도구 오류'}}]  # 추적에도 원문을 넣지 않는다
+    assert updates == [{'metadata': {'contentError': 'HTTP 형식이 아닌 도구 오류', 'mcpServer': 'Content'}}]  # 추적에도 원문을 넣지 않는다
 
 
 def test_passed_4xx_tool_error_is_not_logged_as_a_warning(monkeypatch, caplog):
@@ -463,6 +463,8 @@ def test_a_world_tool_without_the_world_address_is_503_and_never_falls_back_to_c
 
 
 def test_a_retried_world_edit_goes_to_world_again_and_a_failure_names_world(monkeypatch):
+    updates = []
+    monkeypatch.setattr(service.tracing, 'client', lambda: type('C', (), {'update_current_span': lambda self, **kw: updates.append(kw)})())
     failed = (True, 'HTTP 503 WORLD_INCOMPLETE\n저장을 마치지 못했어요.')
     calls = content(monkeypatch, {'world_studio_read': world_read(), 'world_studio_edit_draft': failed})
     with pytest.raises(ContentMcpFailure) as error:
@@ -470,6 +472,7 @@ def test_a_retried_world_edit_goes_to_world_again_and_a_failure_names_world(monk
     assert (error.value.status, str(error.value)) == (502, 'World 작업에 실패했습니다.')
     assert [(c[0], c[2]) for c in calls] == [('http://world.test/mcp', t) for t in ('world_studio_read', 'world_studio_edit_draft', 'world_studio_edit_draft')]
     assert calls[1][3] == calls[2][3]
+    assert updates == [{'metadata': {'contentError': 'HTTP 503 WORLD_INCOMPLETE', 'mcpServer': 'World'}}] * 2
 
 
 def listing(monkeypatch, down):

@@ -5,7 +5,7 @@
 | 항목 | 채택한 방식 | 이유·한계 |
 |---|---|---|
 | 개발 순서 | 정책이나 실제 DB 기반이 있는 기능부터 수직으로 구현하고 기능마다 실 OpenAI 모델로 확인 | Mock 전체 RAG를 먼저 완성해도 실제 검색·생성 품질을 증명하지 못한다. |
-| 관계 정본 | Neo4j 하나가 관계의 정본이며 회차별 연결로 기록한다([DEC-51](../design/worldstudio-independent-schema.md#회차별-관계--dec-51)) | 이전 #132는 현재 상태 하나만 저장했다. Manuscript Review·Rating·시뮬레이션은 Content MCP로 기준 회차 시점 관계를 읽는다. Q&A만 아직 최신 관계를 쓴다(#490에서 전환). 회차 시점의 관계를 최신 그래프로 추측하지 않는다. |
+| 관계 정본 | Neo4j 하나가 관계의 정본이며 회차별 연결로 기록한다([DEC-51](../design/worldstudio-independent-schema.md#회차별-관계--dec-51)) | 이전 #132는 현재 상태 하나만 저장했다. Manuscript Review·Rating·시뮬레이션은 World MCP로 기준 회차 시점 관계를 읽는다. Q&A만 아직 최신 관계를 쓴다(#490에서 전환). 회차 시점의 관계를 최신 그래프로 추측하지 않는다. |
 | 원고 정본과 검색 | PostgreSQL 원고·버전이 정본, Elasticsearch 벡터 인덱스는 파생 검색 | 색인 결과는 권한·revision·원문 span을 다시 확인해야 한다. 색인 지연은 누락으로 표시한다. |
 | 전체 RAG | 관계 Graph, 회차 Wiki Graph, 원고 Vector, 템플릿 Vector의 네 경로를 목표로 유지 | Wiki·템플릿은 실제 필요와 기반이 생길 때 구현. 공통 출처/coverage만 미리 문서화한다. |
 | 실행 형태 | 단순 기능은 직접 실행, 공통 Retrieval은 필요할 때 호출, 다중 인물 Simulation은 명시적 사용자 요청 때만 실행 | 2026-11-17 사용자 결정, #473 구현: **메인 에이전트 하나**(`create_agent`)가 요청별 작업 순서·조건을 정해 `ask_*` 서브 에이전트 도구를 부르고, 코드가 노출·한도·입력·승인을 지킨다. 바깥 LangGraph는 메인 에이전트·시뮬레이션 장면(`scene`)·승인(`apply`)·종료와 체크포인트만 맡는다. 전환 전에는 Router 계획을 기능 노드가 실행했다(2026-11-12 사용자 요청). 범용 DAG·Registry는 두지 않는다. [구조](02-ai-architecture.md#메인-에이전트-오케스트레이션-473) |

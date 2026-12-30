@@ -10,7 +10,7 @@ NovelBrain이 세계관 정본에서 인물이 기준 회차까지 아는 것만
 |---|---|
 | 목적 | 인물 시뮬레이션(IF 모드·흐름 모드)과 인물 지식 범위 기억 추론(NovelBrain 4단계) |
 | 소유 서비스 | AI(장면 에이전트·NovelBrain·검사), Content(권한·세계관·초안 반영), 화면은 집필실 무대 패널 |
-| 주요 API·큐 | 집필 AI 오케스트레이션의 `ask_character_simulation` 도구와 바깥 `scene` 노드, Content MCP 세계관 읽기, `POST /internal/v1/ai/qa/retrieval`, `GET /api/v1/works/{id}/inherited-world`(Fork) |
+| 주요 API·큐 | 집필 AI 오케스트레이션의 `ask_character_simulation` 도구와 바깥 `scene` 노드, World MCP 세계관 읽기(Fork 상속은 Content MCP), `POST /internal/v1/ai/qa/retrieval`, `GET /api/v1/works/{id}/inherited-world`(Fork) |
 | 핵심 규칙 | 턴마다 연출 결정(Decisions) → `narrate`·`monologue`·`speak`·`end_scene` 중 하나 → 검사, 위반이면 그 턴만 최대 2회 재생성. 인물 대사 12턴·전체 40턴 상한. 빈 필수 인물 문서(`IDENTITY.md`·`SOUL.md`)면 선택을 막는다. `identity` 관계로 이은 카드는 한 사람 |
 | 관련 DEC | DEC-47(인물 문서), DEC-48, DEC-53(동일 인물), DEC-63, DEC-64(인물 회상) |
 | 미구현·범위 밖 | 오류 4~6 검사, 대안 후보 비교, 독자 검증(F-SIM-11), 크레딧·비용 동의, 인물 상태 정본 채택(UC-06) — 아래 [ponytail 한계](#ponytail-한계) |
@@ -44,7 +44,7 @@ NovelBrain이 세계관 정본에서 인물이 기준 회차까지 아는 것만
 - **`character_id`가 있는 3단계(인물 턴)는 위 표 대신 [인물 회상](#인물-회상--dec-64)을 쓴다**(DEC-64). 0~2단계와 `character_id=None`은 표 그대로다.
 - 위치: 순수 계산은 `backend/ai-service/novelbrain/`(독립 패키지, DEC-66), StoryFork 어댑터(Content MCP·검색·추적·E5 공급)는 `backend/ai-service/app/novelbrain/`. 순수 함수(`ppr`·`bm25_rank`·`rrf`·`filter_for_character`)와 한 번의 조회 함수 `recall(...)`는 패키지에 두고, 평가 스크립트도 같은 순수 함수를 import한다(ai-service에서는 어댑터 경로가 이름을 다시 보낸다).
 - 작가 문맥의 예산 초과 검색(작가 Q&A는 예산 안에서도)은 별도 경로다: 기존 BM25·원고 RRF의 원고 위치·순서를 보존하고 설정·관계 슬롯만 E5 코사인 순위로 채운다(DEC-63). 인물 `recall`은 같은 E5 모델·캐시를 카드·관계에만 쓴다([인물 회상](#인물-회상--dec-64), DEC-64). 상세는 [작가 검색 계약](../writing-ai-architecture/07-retrieval-contract-and-mocks.md#qa-세계관-근거-490)이다.
-- 데이터 출처(AI는 DB에 직접 접속하지 않는다): 카드·관계·인물 문서는 Content MCP `world_studio_read(id, episode)`(작가 토큰, 소유자만), 원고 발췌는 기존 Retrieval 도구(`scopeToken`). 세계관 ID는 Content MCP의 작품·회차 세계관 조회 도구로 찾는다. 작품에 연결한 세계관이 없는 Fork는 원작 세계관을 읽기 전용으로 이어받아 `world_studio_read` 대신 MCP `work_inherited_world`로 읽는다([Fork 이어받기](#fork-이어받기-365)). Content 서버 변경은 필요할 때만 하며, 하면 이 문서에 추가한다.
+- 데이터 출처(AI는 DB에 직접 접속하지 않는다): 카드·관계·인물 문서는 World MCP `world_studio_read(id, episode)`(작가 토큰, 소유자만), 원고 발췌는 기존 Retrieval 도구(`scopeToken`). 세계관 ID는 World MCP `world_studio_list`의 `linkedWorkId`로 찾는다. 작품에 연결한 세계관이 없는 Fork는 원작 세계관을 읽기 전용으로 이어받아 `world_studio_read` 대신 Content MCP `work_inherited_world`로 읽는다([Fork 이어받기](#fork-이어받기-365)). Content 서버 변경은 필요할 때만 하며, 하면 이 문서에 추가한다.
   회차를 지정한 조회(`world_studio_read(id, episode)`)가 409(회차별 관계로 이전되지 않은 기존 세계관)를 돌려주면 시뮬레이션은 회차를 생략해 최신 관계로 다시 조회하지 않는다. 기준 회차와 다른 관계로 검색을 진행하지 않으려는 것이며, 그 Content 메시지 그대로 단계를 `failed`로 끝낸다(대체 조회·notice 없음).
 
 ### `recall` 인터페이스

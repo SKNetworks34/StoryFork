@@ -252,7 +252,7 @@ API·실패·재시도 한계는 [현재 계약](design/worldstudio-independent-
 | 구분 | 흐름 |
 |---|---|
 | 단일 호출 | `Router → 실행 함수 → 모델 SDK`(OpenAI Responses API) |
-| 집필 AI | `orchestration/router.py → service.run → LangGraph(main_agent → scene ⇄ apply → finish → summarize)`. Decision Guard → 메인 에이전트 → `ask_*` 업무 Agent, Content MCP 도구 10개(DEC-59) |
+| 집필 AI | `orchestration/router.py → service.run → LangGraph(main_agent → scene ⇄ apply → finish → summarize)`. Decision Guard → 메인 에이전트 → `ask_*` 업무 Agent, Content·World MCP 도구 10개(DEC-59) |
 | 대화 체크포인트 | `AsyncPostgresSaver`, `AI_CHECKPOINT_DATABASE_URL`(전용 DB `storyfork_ai`). 없으면 대화 요청 503 |
 | 추적 | 요청마다 Langfuse trace 하나. 키가 없으면 추적을 끄고 코드 지시문 사용 |
 
@@ -356,7 +356,7 @@ sequenceDiagram
 
 - 원작·Fork·초안·시뮬레이션 상태를 구분합니다. Fork는 기준 회차·버전을 보존하고, 최초 수정 전에는 원본 변경을 따라가며 독립 후에는 원본 변경을 받지 않습니다(DEC-34·37).
 - 설정은 항목별 공개·비공개와 회차별 공개 범위를 두며 기본은 비공개입니다. 사용자 권한·미발행 원고·인물별 인지 범위를 구분합니다(DEC-36).
-- AI 생성·제안과 사용자 승인·정본 반영을 구분합니다. Content MCP는 AI 자체 권한이 아니라 호출한 사용자 권한으로만 씁니다(DEC-49).
+- AI 생성·제안과 사용자 승인·정본 반영을 구분합니다. Content·World MCP는 AI 자체 권한이 아니라 호출한 사용자 권한으로만 씁니다(DEC-49·72).
 - 외부 IP 등록 때 2차 창작 권리 확인 여부를 묻지만 플랫폼이 작품별 권리를 직접 검증한다고 가정하지 않습니다(DEC-38).
 - Agent 역할·검색·파일·랭킹마다 서버를 만들지 않습니다. 새 계층·인프라는 실제 계약과 요구가 정해질 때만 추가합니다.
 

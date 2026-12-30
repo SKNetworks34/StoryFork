@@ -189,8 +189,8 @@ ai-service `app/content_mcp/`가 `openai-agents`의 `MCPServerStreamableHttp`로
 | 대상 | Content `WritingAiService`가 새 턴에 보낸 `target {workId, episode}`(episode는 요청의 `targetEpisode`, 없으면 근거 `episode`. 근거 회차가 다르면 `baseEpisode`를 더하지만 반영에는 쓰지 않는다). 모델이 만든 ID는 쓰지 않는다 |
 | 토큰 | Content가 작가의 `Authorization`을 AI에 `X-User-Authorization`으로 넘기고, AI는 그 요청의 MCP 호출에만 쓴다. 그래프 상태·체크포인트·추적에 넣지 않는다. resume 요청마다 새 토큰을 쓴다 |
 | 반영 | Text는 기존 초안 뒤에 잇고, Patch는 선택 문장이 초안에 정확히 한 번 있을 때만 바꾼다(없거나 여러 곳이면 쓰지 않고 409) |
-| 도구 목록 | 서버마다 `list_tools`를 한 번 받아 프로세스에 둔다. Content와 World 중 하나라도 받지 못하면 그 턴은 메인 에이전트의 직접 도구 10개를 모두 끄고 답 끝에 안내를 붙이며, 다음 턴에는 실패한 쪽만 다시 받는다(#86 사용자 결정) |
-| 오류 | 도구 오류의 401·403·404·409·422는 도구를 가진 서비스(Content·World)의 detail 그대로, 그 밖은 502(작가에게는 고정 문구만 보이고, 원래 상태·코드(`HTTP 503 RELATIONSHIP_WRITE_INCOMPLETE` 등, detail·HTTP 형식이 아닌 오류 글은 모델 인자를 되풀이할 수 있어 빼고)는 AI 로그와 추적의 현재 관측 metadata `contentError`에 남긴다, #874), 연결 실패는 503으로 Writing 단계를 실패시킨다 |
+| 도구 목록 | 서버마다 `list_tools`를 한 번 받아 프로세스에 둔다. 아직 받지 못한 목록이 있는 턴(주로 AI 재시작 직후)에 Content와 World 중 하나라도 조회에 실패하면 그 턴은 메인 에이전트의 직접 도구 10개를 모두 끄고 답 끝에 안내를 붙이며, 다음 턴에는 실패한 쪽만 다시 받는다(#86 사용자 결정). 목록을 받아 둔 뒤 서버가 멈추면 도구는 그대로 보이고, 그 서버의 도구를 부를 때 503으로 실패한다 |
+| 오류 | 도구 오류의 401·403·404·409·422는 도구를 가진 서비스(Content·World)의 detail 그대로, 그 밖은 502(작가에게는 고정 문구만 보이고, 원래 상태·코드(`HTTP 503 RELATIONSHIP_WRITE_INCOMPLETE` 등, detail·HTTP 형식이 아닌 오류 글은 모델 인자를 되풀이할 수 있어 빼고)는 AI 로그와 추적의 현재 관측 metadata `contentError`에 남기고 어느 서버인지는 `mcpServer`(`Content`·`World`)에 남긴다, #874·#86), 연결 실패는 503으로 Writing 단계를 실패시킨다 |
 
 ## 한계
 

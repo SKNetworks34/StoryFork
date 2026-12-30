@@ -103,7 +103,7 @@ Langfuse 프롬프트는 `app/prompts.py`의 `SEEDS`가 정본입니다.
 
 ## 내부 API
 
-모든 경로는 내부 토큰이 필요하고(오류 403), 선택 헤더 `X-User-Authorization`은 추적의 회원 식별 또는 Content MCP 작가 권한에만 씁니다.
+모든 경로는 내부 토큰이 필요하고(오류 403), 선택 헤더 `X-User-Authorization`은 추적의 회원 식별 또는 Content·World MCP 작가 권한에만 씁니다.
 
 | 메서드·경로 | 호출자 | 동작·응답 |
 |---|---|---|
@@ -173,7 +173,7 @@ flowchart TD
 | 도구 한도 | `ask_*` 턴당 3회, 기능당 1회(`ask_research`만 2회). 판정 기능의 도구만 노출. 조회형(`PARALLEL`: Q&A·Research·Rating·World·검수·MCP 읽기)만 동시 실행, `ask_writing`·`ask_world(task=enrich)`·`ask_character_simulation`은 `[순차]` |
 | `ask_*` 7종 | `ask_story_qa`, `ask_manuscript_review(check)`, `ask_world(task=check\|enrich\|impact)`, `ask_writing(task, fix, from_review)`, `ask_research(task=web\|platform)`, `ask_rating`, `ask_character_simulation`. 모델 인자는 `request`(2,000자)·`check`·`task`·`fix`·`from_review`뿐, 대상·scope·입력·동의는 상태에서 읽음 |
 | HITL | 입력이 빠지거나 쓰기 승인이 필요하면 `interrupt`로 `waiting`(근거 회차·판본 `basis` 반환). 같은 대화의 `resume {approved, inputs, scope?}`가 멈춘 도구만 이어 실행. 대화가 없으면 `needs_input`, 거절이면 `cancelled` |
-| Content MCP | 승인한 Writing 결과·시뮬레이션 장면은 `episode_read` → `episode_update_draft`, World 보강안·계획 수정안도 작가 권한으로 반영(DEC-49, [계약](../../docs/design/content-mcp-contract.md#집필-ai-연결)). 토큰은 요청 컨텍스트로만 받고 체크포인트에 넣지 않음 |
+| MCP 반영 | 승인한 Writing 결과·시뮬레이션 장면은 Content `episode_read` → `episode_update_draft`, 계획 수정안은 Content, World 보강안은 World MCP에 작가 권한으로 반영(DEC-49·72, [계약](../../docs/design/content-mcp-contract.md#집필-ai-연결)). 토큰은 요청 컨텍스트로만 받고 체크포인트에 넣지 않음 |
 | 대화 요약 | 5턴을 넘긴 대화는 `summarize` 노드가 창 밖 턴을 `orchestration.summary`로 증분 요약해 메인에만 참고로 줌. `SUMMARY_MAX`(2,000자) 초과는 잘라 쓰고 빈 응답은 실패 |
 
 업무 Agent(Q&A·Writing·웹 조사·Manuscript Review·Rating·장르 추천)는 공통 실행 틀 `agent_runtime.run`(`create_agent` + `ChatOpenAI` Responses API·`store=False`·`max_retries=0`·strict JSON schema·`ModelCallLimitMiddleware(run_limit=1)`)으로 실행합니다.
@@ -341,7 +341,7 @@ sequenceDiagram
 |---|---|---|
 | 집필 AI 채팅(그래프) 안 일시 장애: 연결 끊김·시간 초과·429·5xx | 같은 입력으로 1초 뒤 1회(업무 Agent `ModelCallMiddleware`, 메인 `MainModelMiddleware`는 쓰던 답을 버림) | 진행 목록 '다시 시도하는 중' |
 | 업무 Agent 출력 문제 502: 스키마 위반·잘림·빈 응답·서비스 검증 502(인용·출처·후보 id 불일치) | `orchestration.tools._ask`가 같은 입력으로 1회 | '다시 시도하는 중 · 출력 문제' |
-| Content 세계관 초안 쓰기 `world_studio_edit_draft`의 5xx·호출 불가 | 같은 키로 1회(#900) | — |
+| World 세계관 초안 쓰기 `world_studio_edit_draft`의 5xx·호출 불가 | 같은 키로 1회(#900) | — |
 | 채팅 밖 호출(REST 업무 API·연재·회귀 평가) | 없음 | — |
 | Content 응답을 읽지 못한 502, 시뮬레이션 턴, 승인 뒤 반영(HITL), 4xx, 크레딧, 가드 거절, 작가 취소 | 없음 | — |
 
